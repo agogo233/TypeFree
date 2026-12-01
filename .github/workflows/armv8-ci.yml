@@ -22,7 +22,7 @@ concurrency:
 jobs:
   armv8-standard-release:
     name: Armv8 Standard Release APK
-    runs-on: armv8
+    runs-on: ubuntu-latest
     timeout-minutes: 60
 
     steps:
@@ -63,7 +63,7 @@ jobs:
             rime/src/main/cpp/librime-lua-deps
             rime/src/main/cpp/librime-octagram
             rime/src/main/cpp/librime-predict
-          key: armv8-librime-1.17.0-deps-${{ hashFiles('rime/src/main/cpp/fetch_librime_deps.sh') }}
+          key: librime-1.17.0-deps-${{ hashFiles('rime/src/main/cpp/fetch_librime_deps.sh') }}
 
       - name: Fetch upstream librime 1.17.0 dependencies
         run: bash rime/src/main/cpp/fetch_librime_deps.sh
@@ -74,7 +74,7 @@ jobs:
           path: |
             app/libs/sherpa-onnx-static-link-onnxruntime-2.0.2.aar
             localai-native/src/main/cpp/llama.cpp
-          key: armv8-offline-ai-deps-${{ hashFiles('scripts/fetch_offline_deps.sh') }}
+          key: offline-ai-deps-${{ hashFiles('scripts/fetch_offline_deps.sh') }}
 
       - name: Fetch offline AI dependencies (sherpa-onnx AAR & llama.cpp)
         run: bash scripts/fetch_offline_deps.sh
