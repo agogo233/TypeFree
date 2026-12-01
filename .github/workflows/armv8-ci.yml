@@ -1,0 +1,172 @@
+name: TypeFree Armv8 CI (Standard Release)
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+      - ".github/ISSUE_TEMPLATE/**"
+      - ".github/PULL_REQUEST_TEMPLATE.md"
+      - ".github/labels.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: armv8-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  armv8-standard-release:
+    name: Armv8 Standard Release APK
+    runs-on: armv8
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Accept Android SDK licenses & ensure components
+        run: |
+          set -euo pipefail
+          if [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+              "platform-tools" \
+              "platforms;android-35" \
+              "build-tools;35.0.0" \
+              "ndk;28.0.13004108" > /dev/null
+          else
+            echo "::warning::Android SDK cmdline-tools not found at ${ANDROID_HOME:-<empty>}; relying on preinstalled SDK."
+          fi
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache upstream librime 1.17.0 C++ dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            rime/src/main/cpp/librime
+            rime/src/main/cpp/boost
+            rime/src/main/cpp/snappy
+            rime/src/main/cpp/librime-lua
+            rime/src/main/cpp/librime-lua-deps
+            rime/src/main/cpp/librime-octagram
+            rime/src/main/cpp/librime-predict
+          key: armv8-librime-1.17.0-deps-${{ hashFiles('rime/src/main/cpp/fetch_librime_deps.sh') }}
+
+      - name: Fetch upstream librime 1.17.0 dependencies
+        run: bash rime/src/main/cpp/fetch_librime_deps.sh
+
+      - name: Cache offline AI dependencies (sherpa-onnx AAR & llama.cpp)
+        uses: actions/cache@v4
+        with:
+          path: |
+            app/libs/sherpa-onnx-static-link-onnxruntime-2.0.2.aar
+            localai-native/src/main/cpp/llama.cpp
+          key: armv8-offline-ai-deps-${{ hashFiles('scripts/fetch_offline_deps.sh') }}
+
+      - name: Fetch offline AI dependencies (sherpa-onnx AAR & llama.cpp)
+        run: bash scripts/fetch_offline_deps.sh
+
+      - name: Run QA unit tests
+        run: |
+          ./gradlew :core:test testStandardDebugUnitTest \
+            -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8" \
+            -Dkotlin.daemon.jvmargs="-Xmx2560m" \
+            --no-daemon --max-workers=2 --stacktrace
+
+      - name: Decode release keystore (if configured)
+        id: sign
+        env:
+          KS_B64: ${{ secrets.TYPEFREE_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.TYPEFREE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TYPEFREE_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.TYPEFREE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          IS_SIGNED="false"
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            printf '%s' "$KS_B64" | base64 -d > /tmp/typefree-release.jks
+            test -s /tmp/typefree-release.jks
+            IS_SIGNED="true"
+          fi
+          echo "is_signed=$IS_SIGNED" >> "$GITHUB_OUTPUT"
+
+      - name: Assemble Standard Release APK
+        id: build
+        env:
+          TYPEFREE_KEYSTORE_PATH: ${{ steps.sign.outputs.is_signed == 'true' && '/tmp/typefree-release.jks' || '' }}
+          TYPEFREE_KEYSTORE_PASSWORD: ${{ secrets.TYPEFREE_KEYSTORE_PASSWORD }}
+          TYPEFREE_KEY_ALIAS: ${{ secrets.TYPEFREE_KEY_ALIAS }}
+          TYPEFREE_KEY_PASSWORD: ${{ secrets.TYPEFREE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew assembleStandardRelease \
+            -Dorg.gradle.jvmargs="-Xmx2560m -Dfile.encoding=UTF-8" \
+            -Dkotlin.daemon.jvmargs="-Xmx2560m" \
+            --no-daemon --max-workers=2 --stacktrace
+
+          APK_PATH=$(find app/build/outputs/apk/standard/release -name "*.apk" | head -n 1)
+          test -f "$APK_PATH"
+
+          if [ "${{ steps.sign.outputs.is_signed }}" = "true" ]; then
+            OUT_NAME="TypeFree-armv8-release.apk"
+          else
+            OUT_NAME="TypeFree-armv8-release-debugsigned.apk"
+          fi
+
+          cp "$APK_PATH" "$OUT_NAME"
+          sha256sum "$OUT_NAME" | tee "${OUT_NAME}.sha256"
+
+          echo "apk_file=$OUT_NAME" >> "$GITHUB_OUTPUT"
+          echo "sha_file=${OUT_NAME}.sha256" >> "$GITHUB_OUTPUT"
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f /tmp/typefree-release.jks
+
+      - name: Package test reports into single archive
+        if: always()
+        run: |
+          set -euo pipefail
+          REPORT_ARGS=()
+          for d in core/build/reports/tests app/build/reports/tests; do
+            [ -d "$d" ] && REPORT_ARGS+=("$d/")
+          done
+          if [ ${#REPORT_ARGS[@]} -eq 0 ]; then
+            echo "::warning::No test report directories found; skipping report archive."
+            exit 0
+          fi
+          zip -r -q TypeFree-armv8-test-reports.zip "${REPORT_ARGS[@]}"
+          test -s TypeFree-armv8-test-reports.zip
+
+      - name: Upload Armv8 Release APK (flat, no nesting)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TypeFree-armv8-release-apk
+          path: |
+            ${{ steps.build.outputs.apk_file }}
+            ${{ steps.build.outputs.sha_file }}
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Upload Armv8 test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TypeFree-armv8-test-reports
+          path: TypeFree-armv8-test-reports.zip
+          if-no-files-found: ignore
+          retention-days: 30
