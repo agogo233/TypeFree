@@ -52,7 +52,7 @@ data class CompletionBackendHintState(
 fun resolveCompletionBackendHintState(
     settings: AppSettings,
     registrySnapshot: LocalModelRegistrySnapshot = LocalModelRegistrySnapshot(),
-    isNetworkAvailable: Boolean = true,
+    isNetworkAvailable: Boolean = false,
     lang: AppLang = AppStrings.resolveLang(settings.appLanguage)
 ): CompletionBackendHintState {
     val plan = OfflineRouteBridge.resolvePlan(

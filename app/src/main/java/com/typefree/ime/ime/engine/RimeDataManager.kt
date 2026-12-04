@@ -630,6 +630,124 @@ class RimeDataManager(
     }
 
     /**
+     * 导入用户选择的雾凇拼音离线词库 `.zip`（内含 base/ext/others 三个 `.dict.yaml`）。
+     *
+     * 仅提取并落盘三个已知文件名，逐个校验 SHA-256（与上游固定值一致）后原子替换，
+     * 写入完整词库标记并触发 librime 重新编译。压缩包内其他文件一律忽略。
+     */
+    fun importFullRimeIceDictionaryZipSync(zipInputStream: InputStream): RimeDeploymentState {
+        val t0 = System.currentTimeMillis()
+        val specs = listOf(
+            Triple("base.dict.yaml", BASE_DICT_RELATIVE_PATH, RIME_ICE_BASE_DICT_SHA256),
+            Triple("ext.dict.yaml", EXT_DICT_RELATIVE_PATH, RIME_ICE_EXT_DICT_SHA256),
+            Triple("others.dict.yaml", OTHERS_DICT_RELATIVE_PATH, RIME_ICE_OTHERS_DICT_SHA256)
+        )
+        val staged = mutableMapOf<String, File>()
+        val tmpFiles = mutableListOf<File>()
+        return try {
+            _deploymentState.value = RimeDeploymentState.Deploying(0.10f, "正在校验雾凇词库压缩包…")
+            sharedDir.mkdirs()
+            userDir.mkdirs()
+            extractBuiltInAssetsIfNeeded(forceOverwrite = false)
+
+            ZipInputStream(zipInputStream).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    if (!entry.isDirectory) {
+                        val rawName = File(entry.name.replace('\\', '/')).name
+                        val spec = specs.firstOrNull { it.first == rawName }
+                        if (spec != null && !staged.containsKey(rawName)) {
+                            val target = File(sharedDir, spec.second)
+                            target.parentFile?.mkdirs()
+                            val tmp = File(target.parentFile, "${target.name}.import.tmp")
+                            val digest = MessageDigest.getInstance("SHA-256")
+                            var bytes = 0L
+                            FileOutputStream(tmp).use { out ->
+                                val buffer = ByteArray(32 * 1024)
+                                var read = zis.read(buffer)
+                                while (read > 0) {
+                                    digest.update(buffer, 0, read)
+                                    out.write(buffer, 0, read)
+                                    bytes += read
+                                    read = zis.read(buffer)
+                                }
+                            }
+                            if (bytes <= 0L) {
+                                tmp.delete()
+                                throw IllegalArgumentException("雾凇词库文件为空: $rawName")
+                            }
+                            val actualSha256 = digest.digest().joinToString("") { "%02x".format(it) }
+                            if (!actualSha256.equals(spec.third, ignoreCase = true)) {
+                                tmp.delete()
+                                throw SecurityException(
+                                    "词库 SHA-256 校验失败，已拒绝部署: $rawName " +
+                                        "(expected=${spec.third.take(12)}…, actual=${actualSha256.take(12)}…)"
+                                )
+                            }
+                            staged[rawName] = tmp
+                            tmpFiles.add(tmp)
+                        }
+                    }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
+                }
+            }
+
+            val missing = specs.map { it.first }.filter { !staged.containsKey(it) }
+            if (missing.isNotEmpty()) {
+                throw IllegalArgumentException("压缩包缺少必要词库文件: ${missing.joinToString()}")
+            }
+
+            specs.forEach { spec ->
+                val live = File(sharedDir, spec.second)
+                live.parentFile?.mkdirs()
+                val tmp = staged.getValue(spec.first)
+                if (live.exists()) live.delete()
+                if (!tmp.renameTo(live)) {
+                    tmp.copyTo(live, overwrite = true)
+                    tmp.delete()
+                }
+            }
+
+            File(sharedDir, FULL_DICT_MARKER_FILENAME).writeText(RIME_ICE_BASE_DICT_SHA256, Charsets.UTF_8)
+            syncRimeIceDictYaml()
+            syncGrammarPatches(installedGrammarModelId())
+
+            val entryCount = countDictEntriesInFile(File(sharedDir, BASE_DICT_RELATIVE_PATH)) +
+                countDictEntriesInFile(File(sharedDir, EXT_DICT_RELATIVE_PATH)) +
+                countDictEntriesInFile(File(sharedDir, OTHERS_DICT_RELATIVE_PATH))
+            _deploymentState.value = RimeDeploymentState.Deploying(
+                progress = 0.82f,
+                message = "正在编译完整雾凇词库 ($entryCount 词条，请稍候)…"
+            )
+            invalidateCompiledTableFiles()
+            rimeBridge.initialize(sharedDir.absolutePath, userDir.absolutePath)
+            rimeBridge.deploy(rimeBridge.activeSchemaId)
+
+            val elapsed = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
+            val ready = buildReadyState(
+                wordCount = rimeBridge.wordCount.takeIf { it > 0 } ?: entryCount,
+                deployDurationMs = elapsed
+            )
+            _deploymentState.value = ready
+            _metadataVersion.value++
+            ready
+        } catch (e: Exception) {
+            runCatching { tmpFiles.filter { it.exists() }.forEach { it.delete() } }
+            val err = RimeDeploymentState.Error(e.message ?: "导入雾凇词库压缩包失败")
+            _deploymentState.value = err
+            ensureBuiltInFallbackEngineOperational()
+            throw e
+        }
+    }
+
+    suspend fun importFullRimeIceDictionaryZip(zipInputStream: InputStream): RimeDeploymentState {
+        return withContext(Dispatchers.IO) {
+            importFullRimeIceDictionaryZipSync(zipInputStream)
+        }
+    }
+
+    /**
      * Downloads a single pinned file across the domestic + global mirror chain with SHA-256
      * verification and real-time progress reporting into [targetFile] atomically via `.tmp`.
      */
@@ -729,6 +847,9 @@ class RimeDataManager(
      * SHA-256 digest in staging files before atomic swap, updates `rime_ice.dict.yaml`, and redeploys.
      */
     suspend fun downloadFullRimeIceDictionary(): RimeDeploymentState = withContext(Dispatchers.IO) {
+        if (OFFLINE_NETWORK_DISABLED) {
+            return@withContext RimeDeploymentState.Error("离线版不支持联网下载词库，请使用本地导入")
+        }
         val t0 = System.currentTimeMillis()
         val stagedBase = File(sharedDir, "$BASE_DICT_RELATIVE_PATH.stage")
         val stagedExt = File(sharedDir, "$EXT_DICT_RELATIVE_PATH.stage")
@@ -829,6 +950,9 @@ class RimeDataManager(
      * with SHA-256 verification and mounts it into `rime_ice.dict.yaml`.
      */
     suspend fun downloadTencentRimeIceDictionary(): RimeDeploymentState = withContext(Dispatchers.IO) {
+        if (OFFLINE_NETWORK_DISABLED) {
+            return@withContext RimeDeploymentState.Error("离线版不支持联网下载词库，请使用本地导入")
+        }
         val t0 = System.currentTimeMillis()
         try {
             sharedDir.mkdirs()
@@ -1002,6 +1126,9 @@ class RimeDataManager(
     }
 
     suspend fun downloadGrammarModel(preset: GrammarModelPreset): RimeDeploymentState = withContext(Dispatchers.IO) {
+        if (OFFLINE_NETWORK_DISABLED) {
+            return@withContext RimeDeploymentState.Error("离线版不支持联网下载语法模型，请使用本地导入")
+        }
         try {
             val candidates = resolveDownloadMirrorChain(preset.url)
             val client = OkHttpClient.Builder()
@@ -1953,6 +2080,7 @@ class RimeDataManager(
         const val CUSTOM_SCHEMA_ID_FILENAME = ".custom_schema_id"
         const val BUILTIN_ASSETS_VERSION_FILENAME = ".builtin_assets_version"
         const val BUILTIN_ASSETS_VERSION = "3.9.1-sp6"
+        const val OFFLINE_NETWORK_DISABLED = true
 
         val OPENCC_ASSET_FILES = listOf(
             "opencc/s2tw.json",

@@ -1,6 +1,7 @@
 package com.typefree.ime.ui.screens
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.widget.Toast
@@ -80,8 +81,6 @@ import com.typefree.core.offline.OfflineModelCatalog
 import com.typefree.core.offline.OfflineRoutePlanner
 import com.typefree.core.offline.RamCompatibility
 import com.typefree.core.offline.RamTier
-import androidx.work.WorkInfo
-import androidx.work.WorkManager
 import com.typefree.ime.TypeFreeApp
 import com.typefree.ime.data.AppRepository
 import com.typefree.ime.data.AppSettings
@@ -90,26 +89,14 @@ import com.typefree.ime.i18n.AppStrings
 import com.typefree.ime.i18n.LocalAppLanguage
 import com.typefree.ime.i18n.tr
 import com.typefree.ime.localai.DeviceRamTierResolver
-import com.typefree.ime.localai.DiskSpaceCheckResult
-import com.typefree.ime.localai.LocalInferenceEngineRegistry
 import com.typefree.ime.localai.LocalModelRegistry
-import com.typefree.ime.localai.ModelDownloadWorker
 import com.typefree.ime.localai.ModelInstallOutcome
 import com.typefree.ime.ui.theme.TypeFreeAmber
 import com.typefree.ime.ui.theme.TypeFreeEmerald
 import com.typefree.ime.ui.theme.TypeFreeRose
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.Locale
-
-private data class PendingDeleteOldConfirm(
-    val targetModel: LocalModelDescriptor,
-    val oldModelId: String,
-    val oldModelSizeBytes: Long,
-    val availableBytes: Long,
-    val requiredBytes: Long
-)
 
 private data class FirstModelReadyPrompt(
     val model: LocalModelDescriptor
@@ -447,13 +434,14 @@ fun OfflineModelsScreen(
 
     var selectedAsrTierGroup by rememberSaveable { mutableStateOf(AsrTierGroup.COMPACT_FAST) }
     var activeOperatingModelId by remember { mutableStateOf<String?>(null) }
-    var deleteOldConfirm by remember { mutableStateOf<PendingDeleteOldConfirm?>(null) }
+    var pendingAsrImportModelId by remember { mutableStateOf<String?>(null) }
     var firstReadyPrompt by remember { mutableStateOf<FirstModelReadyPrompt?>(null) }
     var importedSlmReadyPrompt by remember { mutableStateOf<ImportedSlmReadyPrompt?>(null) }
     var slmImportDialog by remember { mutableStateOf<LocalSlmImportDialogState?>(null) }
     var uninstallConfirmModel by remember { mutableStateOf<LocalModelDescriptor?>(null) }
     var showClearAllDialog by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var showResourcesDialog by remember { mutableStateOf(false) }
     var diskInsufficientMsg by remember { mutableStateOf<String?>(null) }
 
     val ggufPickerLauncher = rememberLauncherForActivityResult(
@@ -686,10 +674,7 @@ fun OfflineModelsScreen(
         }
     }
 
-    fun startInstallModel(
-        model: LocalModelDescriptor,
-        confirmDeleteOldBeforeDownload: Boolean
-    ) {
+    fun startImportLocalAsr(modelId: String, uri: Uri, archiveName: String) {
         val targetRegistry = registry ?: run {
             Toast.makeText(
                 context,
@@ -698,103 +683,24 @@ fun OfflineModelsScreen(
             ).show()
             return
         }
-        val modeBeforeDownload = repository.settings.value.offlineConfig.mode
-        val modelDisp = offlineModelDisplayName(model, appLang)
+        val model = OfflineModelCatalog.findById(modelId) ?: return
+        val modeBeforeImport = repository.settings.value.offlineConfig.mode
         coroutineScope.launch {
             activeOperatingModelId = model.id
-            val workId = runCatching {
-                ModelDownloadWorker.enqueueDownload(
-                    context = context,
-                    modelId = model.id,
-                    allowDeleteExistingFirst = confirmDeleteOldBeforeDownload
-                )
-            }.getOrNull()
-
-            if (workId != null) {
-                val finalInfo = runCatching {
-                    WorkManager.getInstance(context.applicationContext)
-                        .getWorkInfoByIdFlow(workId)
-                        .first { info -> info != null && info.state.isFinished }
-                }.getOrNull()
-                activeOperatingModelId = null
-
-                when (finalInfo?.state) {
-                    WorkInfo.State.SUCCEEDED -> {
-                        handleInstallSuccess(
-                            model = model,
-                            targetRegistry = targetRegistry,
-                            modeBeforeInstall = modeBeforeDownload
-                        )
-                    }
-
-                    WorkInfo.State.CANCELLED -> {
-                        Toast.makeText(
-                            context,
+            val outcome = targetRegistry.importLocalAsrArchive(
+                modelId = modelId,
+                archiveStreamProvider = {
+                    context.contentResolver.openInputStream(uri)
+                        ?: throw IOException(
                             AppStrings.pick(
                                 appLang,
-                                "已取消下载「$modelDisp」",
-                                "Cancelled downloading \"$modelDisp\"",
-                                "已取消下載「$modelDisp」"
-                            ),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-
-                    WorkInfo.State.FAILED -> {
-                        val outcomeType = finalInfo.outputData.getString(ModelDownloadWorker.KEY_OUTCOME_TYPE)
-                        val reason = finalInfo.outputData.getString(ModelDownloadWorker.KEY_ERROR_REASON)
-                            ?: AppStrings.pick(appLang, "模型安装失败", "Model installation failed", "模型安裝失敗")
-                        when (outcomeType) {
-                            ModelDownloadWorker.OUTCOME_INSUFFICIENT_DISK -> {
-                                diskInsufficientMsg = reason
-                            }
-                            ModelDownloadWorker.OUTCOME_VERIFICATION_FAILED -> {
-                                Toast.makeText(
-                                    context,
-                                    AppStrings.pick(
-                                        appLang,
-                                        "完整性校验失败：$reason",
-                                        "Integrity check failed: $reason",
-                                        "完整性校驗失敗：$reason"
-                                    ),
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                            ModelDownloadWorker.OUTCOME_PROBE_FAILED -> {
-                                Toast.makeText(
-                                    context,
-                                    AppStrings.pick(
-                                        appLang,
-                                        "本机探活失败：$reason",
-                                        "On-device health check failed: $reason",
-                                        "本機探活失敗：$reason"
-                                    ),
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                            else -> {
-                                Toast.makeText(
-                                    context,
-                                    AppStrings.pick(
-                                        appLang,
-                                        "下载失败：$reason",
-                                        "Download failed: $reason",
-                                        "下載失敗：$reason"
-                                    ),
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        }
-                    }
-
-                    else -> Unit
-                }
-                return@launch
-            }
-
-            val outcome = targetRegistry.installModel(
-                modelId = model.id,
-                confirmDeleteOldBeforeDownload = confirmDeleteOldBeforeDownload
+                                "无法打开所选语音模型压缩包：$archiveName",
+                                "Cannot open selected speech model archive: $archiveName",
+                                "無法開啟所選語音模型壓縮檔：$archiveName"
+                            )
+                        )
+                },
+                archiveFileName = archiveName
             )
             activeOperatingModelId = null
 
@@ -803,42 +709,8 @@ fun OfflineModelsScreen(
                     handleInstallSuccess(
                         model = model,
                         targetRegistry = targetRegistry,
-                        modeBeforeInstall = modeBeforeDownload
+                        modeBeforeInstall = modeBeforeImport
                     )
-                }
-
-                is ModelInstallOutcome.NeedsDeleteOldConfirmation -> {
-                    deleteOldConfirm = PendingDeleteOldConfirm(
-                        targetModel = model,
-                        oldModelId = outcome.oldModelId,
-                        oldModelSizeBytes = outcome.oldModelSizeBytes,
-                        availableBytes = outcome.availableBytes,
-                        requiredBytes = outcome.requiredBytes
-                    )
-                }
-
-                is ModelInstallOutcome.InsufficientDiskSpace -> {
-                    val avail = formatByteSize(outcome.availableBytes)
-                    val req = formatByteSize(outcome.requiredBytes)
-                    diskInsufficientMsg = AppStrings.pick(
-                        appLang,
-                        "存储空间不足：当前可用 $avail，下载「$modelDisp」并保留 500MB 安全余量需要约 $req。",
-                        "Insufficient storage: $avail available, ~$req required to download \"$modelDisp\" (including 500 MB safety buffer).",
-                        "儲存空間不足：目前可用 $avail，下載「$modelDisp」並保留 500MB 安全餘量需要約 $req。"
-                    )
-                }
-
-                is ModelInstallOutcome.DownloadFailed -> {
-                    Toast.makeText(
-                        context,
-                        AppStrings.pick(
-                            appLang,
-                            "下载失败：${outcome.reason}",
-                            "Download failed: ${outcome.reason}",
-                            "下載失敗：${outcome.reason}"
-                        ),
-                        Toast.LENGTH_LONG
-                    ).show()
                 }
 
                 is ModelInstallOutcome.VerificationFailed -> {
@@ -846,9 +718,22 @@ fun OfflineModelsScreen(
                         context,
                         AppStrings.pick(
                             appLang,
-                            "完整性校验失败：${outcome.reason}",
-                            "Integrity check failed: ${outcome.reason}",
-                            "完整性校驗失敗：${outcome.reason}"
+                            "导入校验失败：${outcome.reason}",
+                            "Import verification failed: ${outcome.reason}",
+                            "匯入校驗失敗：${outcome.reason}"
+                        ),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+
+                is ModelInstallOutcome.DownloadFailed -> {
+                    Toast.makeText(
+                        context,
+                        AppStrings.pick(
+                            appLang,
+                            "导入失败：${outcome.reason}",
+                            "Import failed: ${outcome.reason}",
+                            "匯入失敗：${outcome.reason}"
                         ),
                         Toast.LENGTH_LONG
                     ).show()
@@ -876,11 +761,23 @@ fun OfflineModelsScreen(
                         Toast.LENGTH_LONG
                     ).show()
                 }
+
+                is ModelInstallOutcome.InsufficientDiskSpace -> {
+                    val avail = formatByteSize(outcome.availableBytes)
+                    diskInsufficientMsg = AppStrings.pick(
+                        appLang,
+                        "存储空间不足：当前可用 $avail。",
+                        "Insufficient storage: $avail currently available.",
+                        "儲存空間不足：目前可用 $avail。"
+                    )
+                }
+
+                is ModelInstallOutcome.NeedsDeleteOldConfirmation -> Unit
             }
         }
     }
 
-    fun handleRequestDownload(model: LocalModelDescriptor) {
+    fun startImportSileroVad(uri: Uri, vadName: String) {
         val targetRegistry = registry ?: run {
             Toast.makeText(
                 context,
@@ -889,79 +786,147 @@ fun OfflineModelsScreen(
             ).show()
             return
         }
-        when (val check = targetRegistry.checkDiskSpace(model.id)) {
-            is DiskSpaceCheckResult.Sufficient -> {
-                startInstallModel(model = model, confirmDeleteOldBeforeDownload = false)
-            }
+        coroutineScope.launch {
+            val outcome = targetRegistry.importSileroVad(
+                vadStreamProvider = {
+                    context.contentResolver.openInputStream(uri)
+                        ?: throw IOException(
+                            AppStrings.pick(
+                                appLang,
+                                "无法打开所选 VAD 文件：$vadName",
+                                "Cannot open selected VAD file: $vadName",
+                                "無法開啟所選 VAD 檔案：$vadName"
+                            )
+                        )
+                },
+                vadFileName = vadName
+            )
+            when (outcome) {
+                is ModelInstallOutcome.Success -> {
+                    Toast.makeText(
+                        context,
+                        AppStrings.pick(
+                            appLang,
+                            "✓ 语音检测模型 (VAD) 已导入",
+                            "✓ Voice activity detector (VAD) imported",
+                            "✓ 語音檢測模型 (VAD) 已匯入"
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
 
-            is DiskSpaceCheckResult.RequiresDeleteOldConfirmation -> {
-                deleteOldConfirm = PendingDeleteOldConfirm(
-                    targetModel = model,
-                    oldModelId = check.oldModelId,
-                    oldModelSizeBytes = check.oldModelSizeBytes,
-                    availableBytes = check.availableBytes,
-                    requiredBytes = check.requiredBytes
-                )
-            }
+                is ModelInstallOutcome.VerificationFailed -> {
+                    Toast.makeText(
+                        context,
+                        AppStrings.pick(
+                            appLang,
+                            "VAD 导入校验失败：${outcome.reason}",
+                            "VAD import verification failed: ${outcome.reason}",
+                            "VAD 匯入校驗失敗：${outcome.reason}"
+                        ),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
 
-            is DiskSpaceCheckResult.Insufficient -> {
-                val avail = formatByteSize(check.availableBytes)
-                val req = formatByteSize(check.requiredBytes)
-                val disp = offlineModelDisplayName(model, appLang)
-                diskInsufficientMsg = AppStrings.pick(
-                    appLang,
-                    "存储空间不足：当前可用 $avail，安装「$disp」（含 500MB 安全余量）至少需要 $req。",
-                    "Insufficient storage: $avail available, at least $req required to install \"$disp\" (including 500 MB safety buffer).",
-                    "儲存空間不足：目前可用 $avail，安裝「$disp」（含 500MB 安全餘量）至少需要 $req。"
-                )
+                else -> {
+                    val reason = (outcome as? ModelInstallOutcome.DownloadFailed)?.reason ?: ""
+                    Toast.makeText(
+                        context,
+                        AppStrings.pick(
+                            appLang,
+                            "VAD 导入失败：$reason",
+                            "VAD import failed: $reason",
+                            "VAD 匯入失敗：$reason"
+                        ),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         }
     }
 
-    // Dialog 1: Disk space requires deleting old model first (non-rollbackable warning)
-    deleteOldConfirm?.let { pending ->
-        val oldName = OfflineModelCatalog.findById(pending.oldModelId)
-            ?.let { offlineModelDisplayName(it, appLang) }
-            ?: pending.oldModelId
-        val targetName = offlineModelDisplayName(pending.targetModel, appLang)
-        val avail = formatByteSize(pending.availableBytes)
-        val req = formatByteSize(pending.requiredBytes)
-        val oldSize = formatByteSize(pending.oldModelSizeBytes)
+    val asrArchivePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val modelId = pendingAsrImportModelId
+        pendingAsrImportModelId = null
+        if (uri != null && modelId != null) {
+            val fileName = resolveDocumentDisplayName(context, uri, fallback = "model.tar.bz2")
+            startImportLocalAsr(modelId, uri, fileName)
+        }
+    }
+
+    val vadPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val fileName = resolveDocumentDisplayName(context, uri, fallback = "silero_vad.onnx")
+            startImportSileroVad(uri, fileName)
+        }
+    }
+
+    // Dialog: Offline resource acquisition guide (GitHub Releases)
+    if (showResourcesDialog) {
         AlertDialog(
-            onDismissRequest = { deleteOldConfirm = null },
-            title = {
-                Text(
-                    tr(
-                        "存储空间不足 · 需先删除旧模型",
-                        "Low Storage · Remove Previous Model",
-                        "儲存空間不足 · 需先刪除舊模型"
-                    )
-                )
-            },
+            onDismissRequest = { showResourcesDialog = false },
+            title = { Text(tr("离线资源获取", "Offline Resources", "離線資源取得")) },
             text = {
-                Text(
-                    tr(
-                        "当前可用空间 $avail，直接下载「$targetName」（含 500MB 安全余量需 $req）空间不足。\n\n需要先删除同槽位旧模型「$oldName」（约 $oldSize）以腾出空间。请注意：若后续下载或探活失败，旧模型将无法自动回滚。是否继续？",
-                        "Only $avail is available, which is not enough to download \"$targetName\" ($req needed including a 500 MB buffer).\n\nTypeFree needs to delete the previous model in this slot (\"$oldName\", ~$oldSize) first. Note: if the download or health check fails afterward, the old model cannot be rolled back automatically. Continue?",
-                        "目前可用空間 $avail，直接下載「$targetName」（含 500MB 安全餘量需 $req）空間不足。\n\n需要先刪除同槽位舊模型「$oldName」（約 $oldSize）以騰出空間。請注意：若後續下載或探活失敗，舊模型將無法自動回滾。是否繼續？"
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        tr(
+                            "本机离线模型与词库不再支持联网下载，请从 GitHub Releases（标签 offline-resources）获取文件后，用模型卡片的导入按钮导入。",
+                            "Offline models and dictionaries no longer support in-app downloads. Fetch them from GitHub Releases (tag offline-resources) and import via the card import buttons.",
+                            "本機離線模型與詞庫不再支援聯網下載，請從 GitHub Releases（標籤 offline-resources）取得檔案後，用模型卡片的匯入按鈕匯入。"
+                        ),
+                        style = MaterialTheme.typography.bodySmall
                     )
-                )
+                    Text(
+                        tr("语音 (ASR)：sense-voice-small .tar.bz2", "Speech (ASR): sense-voice-small .tar.bz2", "語音 (ASR)：sense-voice-small .tar.bz2"),
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        tr("LoRA：typefree_slm_0_8b_v3-lora.gguf", "LoRA: typefree_slm_0_8b_v3-lora.gguf", "LoRA：typefree_slm_0_8b_v3-lora.gguf"),
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        tr("词库：rime-ice-full-dicts.zip", "Dictionary: rime-ice-full-dicts.zip", "詞庫：rime-ice-full-dicts.zip"),
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        tr("VAD：silero_vad.int8.onnx", "VAD: silero_vad.int8.onnx", "VAD：silero_vad.int8.onnx"),
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        tr(
+                            "0.8B 主模型不托管：推荐 UD-Q4_K_XL，探活失败时改用 Q4_K_M（需自行获取）；2B/4B 需自行寻找。",
+                            "The 0.8B base model is not hosted: UD-Q4_K_XL recommended, fall back to Q4_K_M if the health check fails (self-acquired). 2B/4B must be self-sourced.",
+                            "0.8B 主模型不託管：推薦 UD-Q4_K_XL，探活失敗時改用 Q4_K_M（需自行取得）；2B/4B 需自行尋找。"
+                        ),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        val target = pending.targetModel
-                        deleteOldConfirm = null
-                        startInstallModel(model = target, confirmDeleteOldBeforeDownload = true)
+                        showResourcesDialog = false
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse("https://github.com/agogo233/TypeFree/releases/tag/offline-resources")
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = TypeFreeRose)
+                    colors = ButtonDefaults.buttonColors(containerColor = TypeFreeEmerald)
                 ) {
-                    Text(tr("删除旧模型并下载", "Delete Old & Download", "刪除舊模型並下載"))
+                    Text(tr("打开 Releases 页面", "Open Releases", "開啟 Releases 頁面"))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteOldConfirm = null }) {
-                    Text(tr("取消", "Cancel", "取消"))
+                TextButton(onClick = { showResourcesDialog = false }) {
+                    Text(tr("关闭", "Close", "關閉"))
                 }
             }
         )
@@ -1376,6 +1341,9 @@ fun OfflineModelsScreen(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
+                TextButton(onClick = { showResourcesDialog = true }) {
+                    Text(tr("获取资源", "Get Resources", "取得資源"), fontWeight = FontWeight.SemiBold)
+                }
                 if (registrySnapshot.slmEngineAvailable) {
                     Box {
                         TextButton(onClick = { showOverflowMenu = true }) {
@@ -1784,6 +1752,27 @@ fun OfflineModelsScreen(
                         )
                     }
 
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            onClick = { vadPickerLauncher.launch(arrayOf("*/*")) },
+                            enabled = activeOperatingModelId == null,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = tr(
+                                    "导入语音检测模型 VAD (.onnx)",
+                                    "Import VAD (.onnx)",
+                                    "匯入語音檢測模型 VAD (.onnx)"
+                                ),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+
                     val visibleAsrModels = remember(selectedAsrTierGroup) {
                         OfflineModelCatalog.asrModels.filter { it.asrTierGroup == selectedAsrTierGroup }
                     }
@@ -1807,11 +1796,16 @@ fun OfflineModelsScreen(
                             isEffective = isEffective,
                             isBusy = activeOperatingModelId != null,
                             serialExecutionWarning = null,
-                            onDownload = { handleRequestDownload(model) },
-                            onCancelDownload = {
-                                ModelDownloadWorker.cancelDownload(context, model.id)
+                            hasOnlineDownload = false,
+                            onDownload = {
+                                pendingAsrImportModelId = model.id
+                                asrArchivePickerLauncher.launch(arrayOf("*/*"))
                             },
-                            onImportLocalGguf = null,
+                            onCancelDownload = null,
+                            onImportLocalGguf = {
+                                pendingAsrImportModelId = model.id
+                                asrArchivePickerLauncher.launch(arrayOf("*/*"))
+                            },
                             onSelectActive = {
                                 val prevId = offlineConfig.selectedAsrModelId
                                 val disp = offlineModelDisplayName(model, appLang)
@@ -2002,8 +1996,6 @@ fun OfflineModelsScreen(
                                 null
                             }
 
-                            val hasOnlineDownload = model.downloadUrl.isNotBlank() ||
-                                LocalInferenceEngineRegistry.hasDownloadableSlmSource(model.id)
                             OfflineModelCard(
                                 model = model,
                                 record = record,
@@ -2012,15 +2004,13 @@ fun OfflineModelsScreen(
                                 isEffective = isEffective,
                                 isBusy = activeOperatingModelId != null,
                                 serialExecutionWarning = serialWarn,
-                                hasOnlineDownload = hasOnlineDownload,
-                                onDownload = { handleRequestDownload(model) },
-                                onCancelDownload = {
-                                    ModelDownloadWorker.cancelDownload(context, model.id)
+                                hasOnlineDownload = false,
+                                onDownload = {
+                                    slmImportDialog = LocalSlmImportDialogState(targetModel = model)
                                 },
-                                onImportLocalGguf = if (!hasOnlineDownload) {
-                                    { slmImportDialog = LocalSlmImportDialogState(targetModel = model) }
-                                } else {
-                                    null
+                                onCancelDownload = null,
+                                onImportLocalGguf = {
+                                    slmImportDialog = LocalSlmImportDialogState(targetModel = model)
                                 },
                                 onSelectActive = {
                                     val prevId = offlineConfig.selectedSlmModelId
@@ -2188,7 +2178,7 @@ private fun OfflineModelCard(
     isEffective: Boolean,
     isBusy: Boolean,
     serialExecutionWarning: String?,
-    hasOnlineDownload: Boolean = model.downloadUrl.isNotBlank(),
+    hasOnlineDownload: Boolean = false,
     onDownload: () -> Unit,
     onCancelDownload: (() -> Unit)? = null,
     onImportLocalGguf: (() -> Unit)? = null,
@@ -2199,6 +2189,11 @@ private fun OfflineModelCard(
     val status = record?.status ?: LocalModelInstallStatus.NOT_INSTALLED
     val isInstalled = status == LocalModelInstallStatus.INSTALLED
     val isDownloading = status == LocalModelInstallStatus.DOWNLOADING || status == LocalModelInstallStatus.VERIFYING
+    val importLabel = if (model.slot == LocalModelSlot.ASR) {
+        tr("导入 .tar.bz2", "Import .tar.bz2", "匯入 .tar.bz2")
+    } else {
+        tr("导入 .gguf", "Import .gguf", "匯入 .gguf")
+    }
 
     val borderColor = when {
         isInstalled && isSelected -> TypeFreeEmerald.copy(alpha = 0.65f)
@@ -2475,7 +2470,7 @@ private fun OfflineModelCard(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                             ) {
                                 Text(
-                                    text = tr("导入 .gguf", "Import .gguf", "匯入 .gguf"),
+                                    text = importLabel,
                                     style = MaterialTheme.typography.labelMedium
                                 )
                             }
@@ -2515,7 +2510,7 @@ private fun OfflineModelCard(
                                 text = if (isDownloading) {
                                     tr("导入中…", "Importing…", "匯入中…")
                                 } else {
-                                    tr("导入本机 .gguf", "Import .gguf", "匯入本機 .gguf")
+                                    importLabel
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold
@@ -2530,7 +2525,7 @@ private fun OfflineModelCard(
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Text(
-                                    text = tr("导入 .gguf", "Import .gguf", "匯入 .gguf"),
+                                    text = importLabel,
                                     style = MaterialTheme.typography.labelMedium
                                 )
                             }

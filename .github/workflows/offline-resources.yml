@@ -1,0 +1,108 @@
+name: Offline Resources Publisher
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: offline-resources-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Build & Publish Offline Resources
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download offline resources
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          SHERPA="https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models"
+          RIME_RAW="https://raw.githubusercontent.com/iDvel/rime-ice/6810e8916d160498620a16fef2135956fecbd485/cn_dicts"
+          curl -fL --retry 3 --retry-delay 3 -o dist/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2 \
+            "$SHERPA/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2"
+          curl -fL --retry 3 --retry-delay 3 -o dist/silero_vad.int8.onnx \
+            "$SHERPA/silero_vad.int8.onnx"
+          curl -fL --retry 3 --retry-delay 3 -o dist/base.dict.yaml "$RIME_RAW/base.dict.yaml"
+          curl -fL --retry 3 --retry-delay 3 -o dist/ext.dict.yaml "$RIME_RAW/ext.dict.yaml"
+          curl -fL --retry 3 --retry-delay 3 -o dist/others.dict.yaml "$RIME_RAW/others.dict.yaml"
+          curl -fL --retry 3 --retry-delay 3 -o dist/typefree_slm_0_8b_v3-lora.gguf \
+            "https://typefree.xuezhao.space/downloads/models/typefree_slm_0_8b_v3-lora.gguf"
+
+      - name: Verify Rime dictionary SHA-256
+        run: |
+          set -euo pipefail
+          check() {
+            local file="$1" expected="$2" actual
+            actual=$(sha256sum "$file" | awk '{print $1}')
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::SHA-256 mismatch for $file (expected $expected, got $actual)"
+              exit 1
+            fi
+            echo "OK  $file"
+          }
+          check dist/base.dict.yaml   5a10ef44d5939071c026d954e181c5ebea2b96468da84da391966866d12cbe9f
+          check dist/ext.dict.yaml    436a551937c496c5d6a46e95f8858d239d226a2204c2d64c8beefbff744f6bdd
+          check dist/others.dict.yaml 6a6b1a77d94c7cdf9203cf426e67f350215d2d73259fe3769c97d2a18f521c28
+
+      - name: Package Rime dictionaries into single zip
+        run: |
+          set -euo pipefail
+          (cd dist && zip -X -q rime-ice-full-dicts.zip base.dict.yaml ext.dict.yaml others.dict.yaml)
+          rm -f dist/base.dict.yaml dist/ext.dict.yaml dist/others.dict.yaml
+
+      - name: Generate checksums and README
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum \
+            sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2 \
+            silero_vad.int8.onnx \
+            rime-ice-full-dicts.zip \
+            typefree_slm_0_8b_v3-lora.gguf > checksums.txt
+          cat > README.txt <<'EOF'
+          TypeFree 离线资源包（免联网导入）
+
+          本 Release 由 GitHub Actions 自动构建，供 TypeFree 离线版在系统浏览器中
+          手动下载后，通过 App 内「获取资源 / 本地导入」导入使用。
+
+          包含文件：
+          - sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2
+              语音识别模型（SenseVoiceSmall），App 内选择「导入语音模型」(.tar.bz2)。
+          - silero_vad.int8.onnx
+              语音活动检测（VAD）模型，App 内选择「导入 VAD 模型」(.onnx)。
+          - rime-ice-full-dicts.zip
+              雾凇拼音完整词库（base/ext/others 三个 .dict.yaml），App 内选择「导入雾凇词库包」(.zip)。
+          - typefree_slm_0_8b_v3-lora.gguf
+              0.8B 写作模型增强件（LoRA），导入主模型时可选搭配。
+
+          说明：
+          - 0.8B 主模型（.gguf）不在此托管，请从 ModelScope 获取：
+            unsloth/Qwen3.5-0.8B-GGUF（推荐 UD-Q4_K_XL，备选 Q4_K_M）。
+          - 校验完整性请参考 checksums.txt（sha256sum -c）。
+          - 雾凇词库 (iDvel/rime-ice) 以 GPL-3.0 许可再分发，源码见：
+            https://github.com/iDvel/rime-ice
+          - 语音模型与 VAD 来自 k2-fsa/sherpa-onnx（Apache-2.0）。
+          EOF
+
+      - name: Publish to GitHub Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG=offline-resources
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --title "TypeFree 离线资源包 (Offline Resources)" \
+              --notes-file dist/README.txt \
+              --latest
+          fi

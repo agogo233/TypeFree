@@ -228,7 +228,7 @@ object SetupStatsHelper {
     fun resolveReadiness(
         settings: AppSettings,
         registrySnapshot: LocalModelRegistrySnapshot = LocalModelRegistrySnapshot(),
-        isNetworkAvailable: Boolean = true
+        isNetworkAvailable: Boolean = false
     ): ReadinessState {
         return OfflineRouteBridge.resolveReadiness(
             settings = settings,

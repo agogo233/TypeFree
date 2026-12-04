@@ -18,7 +18,7 @@ object OfflineRouteBridge {
         task: AiTask,
         settings: AppSettings,
         registrySnapshot: LocalModelRegistrySnapshot = LocalModelRegistrySnapshot(),
-        isNetworkAvailable: Boolean = true,
+        isNetworkAvailable: Boolean = false,
         isSecureField: Boolean = false,
         isIncognito: Boolean = settings.manualIncognitoMode,
         isThermalThrottled: Boolean = false
@@ -41,7 +41,7 @@ object OfflineRouteBridge {
         task: AiTask,
         settings: AppSettings,
         registrySnapshot: LocalModelRegistrySnapshot = LocalModelRegistrySnapshot(),
-        isNetworkAvailable: Boolean = true,
+        isNetworkAvailable: Boolean = false,
         isSecureField: Boolean = false,
         isIncognito: Boolean = settings.manualIncognitoMode,
         isThermalThrottled: Boolean = false
@@ -61,7 +61,7 @@ object OfflineRouteBridge {
     fun resolveReadiness(
         settings: AppSettings,
         registrySnapshot: LocalModelRegistrySnapshot = LocalModelRegistrySnapshot(),
-        isNetworkAvailable: Boolean = true
+        isNetworkAvailable: Boolean = false
     ): ReadinessState {
         val input = buildRouteInput(
             task = AiTask.DICTATE,
@@ -78,7 +78,7 @@ object OfflineRouteBridge {
     fun formatBadgeForDictate(
         settings: AppSettings,
         registrySnapshot: LocalModelRegistrySnapshot = LocalModelRegistrySnapshot(),
-        isNetworkAvailable: Boolean = true
+        isNetworkAvailable: Boolean = false
     ): RouteBadge {
         return resolvePlan(
             task = AiTask.DICTATE,

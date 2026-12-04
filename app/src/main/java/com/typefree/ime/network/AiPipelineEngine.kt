@@ -129,7 +129,7 @@ class AiPipelineEngine(
     fun resolveRoutePlan(
         task: AiTask,
         settings: AppSettings,
-        isNetworkAvailable: Boolean = true,
+        isNetworkAvailable: Boolean = false,
         isSecureField: Boolean = false
     ): RoutePlan {
         return OfflineRouteBridge.resolvePlan(
@@ -145,7 +145,7 @@ class AiPipelineEngine(
     private suspend fun resolveRoutePlanEnsuringLocalService(
         task: AiTask,
         settings: AppSettings,
-        isNetworkAvailable: Boolean = true,
+        isNetworkAvailable: Boolean = false,
         isSecureField: Boolean = false
     ): RoutePlan {
         val client = localAiClient

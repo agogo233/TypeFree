@@ -165,12 +165,17 @@ class OfflineRoutingIntegrationTest {
         )
         val snap = installedSnapshot(asrId = OfflineModelCatalog.ID_ASR_SENSEVOICE_SMALL)
 
-        val plan = OfflineRouteBridge.resolvePlan(AiTask.DICTATE, settings, snap)
+        val plan = OfflineRouteBridge.resolvePlan(
+            AiTask.DICTATE,
+            settings,
+            snap,
+            isNetworkAvailable = true
+        )
         assertEquals(AsrRoute.Local(OfflineModelCatalog.ID_ASR_SENSEVOICE_SMALL), plan.asr)
         assertEquals(TextRoute.CloudMultimodalTextFallback, plan.text)
         assertFalse(plan.liveWriteCapable)
 
-        val readiness = OfflineRouteBridge.resolveReadiness(settings, snap)
+        val readiness = OfflineRouteBridge.resolveReadiness(settings, snap, isNetworkAvailable = true)
         assertTrue(readiness is ReadinessState.Ready)
         assertTrue(plan.badge.isHybrid)
         assertTrue(plan.badge.shortLabel.contains("混合"))

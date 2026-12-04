@@ -123,8 +123,6 @@ import com.typefree.ime.i18n.LocalAppLanguage
 import com.typefree.ime.i18n.tr
 import com.typefree.ime.ime.engine.PresetSchemaCatalog
 import com.typefree.ime.localai.DeviceRamTierResolver
-import com.typefree.ime.localai.LocalInferenceEngineRegistry
-import com.typefree.ime.localai.ModelDownloadWorker
 import com.typefree.ime.network.AiPipelineEngine
 import com.typefree.ime.ui.components.ContinuousRoundedCornerShape
 import com.typefree.ime.ui.components.MochiSelectCard
@@ -584,9 +582,7 @@ fun OnboardingFlowScreen(
 
     // Step 3 state
     val ramTier = remember(context) { DeviceRamTierResolver.resolveRamTier(context) }
-    val canDownload08b = remember {
-        LocalInferenceEngineRegistry.hasDownloadableSlmSource(OfflineModelCatalog.ID_SLM_CORE_0_8B)
-    }
+    val canDownload08b = false
     var selectedVoiceRoute by rememberSaveable { mutableStateOf<OnboardingVoiceRoute?>(null) }
     var include08bPolish by rememberSaveable {
         mutableStateOf(ramTier != RamTier.LOW_6GB)
@@ -1186,18 +1182,6 @@ fun OnboardingFlowScreen(
                             val slmId = OfflineModelCatalog.ID_SLM_CORE_0_8B
                             val asrInstalled = registrySnapshot.isInstalled(asrId)
                             val wantSlm = include08bPolish && (canDownload08b || registrySnapshot.isInstalled(slmId))
-                            val slmInstalled = registrySnapshot.isInstalled(slmId)
-
-                            if (!asrInstalled) {
-                                runCatching {
-                                    ModelDownloadWorker.enqueueDownload(context, asrId, allowDeleteExistingFirst = false)
-                                }
-                            }
-                            if (wantSlm && !slmInstalled && canDownload08b) {
-                                runCatching {
-                                    ModelDownloadWorker.enqueueDownload(context, slmId, allowDeleteExistingFirst = false)
-                                }
-                            }
 
                             val enableSlmSlot = wantSlm && registrySnapshot.slmEngineAvailable
                             repository.updateSettings { curr ->
@@ -2682,8 +2666,10 @@ private fun OnboardingStep4LiveTrial(
     val headline = when {
         isReadyNow && step3Result != OnboardingStep3Result.SKIPPED_TYPING_ONLY ->
             tr("准备就绪，试着说第一句话", "All Set — Try Speaking Your First Sentence", "準備就緒，試著說第一句話")
-        activeDownloadRecord != null || step3Result == OnboardingStep3Result.OFFLINE_DOWNLOADING ->
+        activeDownloadRecord != null ->
             tr("键盘已就绪，先试试打字手感", "Keyboard Ready — Try Typing While AI Downloads", "鍵盤已就緒，先試試打字手感")
+        step3Result == OnboardingStep3Result.OFFLINE_DOWNLOADING ->
+            tr("键盘已就绪，语音模型待导入", "Keyboard Ready — Import a Voice Model to Enable Dictation", "鍵盤已就緒，語音模型待匯入")
         else ->
             tr("键盘已就绪，试试打字手感", "Keyboard Ready — Try Typing Below", "鍵盤已就緒，試試打字手感")
     }

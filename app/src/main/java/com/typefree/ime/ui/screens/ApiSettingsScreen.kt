@@ -99,8 +99,6 @@ import com.typefree.core.offline.ReadinessState
 import com.typefree.core.offline.RoutePlan
 import com.typefree.core.offline.TextRoute
 import com.typefree.ime.TypeFreeApp
-import com.typefree.ime.localai.LocalInferenceEngineRegistry
-import com.typefree.ime.localai.ModelDownloadWorker
 import com.typefree.ime.data.ApiPreset
 import com.typefree.ime.data.AppRepository
 import com.typefree.ime.data.AppSettings
@@ -945,22 +943,17 @@ fun ApiSettingsScreen(
                         )
                     }
                 },
-                onQuickDownloadLocalModel = { modelId ->
-                    val workId = runCatching {
-                        ModelDownloadWorker.enqueueDownload(context, modelId, allowDeleteExistingFirst = false)
-                    }.getOrNull()
-                    if (workId != null) {
-                        Toast.makeText(
-                            context,
-                            AppStrings.pick(
-                                appLang,
-                                "已开始后台下载，正在打开模型管理查看进度…",
-                                "Background download started — opening model manager…",
-                                "已開始背景下載，正在開啟模型管理查看進度…"
-                            ),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
+                onQuickDownloadLocalModel = { _ ->
+                    Toast.makeText(
+                        context,
+                        AppStrings.pick(
+                            appLang,
+                            "请前往模型管理导入本地模型文件",
+                            "Open Model Manager to import a local model file",
+                            "請前往模型管理匯入本機模型檔案"
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
                     showOfflineModelsScreen = true
                 },
                 onOpenOfflineModels = { showOfflineModelsScreen = true },
@@ -2279,9 +2272,7 @@ private fun UnifiedWorkflowRoutingCard(
                             )
 
                             if (isLocalSlmSelected) {
-                                val canQuickDownload08b = LocalInferenceEngineRegistry.hasDownloadableSlmSource(
-                                    OfflineModelCatalog.ID_SLM_CORE_0_8B
-                                )
+                                val canQuickDownload08b = false
                                 LocalRoleModelSelectorPanel(
                                     title = tr("已就绪的端侧净写模型", "Installed Local Text Models", "已就緒的端側淨寫模型"),
                                     installedModels = installedSlmModels,

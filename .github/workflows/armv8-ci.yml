@@ -132,6 +132,31 @@ jobs:
           echo "apk_file=$OUT_NAME" >> "$GITHUB_OUTPUT"
           echo "sha_file=${OUT_NAME}.sha256" >> "$GITHUB_OUTPUT"
 
+      - name: Verify no network permissions in merged manifest
+        run: |
+          set -euo pipefail
+          APK="${{ steps.build.outputs.apk_file }}"
+          test -f "$APK" || { echo "::error::APK not found: $APK"; exit 1; }
+          AAPT="$(command -v aapt || true)"
+          if [ -z "$AAPT" ] && [ -n "${ANDROID_HOME:-}" ]; then
+            AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+          fi
+          if [ -z "$AAPT" ] || [ ! -x "$AAPT" ]; then
+            echo "::error::aapt not found; cannot verify merged manifest permissions"
+            exit 1
+          fi
+          PERMS=$("$AAPT" dump permissions "$APK")
+          echo "$PERMS"
+          if printf '%s' "$PERMS" | grep -q "android.permission.INTERNET"; then
+            echo "::error::INTERNET permission present in merged manifest; offline build must not request network."
+            exit 1
+          fi
+          if printf '%s' "$PERMS" | grep -q "android.permission.ACCESS_NETWORK_STATE"; then
+            echo "::error::ACCESS_NETWORK_STATE permission present in merged manifest."
+            exit 1
+          fi
+          echo "OK: no network permissions in merged manifest."
+
       - name: Clean up temporary keystore
         if: always()
         run: rm -f /tmp/typefree-release.jks

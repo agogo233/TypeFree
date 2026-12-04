@@ -2,7 +2,6 @@ package com.typefree.ime.localai
 
 import android.content.Context
 import android.os.Build
-import com.typefree.core.offline.OfflineModelCatalog
 import com.typefree.pro.localai.LlamaCppLocalSlmEngine
 import java.io.File
 import java.io.IOException
@@ -298,25 +297,6 @@ class MockLocalAsrEngine(
 }
 
 /**
- * Optional download source descriptor injected at runtime by a proprietary Pro overlay so
- * commercial/fine-tuned SLM weights (base GGUF + optional LoRA GGUF) can be fetched via the
- * standard HTTPS resumable downloader without embedding private URLs in the open-source repo.
- */
-data class SlmDownloadSource(
-    val baseUrl: String,
-    val baseMirrorUrls: List<String> = emptyList(),
-    val baseSizeBytes: Long = 0L,
-    val baseExpectedSha256: String = "",
-    val loraUrl: String = "",
-    val loraMirrorUrls: List<String> = emptyList(),
-    val loraSizeBytes: Long = 0L,
-    val loraExpectedSha256: String = ""
-) {
-    val totalSizeBytes: Long
-        get() = baseSizeBytes.coerceAtLeast(0L) + loraSizeBytes.coerceAtLeast(0L)
-}
-
-/**
  * SPI factory registry allowing proprietary Pro flavors to bind a real [LocalSlmEngine]
  * without introducing any Pro code into the open-source repository.
  */
@@ -331,8 +311,6 @@ object LocalInferenceEngineRegistry {
     @Volatile
     private var slmAvailableFlag: Boolean = false
 
-    private val slmDownloadSources = java.util.concurrent.ConcurrentHashMap<String, SlmDownloadSource>()
-
     val isSlmEngineAvailable: Boolean
         get() = slmAvailableFlag
 
@@ -344,16 +322,6 @@ object LocalInferenceEngineRegistry {
         slmAvailableFlag = available
         slmFactory = factory
     }
-
-    fun registerSlmDownloadSource(modelId: String, source: SlmDownloadSource) {
-        if (modelId.isNotBlank() && source.baseUrl.isNotBlank()) {
-            slmDownloadSources[modelId] = source
-        }
-    }
-
-    fun getSlmDownloadSource(modelId: String): SlmDownloadSource? = slmDownloadSources[modelId]
-
-    fun hasDownloadableSlmSource(modelId: String): Boolean = slmDownloadSources.containsKey(modelId)
 
     fun createAsrEngine(): LocalAsrEngine = asrFactory()
 
@@ -421,21 +389,6 @@ object LocalInferenceEngineBootstrap {
             LocalInferenceEngineRegistry.registerSlmFactory(available = true) {
                 LlamaCppLocalSlmEngine()
             }
-            LocalInferenceEngineRegistry.registerSlmDownloadSource(
-                modelId = OfflineModelCatalog.ID_SLM_CORE_0_8B,
-                source = SlmDownloadSource(
-                    baseUrl = "https://modelscope.cn/models/unsloth/Qwen3.5-0.8B-GGUF/resolve/master/Qwen3.5-0.8B-Q4_K_M.gguf",
-                    baseMirrorUrls = listOf(
-                        "https://hf-mirror.com/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf",
-                        "https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf"
-                    ),
-                    baseSizeBytes = 532_517_120L,
-                    baseExpectedSha256 = "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
-                    loraUrl = "https://typefree.xuezhao.space/downloads/models/typefree_slm_0_8b_v3-lora.gguf",
-                    loraSizeBytes = 12_793_440L,
-                    loraExpectedSha256 = "d4af48a389b25057ad69830142e1275f6ce87aeba861b1560108085e8d94f0cf"
-                )
-            )
             LocalAiLog.i("LocalInferenceEngineBootstrap registered baseline 0.8B LlamaCppLocalSlmEngine")
         }
 

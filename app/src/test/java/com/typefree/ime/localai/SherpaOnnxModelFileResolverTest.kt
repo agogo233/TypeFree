@@ -424,9 +424,7 @@ class SherpaOnnxModelFileResolverTest {
             context = null,
             isAndroidRuntime = true
         )
-        assertTrue(LocalInferenceEngineRegistry.hasDownloadableSlmSource(com.typefree.core.offline.OfflineModelCatalog.ID_SLM_CORE_0_8B))
         assertFalse(LocalInferenceEngineBootstrap.isProRegistrarLoaded)
-        assertFalse(LocalInferenceEngineRegistry.hasDownloadableSlmSource(com.typefree.core.offline.OfflineModelCatalog.ID_SLM_PLUS_2B))
     }
 
     object FakeProRegistrar {

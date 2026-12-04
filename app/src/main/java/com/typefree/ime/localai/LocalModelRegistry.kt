@@ -201,7 +201,7 @@ class LocalModelRegistry(
     constructor(
         context: Context,
         localAiClient: LocalAiServiceClient,
-        downloader: LocalModelDownloader = HttpResumableModelDownloader(context)
+        downloader: LocalModelDownloader = SimulatedLocalModelDownloader()
     ) : this(
         rootDir = File(context.noBackupFilesDir, ROOT_DIR_NAME),
         runtimeBridge = localAiClient,
@@ -400,30 +400,15 @@ class LocalModelRegistry(
                 }
             )
         } catch (ce: CancellationException) {
-            val savedBytes = if (partFile.isFile) partFile.length().coerceAtLeast(0L) else 0L
-            if (savedBytes > 0L && downloader is HttpResumableModelDownloader) {
-                updateRecord(
-                    LocalModelRecord(
-                        modelId = modelId,
-                        status = LocalModelInstallStatus.PAUSED,
-                        downloadedBytes = savedBytes,
-                        totalBytes = maxOf(descriptor.sizeBytes, savedBytes),
-                        installedVersion = descriptor.minEngineVersion,
-                        errorReason = "已暂停，可随时断点续传"
-                    ),
-                    persist = true
-                )
-            } else {
-                runCatching { partFile.delete() }
-                updateRecord(
-                    LocalModelRecord(
-                        modelId = modelId,
-                        status = LocalModelInstallStatus.NOT_INSTALLED,
-                        errorReason = "已取消下载"
-                    ),
-                    persist = true
-                )
-            }
+            runCatching { partFile.delete() }
+            updateRecord(
+                LocalModelRecord(
+                    modelId = modelId,
+                    status = LocalModelInstallStatus.NOT_INSTALLED,
+                    errorReason = "已取消下载"
+                ),
+                persist = true
+            )
             throw ce
         }
 
@@ -443,30 +428,15 @@ class LocalModelRegistry(
                 return@withLock ModelInstallOutcome.VerificationFailed(modelId = modelId, reason = reason)
             }
 
-            val savedBytes = if (partFile.isFile) partFile.length().coerceAtLeast(0L) else 0L
-            if (savedBytes > 0L && downloader is HttpResumableModelDownloader) {
-                updateRecord(
-                    LocalModelRecord(
-                        modelId = modelId,
-                        status = LocalModelInstallStatus.PAUSED,
-                        downloadedBytes = savedBytes,
-                        totalBytes = maxOf(descriptor.sizeBytes, savedBytes),
-                        installedVersion = descriptor.minEngineVersion,
-                        errorReason = reason
-                    ),
-                    persist = true
-                )
-            } else {
-                runCatching { partFile.delete() }
-                updateRecord(
-                    LocalModelRecord(
-                        modelId = modelId,
-                        status = LocalModelInstallStatus.NOT_INSTALLED,
-                        errorReason = reason
-                    ),
-                    persist = true
-                )
-            }
+            runCatching { partFile.delete() }
+            updateRecord(
+                LocalModelRecord(
+                    modelId = modelId,
+                    status = LocalModelInstallStatus.NOT_INSTALLED,
+                    errorReason = reason
+                ),
+                persist = true
+            )
             return@withLock ModelInstallOutcome.DownloadFailed(modelId = modelId, reason = reason)
         }
 
@@ -879,6 +849,315 @@ class LocalModelRegistry(
         )
     }
 
+    /**
+     * 通过 SAF 导入用户选择的 `.tar.bz2` 语音模型归档（如 sherpa-onnx SenseVoiceSmall）。
+     * 流程：复制归档并校验 SHA-256 → 安全解压到暂存目录 → 原子提交到目标目录 →
+     * 在 `:local_ai` 真实引擎探活 → 失败回滚到导入前状态。
+     */
+    suspend fun importLocalAsrArchive(
+        modelId: String,
+        archiveStreamProvider: () -> InputStream,
+        archiveFileName: String
+    ): ModelInstallOutcome = opMutex.withLock {
+        val descriptor = OfflineModelCatalog.findById(modelId)
+        if (descriptor == null || descriptor.slot != LocalModelSlot.ASR) {
+            return@withLock ModelInstallOutcome.DownloadFailed(
+                modelId = modelId,
+                reason = "无效的离线语音模型槽位: $modelId"
+            )
+        }
+
+        val cleanName = archiveFileName.trim()
+        if (!cleanName.lowercase().endsWith(".tar.bz2")) {
+            return@withLock ModelInstallOutcome.VerificationFailed(
+                modelId = modelId,
+                reason = "仅支持导入 .tar.bz2 格式的语音模型压缩包（当前选择：$cleanName）"
+            )
+        }
+
+        val existingOldInSlot = findInstalledModelsInSlot(LocalModelSlot.ASR)
+            .filter { it.modelId != modelId }
+        val primaryOldModelId = existingOldInSlot.firstOrNull()?.modelId
+        val previousSameRecord = _snapshot.value.records[modelId]
+
+        val slotDir = slotDirectory(LocalModelSlot.ASR).apply { mkdirs() }
+        val targetDir = File(slotDir, modelId)
+        val stagingDir = File(slotDir, "$modelId.staging")
+        val backupDir = File(slotDir, "$modelId.bak")
+        val tmpArchive = File(slotDir, "$modelId.import.tmp")
+
+        updateRecord(
+            LocalModelRecord(
+                modelId = modelId,
+                status = LocalModelInstallStatus.VERIFYING,
+                downloadedBytes = 0L,
+                totalBytes = descriptor.sizeBytes,
+                installedVersion = descriptor.minEngineVersion
+            ),
+            persist = false
+        )
+
+        var archiveSha256 = ""
+        var archiveBytes = 0L
+        val stageResult = withContext(Dispatchers.IO) {
+            runCatching {
+                if (stagingDir.exists()) stagingDir.deleteRecursively()
+                if (!stagingDir.mkdirs() && !stagingDir.isDirectory) {
+                    throw IOException("无法创建模型导入暂存目录: ${stagingDir.absolutePath}")
+                }
+                val (bytes, sha) = copyStreamAndSha256(archiveStreamProvider(), tmpArchive)
+                if (bytes <= 0L) {
+                    throw ModelIntegrityException("导入的语音模型压缩包为空")
+                }
+                archiveBytes = bytes
+                archiveSha256 = sha
+
+                val expectedSha = descriptor.expectedSha256.trim()
+                if (expectedSha.isNotEmpty() && !sha.equals(expectedSha, ignoreCase = true)) {
+                    throw ModelIntegrityException(
+                        "SHA-256 校验不匹配（期望 ${expectedSha.take(12)}…，实际 ${sha.take(12)}…）"
+                    )
+                }
+
+                LocalArchiveExtractor.extractTarBz2Safely(
+                    archiveFile = tmpArchive,
+                    targetDir = stagingDir
+                )
+                if (stagingDir.listFiles().orEmpty().isEmpty()) {
+                    throw IOException("压缩包解压后未包含任何模型文件: $modelId")
+                }
+            }
+        }
+
+        runCatching { tmpArchive.deleteRecursively() }
+
+        if (stageResult.isFailure) {
+            val err = stageResult.exceptionOrNull()
+            runCatching { stagingDir.deleteRecursively() }
+            val reason = err?.message ?: "本地语音模型导入失败"
+            if (previousSameRecord != null && previousSameRecord.status == LocalModelInstallStatus.INSTALLED && targetDir.isDirectory) {
+                updateRecord(previousSameRecord, persist = true)
+            } else {
+                updateRecord(
+                    LocalModelRecord(
+                        modelId = modelId,
+                        status = LocalModelInstallStatus.CORRUPTED,
+                        errorReason = reason
+                    ),
+                    persist = true
+                )
+            }
+            return@withLock if (err is ModelIntegrityException || err is SecurityException) {
+                ModelInstallOutcome.VerificationFailed(modelId = modelId, reason = reason)
+            } else {
+                ModelInstallOutcome.DownloadFailed(modelId = modelId, reason = reason)
+            }
+        }
+
+        return@withLock finalizeImportedDirectory(
+            descriptor = descriptor,
+            modelId = modelId,
+            stagingDir = stagingDir,
+            targetDir = targetDir,
+            backupDir = backupDir,
+            sha256 = archiveSha256,
+            totalBytes = archiveBytes,
+            previousSameRecord = previousSameRecord,
+            existingOldInSlot = existingOldInSlot,
+            primaryOldModelId = primaryOldModelId
+        )
+    }
+
+    /**
+     * 导入本地 Silero VAD `.onnx` 模型。落盘到 `local_models/vad/silero_vad.onnx`，
+     * 该路径可被所有语音模型通过 `findSileroVad`（祖父目录下 `vad`）自动发现，
+     * 与导入顺序无关。
+     */
+    suspend fun importSileroVad(
+        vadStreamProvider: () -> InputStream,
+        vadFileName: String
+    ): ModelInstallOutcome = opMutex.withLock {
+        val cleanName = vadFileName.trim()
+        if (!cleanName.lowercase().endsWith(".onnx")) {
+            return@withLock ModelInstallOutcome.VerificationFailed(
+                modelId = SILERO_VAD_MODEL_ID,
+                reason = "仅支持导入 .onnx 格式的 VAD 模型（当前选择：$cleanName）"
+            )
+        }
+
+        val vadDir = File(rootDir, VAD_DIR_NAME).apply { mkdirs() }
+        val targetFile = File(vadDir, SILERO_VAD_IMPORT_NAME)
+        val stagingFile = File(vadDir, ".$SILERO_VAD_IMPORT_NAME.staging")
+
+        val copyResult = withContext(Dispatchers.IO) {
+            runCatching {
+                val (bytes, sha) = copyStreamAndSha256(vadStreamProvider(), stagingFile)
+                if (bytes <= 0L) {
+                    throw ModelIntegrityException("导入的 VAD 模型文件为空")
+                }
+                if (targetFile.exists() && !targetFile.delete()) {
+                    throw IOException("无法替换已有的 VAD 模型文件: ${targetFile.absolutePath}")
+                }
+                if (!stagingFile.renameTo(targetFile)) {
+                    throw IOException("无法提交导入的 VAD 模型文件到 ${targetFile.absolutePath}")
+                }
+                sha
+            }
+        }
+
+        if (copyResult.isFailure) {
+            val err = copyResult.exceptionOrNull()
+            runCatching { stagingFile.delete() }
+            val reason = err?.message ?: "本地 VAD 模型导入失败"
+            return@withLock if (err is ModelIntegrityException || err is SecurityException) {
+                ModelInstallOutcome.VerificationFailed(modelId = SILERO_VAD_MODEL_ID, reason = reason)
+            } else {
+                ModelInstallOutcome.DownloadFailed(modelId = SILERO_VAD_MODEL_ID, reason = reason)
+            }
+        }
+
+        ModelInstallOutcome.Success(
+            modelId = SILERO_VAD_MODEL_ID,
+            modelDirPath = vadDir.absolutePath,
+            sha256 = copyResult.getOrThrow(),
+            generation = 0L
+        )
+    }
+
+    /**
+     * 将已填充好的 [stagingDir] 原子提交为 [targetDir]，随后在 `:local_ai` 执行真实引擎探活；
+     * 探活失败时回滚到提交前状态（存在备份时恢复）。供各本地文件导入路径共用。
+     */
+    private suspend fun finalizeImportedDirectory(
+        descriptor: LocalModelDescriptor,
+        modelId: String,
+        stagingDir: File,
+        targetDir: File,
+        backupDir: File,
+        sha256: String,
+        totalBytes: Long,
+        previousSameRecord: LocalModelRecord?,
+        existingOldInSlot: List<LocalModelRecord>,
+        primaryOldModelId: String?
+    ): ModelInstallOutcome {
+        val commitResult = withContext(Dispatchers.IO) {
+            runCatching {
+                if (backupDir.exists()) backupDir.deleteRecursively()
+                if (targetDir.exists()) {
+                    if (!targetDir.renameTo(backupDir)) {
+                        throw IOException("无法备份原模型目录: ${targetDir.absolutePath}")
+                    }
+                }
+                if (!stagingDir.renameTo(targetDir)) {
+                    if (backupDir.exists()) backupDir.renameTo(targetDir)
+                    throw IOException("无法原子提交导入的模型目录到 ${targetDir.absolutePath}")
+                }
+            }
+        }
+
+        if (commitResult.isFailure) {
+            val err = commitResult.exceptionOrNull()
+            runCatching { stagingDir.deleteRecursively() }
+            val reason = err?.message ?: "本地模型导入落盘失败"
+            if (previousSameRecord != null && previousSameRecord.status == LocalModelInstallStatus.INSTALLED && targetDir.isDirectory) {
+                updateRecord(previousSameRecord, persist = true)
+            } else {
+                updateRecord(
+                    LocalModelRecord(
+                        modelId = modelId,
+                        status = LocalModelInstallStatus.CORRUPTED,
+                        errorReason = reason
+                    ),
+                    persist = true
+                )
+            }
+            return if (err is ModelIntegrityException || err is SecurityException) {
+                ModelInstallOutcome.VerificationFailed(modelId = modelId, reason = reason)
+            } else {
+                ModelInstallOutcome.DownloadFailed(modelId = modelId, reason = reason)
+            }
+        }
+
+        runtimeBridge.unloadSlot(descriptor.slot)
+
+        val probeRes = runtimeBridge.probeModel(descriptor.slot, modelId, targetDir.absolutePath)
+        if (probeRes.isFailure) {
+            val restoredBackup = withContext(Dispatchers.IO) {
+                runCatching { targetDir.deleteRecursively() }
+                if (backupDir.exists()) {
+                    backupDir.renameTo(targetDir)
+                } else {
+                    false
+                }
+            }
+            val reason = probeRes.exceptionOrNull()?.message ?: "导入的模型在本机探活失败"
+            if (restoredBackup && previousSameRecord != null && previousSameRecord.status == LocalModelInstallStatus.INSTALLED) {
+                updateRecord(previousSameRecord, persist = true)
+            } else {
+                updateRecord(
+                    LocalModelRecord(
+                        modelId = modelId,
+                        status = LocalModelInstallStatus.UNSUPPORTED_ON_DEVICE,
+                        errorReason = reason
+                    ),
+                    persist = true
+                )
+            }
+            return ModelInstallOutcome.ProbeFailed(
+                modelId = modelId,
+                reason = reason,
+                keptOldModelId = if (restoredBackup) modelId else primaryOldModelId
+            )
+        }
+
+        withContext(Dispatchers.IO) {
+            runCatching { if (backupDir.exists()) backupDir.deleteRecursively() }
+        }
+
+        var committedGeneration = 0L
+        val installedRecord = LocalModelRecord(
+            modelId = modelId,
+            status = LocalModelInstallStatus.INSTALLED,
+            downloadedBytes = totalBytes,
+            totalBytes = totalBytes,
+            installedVersion = descriptor.minEngineVersion,
+            sha256 = sha256,
+            localDirPath = targetDir.absolutePath,
+            errorReason = ""
+        )
+        updateSnapshotAndPersist { snap ->
+            val nextGen = snap.modelGeneration + 1L
+            committedGeneration = nextGen
+            val nextRecords = snap.records.toMutableMap()
+            nextRecords[modelId] = installedRecord
+            snap.copy(
+                records = nextRecords,
+                modelGeneration = nextGen
+            )
+        }
+
+        if (keepSingleModelPerSlot && existingOldInSlot.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                for (oldRec in existingOldInSlot) {
+                    deleteModelDirQuietly(oldRec.localDirPath)
+                }
+            }
+            updateSnapshotAndPersist { snap ->
+                val nextRecords = snap.records.toMutableMap()
+                existingOldInSlot.forEach { nextRecords.remove(it.modelId) }
+                snap.copy(records = nextRecords)
+            }
+        }
+
+        return ModelInstallOutcome.Success(
+            modelId = modelId,
+            modelDirPath = targetDir.absolutePath,
+            sha256 = sha256,
+            generation = committedGeneration,
+            replacedModelId = if (keepSingleModelPerSlot) primaryOldModelId else null
+        )
+    }
+
     private fun copyStreamAndSha256(input: InputStream, destFile: File): Pair<Long, String> {
         val digest = MessageDigest.getInstance("SHA-256")
         val buf = ByteArray(32 * 1024)
@@ -920,7 +1199,7 @@ class LocalModelRegistry(
                 if (partFile.exists()) {
                     removed = partFile.delete() || removed
                 }
-                val loraPart = HttpResumableModelDownloader.siblingLoraPartFile(partFile)
+                val loraPart = File(partFile.parentFile, "${partFile.name}.lora")
                 if (loraPart.exists()) {
                     removed = loraPart.delete() || removed
                 }
@@ -1217,6 +1496,9 @@ class LocalModelRegistry(
         const val MODEL_BIN_NAME: String = "model.bin"
         const val SLM_MODEL_GGUF_NAME: String = "model.gguf"
         const val SLM_LORA_GGUF_NAME: String = "lora.gguf"
+        const val VAD_DIR_NAME: String = "vad"
+        const val SILERO_VAD_IMPORT_NAME: String = "silero_vad.onnx"
+        const val SILERO_VAD_MODEL_ID: String = "silero_vad"
         const val PART_SUFFIX: String = ".part"
         const val IDLE_UNLOAD_TIMEOUT_SEC: Int = 180
         const val KEEP_SINGLE_MODEL_PER_SLOT: Boolean = false

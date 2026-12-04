@@ -118,7 +118,7 @@ Most mobile keyboards force an unnecessary trade-off between **fast, private typ
 ## 🚀 Quick Start (5 Minutes)
 
 1. **Install & Enable**: Download the latest APK (`TypeFree-vX.Y.Z.apk` Official Full Edition or `TypeFree-vX.Y.Z-foss-libre.apk` Pure FOSS Build) from **[GitHub Releases](https://github.com/dengxuezhao/TypeFree/releases/latest)** or the **[Official Website](https://typefree.xuezhao.space/?lang=en)**, launch TypeFree, and follow the setup wizard to enable and switch to TypeFree (optional: grant Accessibility Service only if you want the Global Floating Voice Bubble).
-2. **Type & Dictate Offline (Zero API Keys)**: Smart English QWERTY, Rime Chinese input, 26-key gestures, Smart Clipboard 2.0, inline calculator, and custom `.zip` Rime schemas work immediately offline. To dictate offline with zero keys, download a `sherpa-onnx` voice model and `Qwen 0.8B` inside **Voice & AI → Offline Models**.
+2. **Type & Dictate Offline (Zero API Keys)**: Smart English QWERTY, Rime Chinese input, 26-key gestures, Smart Clipboard 2.0, inline calculator, and custom `.zip` Rime schemas work immediately offline. To dictate offline with zero keys, open **Voice & AI → Offline Models**, tap **Get Resources** to fetch files from GitHub Releases (tag `offline-resources`), then import a `sherpa-onnx` voice model and `Qwen 0.8B` locally. The offline build no longer downloads models in-app.
 3. **Connect Cloud AI via BYOK (Optional)**: Go to **Voice & AI → Models & API**, store your own API key in the encrypted **Provider Vault**, pick a 1-tap preset, and run **⚡ 1-Token Speed Test** to rank models by real latency on your network.
 
 ### Recommended Voice & LLM Combinations

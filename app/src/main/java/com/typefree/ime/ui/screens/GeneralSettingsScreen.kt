@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -263,47 +262,6 @@ fun GeneralSettingsScreen(
     }
     var dismissedUpdateTag by rememberSaveable { mutableStateOf<String?>(null) }
 
-    // Silently check for updates when opening Settings (strictly skipped under OFFLINE_ONLY egress lock).
-    LaunchedEffect(settings.offlineConfig.mode) {
-        if (settings.offlineConfig.mode == OfflineMode.OFFLINE_ONLY) return@LaunchedEffect
-        val latest = AppUpdateChecker.fetchLatestUpdateSilentlyIfNeeded(
-            currentVersion = BuildConfig.VERSION_NAME,
-            isPrivateDictBuild = BuildConfig.USE_PRIVATE_DICT
-        )
-        if (latest != null && latest.hasUpdate) {
-            availableUpdate = latest
-        }
-    }
-
-    fun triggerUpdateCheck() {
-        if (isCheckingUpdate) return
-        isCheckingUpdate = true
-        coroutineScope.launch {
-            val result = AppUpdateChecker.fetchLatestUpdate(
-                currentVersion = BuildConfig.VERSION_NAME,
-                isPrivateDictBuild = BuildConfig.USE_PRIVATE_DICT
-            )
-            isCheckingUpdate = false
-            result.onSuccess { info ->
-                availableUpdate = info.takeIf { it.hasUpdate }
-                updateDialogState = if (info.hasUpdate) {
-                    SharedUpdateDialogState.UpdateAvailable(info)
-                } else {
-                    SharedUpdateDialogState.UpToDate(info)
-                }
-            }.onFailure { err ->
-                updateDialogState = SharedUpdateDialogState.Error(
-                    err.message ?: AppStrings.pick(
-                        appLang,
-                        "检查更新失败，请稍后重试或前往 GitHub Releases 手动查看",
-                        "Update check failed — please try again later or check GitHub Releases",
-                        "檢查更新失敗，請稍後重試或前往 GitHub Releases 手動查看"
-                    )
-                )
-            }
-        }
-    }
-
     val bannerUpdate = availableUpdate?.takeIf { it.hasUpdate && it.latestTag != dismissedUpdateTag }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -330,7 +288,7 @@ fun GeneralSettingsScreen(
                         if (cached != null && cached.hasUpdate) {
                             updateDialogState = SharedUpdateDialogState.UpdateAvailable(cached)
                         } else {
-                            triggerUpdateCheck()
+                            openExternalBrowserUrl(context, AppUpdateChecker.GITHUB_RELEASES_PAGE_URL)
                         }
                     },
                     enabled = !isCheckingUpdate,
@@ -1223,28 +1181,6 @@ fun GeneralSettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilledTonalButton(
-                            onClick = { triggerUpdateCheck() },
-                            enabled = !isCheckingUpdate,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            if (isCheckingUpdate) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(14.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(tr("正在检查…", "Checking…", "正在檢查…"), style = MaterialTheme.typography.labelLarge)
-                            } else {
-                                Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(tr("检查更新", "Check Updates", "檢查更新"), style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
-
                         OutlinedButton(
                             onClick = { openExternalBrowserUrl(context, AppUpdateChecker.GITHUB_RELEASES_PAGE_URL) },
                             shape = RoundedCornerShape(10.dp),
