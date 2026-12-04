@@ -239,12 +239,15 @@ object SetupStatsHelper {
 
     /**
      * Backward-compatible boolean readiness helper delegating to [resolveReadiness].
+     *
+     * Configuration presence is independent of the offline network policy: a configured
+     * BYOK/cloud endpoint still counts as "ready" even when the offline build reports no network.
      */
     fun isApiConfigured(
         settings: AppSettings,
         registrySnapshot: LocalModelRegistrySnapshot = LocalModelRegistrySnapshot()
     ): Boolean {
-        return resolveReadiness(settings, registrySnapshot) !is ReadinessState.NotReady
+        return resolveReadiness(settings, registrySnapshot, isNetworkAvailable = true) !is ReadinessState.NotReady
     }
 
     fun formatActivePipelineBadge(

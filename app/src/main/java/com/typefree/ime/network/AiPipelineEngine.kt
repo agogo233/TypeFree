@@ -116,7 +116,8 @@ class AiPipelineEngine(
     private val volcengineAsrClient: StreamingAsrClient = VolcengineSaucAsrClient(httpClient),
     private val geminiLiveAsrClient: StreamingAsrClient = GeminiLiveTranscribeClient(httpClient),
     private val localAiClient: LocalAiServiceClient? = null,
-    private val localModelRegistry: LocalModelRegistry? = null
+    private val localModelRegistry: LocalModelRegistry? = null,
+    private val networkAvailable: Boolean = false
 ) {
 
     private val lastPrewarmedByOrigin = ConcurrentHashMap<String, Long>()
@@ -167,7 +168,7 @@ class AiPipelineEngine(
         settings: AppSettings,
         task: AiTask = AiTask.DICTATE
     ): Boolean {
-        return resolveRoutePlan(task = task, settings = settings).egressAllowed
+        return resolveRoutePlan(task = task, settings = settings, isNetworkAvailable = networkAvailable).egressAllowed
     }
 
     fun preBindLocalAiIfNeeded(
@@ -209,7 +210,7 @@ class AiPipelineEngine(
      * without issuing any network requests (including LAN/Ollama endpoints).
      */
     suspend fun prewarmEndpoints(settings: AppSettings) = withContext(Dispatchers.IO) {
-        val plan = resolveRoutePlan(AiTask.DICTATE, settings)
+        val plan = resolveRoutePlan(AiTask.DICTATE, settings, isNetworkAvailable = networkAvailable)
         if (settings.offlineConfig.mode != OfflineMode.OFF) {
             preBindLocalAiIfNeeded(
                 settings = settings,
@@ -305,7 +306,7 @@ class AiPipelineEngine(
      * offline ASR is active.
      */
     fun prewarmLiveStreamingIfNeeded(settings: AppSettings) {
-        val plan = resolveRoutePlan(AiTask.DICTATE, settings)
+        val plan = resolveRoutePlan(AiTask.DICTATE, settings, isNetworkAvailable = networkAvailable)
         if (plan.asr is AsrRoute.Local) {
             preBindLocalAiIfNeeded(settings, prewarmAsr = true, prewarmSlm = false)
             return
@@ -333,7 +334,7 @@ class AiPipelineEngine(
         settings: AppSettings,
         routePlan: RoutePlan? = null
     ): StreamingAsrSession? {
-        val plan = routePlan ?: resolveRoutePlan(AiTask.DICTATE, settings)
+        val plan = routePlan ?: resolveRoutePlan(AiTask.DICTATE, settings, isNetworkAvailable = networkAvailable)
         return when (val asr = plan.asr) {
             is AsrRoute.Local -> {
                 val client = localAiClient ?: return null
@@ -403,7 +404,7 @@ class AiPipelineEngine(
         val requiresGenerativeLlm = effectiveIntent != VoiceIntentMode.DICTATE
         val safeContext = if (settings.useSurroundingContext) surroundingBeforeCursor else ""
         val task = effectiveIntent.toAiTask()
-        val plan = resolveRoutePlanEnsuringLocalService(task = task, settings = settings)
+        val plan = resolveRoutePlanEnsuringLocalService(task = task, settings = settings, isNetworkAvailable = networkAvailable)
         val planAsr = plan.asr
         val planText = plan.text
 
@@ -1919,7 +1920,7 @@ class AiPipelineEngine(
             } else {
                 AiTask.TEXT_TRANSFORM
             }
-            val plan = resolveRoutePlanEnsuringLocalService(task = task, settings = settings)
+            val plan = resolveRoutePlanEnsuringLocalService(task = task, settings = settings, isNetworkAvailable = networkAvailable)
             val planText = plan.text
             if (planText is TextRoute.Blocked &&
                 (!plan.egressAllowed || settings.offlineConfig.mode != OfflineMode.OFF)
@@ -2106,7 +2107,7 @@ class AiPipelineEngine(
     ): Result<PipelineExecutionResult> = withContext(Dispatchers.IO) {
         val startMs = System.currentTimeMillis()
         try {
-            val plan = resolveRoutePlan(task = AiTask.ASK_AI_CARD, settings = settings)
+            val plan = resolveRoutePlan(task = AiTask.ASK_AI_CARD, settings = settings, isNetworkAvailable = networkAvailable)
             val planText = plan.text
             if (!plan.egressAllowed) {
                 val reason = (planText as? TextRoute.Blocked)?.reason
@@ -2238,7 +2239,7 @@ class AiPipelineEngine(
             if (!wavFile.exists() || wavFile.length() <= 44L) {
                 return@withContext Result.failure(IllegalArgumentException("未检测到有效语音，请贴近麦克风说话"))
             }
-            val plan = resolveRoutePlanEnsuringLocalService(task = AiTask.NOTE_TRANSCRIBE, settings = settings)
+            val plan = resolveRoutePlanEnsuringLocalService(task = AiTask.NOTE_TRANSCRIBE, settings = settings, isNetworkAvailable = networkAvailable)
             val planAsr = plan.asr
             if (planAsr is AsrRoute.Local) {
                 val localRes = transcribeWithLocalAsrFile(
@@ -2365,7 +2366,7 @@ class AiPipelineEngine(
             if (clippedContext.isEmpty()) {
                 return@withContext Result.success("")
             }
-            val plan = resolveRoutePlanEnsuringLocalService(task = AiTask.SENTENCE_COMPLETION, settings = settings)
+            val plan = resolveRoutePlanEnsuringLocalService(task = AiTask.SENTENCE_COMPLETION, settings = settings, isNetworkAvailable = networkAvailable)
             val planText = plan.text
             if (planText is TextRoute.Blocked &&
                 (!plan.egressAllowed || settings.offlineConfig.mode != OfflineMode.OFF)

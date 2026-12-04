@@ -553,7 +553,8 @@ class OfflineRoutingIntegrationTest {
         val engine = AiPipelineEngine(
             httpClient = mockHttp,
             localAiClient = localClient,
-            localModelRegistry = registry
+            localModelRegistry = registry,
+            networkAvailable = true
         )
         val wavFile = File(tempFolder.root, "hybrid_mm.wav").apply { writeBytes(ByteArray(512) { 2 }) }
         val settings = AppSettings(

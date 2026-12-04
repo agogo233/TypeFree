@@ -213,7 +213,7 @@ class V351DeepSeekAsrSingleKeyTest {
             }
             .build()
 
-        val engine = AiPipelineEngine(httpClient = mockClient)
+        val engine = AiPipelineEngine(httpClient = mockClient, networkAvailable = true)
         val pcmBytes = ByteArray(1600) { 2 }
         val tempWav = File.createTempFile("ds_loop_", ".wav").apply {
             writeBytes(WavAudioRecorder.buildWavHeader(pcmBytes.size) + pcmBytes)
