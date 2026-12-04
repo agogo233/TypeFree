@@ -316,15 +316,15 @@ internal object KeyboardStudioV391Helper {
         return when (spaceLongPressAction) {
             SpaceLongPressAction.VOICE_HOLD -> AppStrings.pick(
                 lang,
-                "开启后隐藏独立「中/EN」键，底排变为「123 · ，次选 · 空格 · 。三选 · 回车」；可通过上滑空格键 ↑（或中文空闲态点按 ⇧ Shift）切换中英文",
-                "Hides the standalone '中/EN' key ('123 · , 2nd · Space · . 3rd · Enter'); swipe up ↑ on Space (or tap ⇧ Shift when idle in Chinese) to switch Chinese/English",
-                "開啟後隱藏獨立「中/EN」鍵，底排變為「123 · ，次選 · 空白鍵 · 。三選 · 換行」；可透過上滑空白鍵 ↑（或中文空閒態點按 ⇧ Shift）切換中英文"
+                "开启后隐藏独立「中/EN」键，底排变为「123 · ，次选 · 空格 · 。三选 · 回车」；可通过上滑空格键 ↑ 切换中英文",
+                "Hides the standalone '中/EN' key ('123 · , 2nd · Space · . 3rd · Enter'); swipe up ↑ on Space to switch Chinese/English",
+                "開啟後隱藏獨立「中/EN」鍵，底排變為「123 · ，次選 · 空白鍵 · 。三選 · 換行」；可透過上滑空白鍵 ↑ 切換中英文"
             )
             SpaceLongPressAction.TOGGLE_LANGUAGE -> AppStrings.pick(
                 lang,
-                "开启后隐藏独立「中/EN」键，底排变为「123 · ，次选 · 空格 · 。三选 · 回车」；可通过上滑空格键 ↑、长按空格键（或中文空闲态点按 ⇧ Shift）切换中英文",
-                "Hides the standalone '中/EN' key ('123 · , 2nd · Space · . 3rd · Enter'); swipe up ↑ on Space, hold Space (or tap ⇧ Shift when idle in Chinese) to switch Chinese/English",
-                "開啟後隱藏獨立「中/EN」鍵，底排變為「123 · ，次選 · 空白鍵 · 。三選 · 換行」；可透過上滑空白鍵 ↑、長按空白鍵（或中文空閒態點按 ⇧ Shift）切換中英文"
+                "开启后隐藏独立「中/EN」键，底排变为「123 · ，次选 · 空格 · 。三选 · 回车」；可通过上滑空格键 ↑ 或长按空格键切换中英文",
+                "Hides the standalone '中/EN' key ('123 · , 2nd · Space · . 3rd · Enter'); swipe up ↑ on Space or hold Space to switch Chinese/English",
+                "開啟後隱藏獨立「中/EN」鍵，底排變為「123 · ，次選 · 空白鍵 · 。三選 · 換行」；可透過上滑空白鍵 ↑ 或長按空白鍵切換中英文"
             )
         }
     }

@@ -847,34 +847,34 @@ object ImeLogic {
     }
 
     /**
-     * 5-key bottom row language switch fallback when spacebar hold is assigned to [SpaceLongPressAction.VOICE_HOLD]:
-     * upward swipe (`dyPx <= -thresholdPx` and `abs(dyPx) > abs(dxPx)`) before hold fires toggles 中文 <-> EN.
+     * 5-key bottom row language switch gesture: upward swipe (`dyPx <= -thresholdPx` and
+     * `abs(dyPx) > abs(dxPx)`) on the spacebar before hold fires toggles 中文 <-> EN.
      */
     fun shouldSwipeUpSpaceToggleLanguage(
         fiveKeyBottomRow: Boolean,
-        spaceLongPressAction: SpaceLongPressAction,
+        @Suppress("UNUSED_PARAMETER") spaceLongPressAction: SpaceLongPressAction,
         dxPx: Float,
         dyPx: Float,
         thresholdPx: Float
     ): Boolean {
-        if (!fiveKeyBottomRow || spaceLongPressAction != SpaceLongPressAction.VOICE_HOLD || thresholdPx <= 0f) {
+        if (!fiveKeyBottomRow || thresholdPx <= 0f) {
             return false
         }
         return dyPx <= -thresholdPx && abs(dyPx) > abs(dxPx)
     }
 
     /**
-     * In 5-key bottom row Chinese idle state (`!hasActiveFlypyComposing && !isSymbolLayer`),
-     * tapping left `⇧ Shift` toggles cleanly to English (`EN`) without needing a dedicated bottom key.
+     * Left `⇧ Shift` in 5-key bottom row mode never switches Chinese -> English on idle tap
+     * (prevents accidental mode flips after Clear Code / 4-code auto-commit; language switching
+     * uses Spacebar swipe-up `↑` instead).
      */
+    @Suppress("UNUSED_PARAMETER")
     fun shouldFiveKeyShiftTapToggleLanguage(
         fiveKeyBottomRow: Boolean,
         isFlypyChineseMode: Boolean,
         hasActiveFlypyComposing: Boolean,
         isSymbolLayer: Boolean = false
-    ): Boolean {
-        return fiveKeyBottomRow && isFlypyChineseMode && !hasActiveFlypyComposing && !isSymbolLayer
-    }
+    ): Boolean = false
 
     /**
      * Pure spacebar label resolver enforcing clean idle labels (`雾凇全拼` / `小鹤音形 · 中` / `English`,

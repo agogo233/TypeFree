@@ -1701,6 +1701,25 @@ class RimeDataManager(
                 }
             }
         }
+        if (merged.isEmpty() && activeSchemaProfile.schemaId == "flypy") {
+            val mainFlypyDict = File(dir, "flypy.dict.yaml")
+            if (mainFlypyDict.isFile) {
+                runCatching {
+                    val fallbackMap = DirectCommandEngine.loadReverseLookupFromDictLines(
+                        mainFlypyDict.readLines(Charsets.UTF_8).asSequence()
+                    )
+                    for ((word, codes) in fallbackMap) {
+                        if (com.typefree.core.ime.enhancer.Utf8Safety.isSingleCharacter(word)) {
+                            val valid4 = codes.filter { it.length == 4 && it.all { c -> c in 'a'..'z' } }
+                            if (valid4.isNotEmpty()) {
+                                val list = merged.getOrPut(word) { ArrayList(valid4.size) }
+                                for (c in valid4) if (c !in list) list.add(c)
+                            }
+                        }
+                    }
+                }
+            }
+        }
         activeReverseLookupMap = merged
     }
 

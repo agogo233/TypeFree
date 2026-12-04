@@ -111,6 +111,9 @@ class DirectCommandEngine(
     internal var boundSchemaIdProvider: (() -> String)? = null
     internal var boundSingleCharModeProvider: (() -> Boolean)? = null
 
+    @Volatile
+    private var cachedWildcardEntries: List<Pair<String, String>>? = null
+
     private fun currentSchemaId(): String =
         if (activeSchemaIdProvider !== DEFAULT_SCHEMA_ID_PROVIDER) activeSchemaIdProvider()
         else boundSchemaIdProvider?.invoke() ?: activeSchemaIdProvider()
@@ -121,9 +124,124 @@ class DirectCommandEngine(
 
     fun updateReverseLookupMap(newMap: Map<String, List<String>>) {
         reverseLookupMap = newMap
+        cachedWildcardEntries = null
     }
 
     fun hasReverseLookupLoaded(): Boolean = reverseLookupMap.isNotEmpty()
+
+    private fun getOrBuildWildcardEntries(): List<Pair<String, String>> {
+        cachedWildcardEntries?.let { return it }
+        val built = ArrayList<Pair<String, String>>(reverseLookupMap.size)
+        for ((charText, codes) in reverseLookupMap) {
+            if (!Utf8Safety.isSingleCharacter(charText)) continue
+            for (code in codes) {
+                if (code.length == 4 && code.all { it in 'a'..'z' }) {
+                    built.add(charText to code)
+                }
+            }
+        }
+        cachedWildcardEntries = built
+        return built
+    }
+
+    fun evaluateWildcardReverseLookup(
+        pattern: String,
+        maxResults: Int = 64
+    ): List<EnhancedCandidate> {
+        if (currentSchemaId() != "flypy") return emptyList()
+        val norm = pattern.trim().lowercase(Locale.ROOT)
+        if (norm.isEmpty() || !norm.contains('`') || norm.all { it == '`' }) {
+            return emptyList()
+        }
+        val entries = getOrBuildWildcardEntries()
+        if (entries.isEmpty()) return emptyList()
+
+        val matched: Sequence<Pair<String, String>> = when {
+            norm.length == 4 -> {
+                entries.asSequence().filter { (_, c) ->
+                    (norm[0] == '`' || norm[0] == c[0]) &&
+                        (norm[1] == '`' || norm[1] == c[1]) &&
+                        (norm[2] == '`' || norm[2] == c[2]) &&
+                        (norm[3] == '`' || norm[3] == c[3])
+                }
+            }
+            norm.startsWith("`") -> {
+                val letters = norm.trimStart('`')
+                when {
+                    norm.startsWith("``") && letters.length == 1 -> {
+                        val lastCh = letters[0]
+                        entries.asSequence().filter { (_, c) -> c[3] == lastCh }
+                    }
+                    letters.length == 2 -> {
+                        val suffixExact = entries.asSequence().filter { (_, c) -> c.endsWith(letters) }
+                        val midShape = entries.asSequence().filter { (_, c) ->
+                            !c.endsWith(letters) && c.substring(1, 3) == letters
+                        }
+                        suffixExact + midShape
+                    }
+                    letters.length == 1 -> {
+                        val ch = letters[0]
+                        val firstShape = entries.asSequence().filter { (_, c) -> c[2] == ch }
+                        val secondShape = entries.asSequence().filter { (_, c) -> c[2] != ch && c[3] == ch }
+                        firstShape + secondShape
+                    }
+                    else -> {
+                        val regex = compileWildcardRegex(norm)
+                        entries.asSequence().filter { (_, c) -> regex.matches(c) }
+                    }
+                }
+            }
+            norm.endsWith("`") && norm.dropLastWhile { it == '`' }.all { it in 'a'..'z' } -> {
+                val prefix = norm.dropLastWhile { it == '`' }
+                entries.asSequence().filter { (_, c) -> c.startsWith(prefix) }
+            }
+            norm.length == 3 && norm[0] in 'a'..'z' && norm[1] == '`' && norm[2] in 'a'..'z' -> {
+                val initCh = norm[0]
+                val shape1 = norm[2]
+                entries.asSequence().filter { (_, c) -> c[0] == initCh && c[2] == shape1 }
+            }
+            else -> {
+                val regex = compileWildcardRegex(norm)
+                entries.asSequence().filter { (_, c) -> regex.matches(c) }
+            }
+        }
+
+        val seenChars = HashSet<String>()
+        val results = ArrayList<EnhancedCandidate>(minOf(maxResults, 32))
+        for ((charText, fullCode) in matched) {
+            if (seenChars.add(charText)) {
+                results.add(
+                    EnhancedCandidate(
+                        displayText = charText,
+                        commitText = charText,
+                        codeHint = fullCode,
+                        action = CommitAction.PlainText(charText, fromRimeNative = false)
+                    )
+                )
+                if (results.size >= maxResults) break
+            }
+        }
+        return results
+    }
+
+    private fun compileWildcardRegex(pattern: String): Regex {
+        val sb = StringBuilder("^")
+        var idx = 0
+        while (idx < pattern.length) {
+            val ch = pattern[idx]
+            if (ch == '`') {
+                while (idx < pattern.length && pattern[idx] == '`') idx++
+                sb.append("[a-z]+")
+            } else if (ch in 'a'..'z') {
+                sb.append(ch)
+                idx++
+            } else {
+                idx++
+            }
+        }
+        sb.append("$")
+        return Regex(sb.toString())
+    }
 
     fun isCommandPrefixOrMatch(code: String, enabled: Boolean = true): Boolean {
         if (!enabled || code.isEmpty() || currentSchemaId() != "flypy") return false

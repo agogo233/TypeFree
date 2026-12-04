@@ -226,19 +226,22 @@ object QwertySecondaryKeyMap {
 
     /**
      * Pure helper verifying that `Z` (`\``) routes to the composing engine ONLY when
-     * [inputScheme] is [InputScheme.FLYPY_TABLE] and [isComposing] is true (preserving Xiaohe
-     * Yinxing stroke reverse-lookup `ji\``), and flushes + commits `\`` otherwise.
+     * Xiaohe Yinxing (`FLYPY_TABLE`, or `RIME_CUSTOM` with `schemaId == "flypy"`) is active in Chinese mode
+     * (supporting both idle `\`bo` 知形查音 and composing `ji\`` 知音查形 on key gestures, while keeping
+     * idle symbol-layer `\`` taps as literal ASCII backticks), and flushes + commits `\`` otherwise.
      */
     fun shouldRouteBacktickToComposingEngine(
         symbol: String,
         inputScheme: InputScheme,
-        isComposing: Boolean,
-        isChineseMode: Boolean = true
+        isComposing: Boolean = false,
+        isChineseMode: Boolean = true,
+        activeCustomSchemaId: String = "",
+        fromKeyGesture: Boolean = true
     ): Boolean {
-        return symbol == "`" &&
-            inputScheme == InputScheme.FLYPY_TABLE &&
-            isChineseMode &&
-            isComposing
+        if (symbol != "`" || !isChineseMode) return false
+        if (!fromKeyGesture && !isComposing) return false
+        return inputScheme == InputScheme.FLYPY_TABLE ||
+            (inputScheme == InputScheme.RIME_CUSTOM && activeCustomSchemaId.equals("flypy", ignoreCase = true))
     }
 }
 
@@ -714,15 +717,6 @@ fun BuiltInQwertyKeyboard(
                             onTap = {
                                 if (hasActiveFlypyComposing) {
                                     onClearComposing()
-                                } else if (
-                                    ImeLogic.shouldFiveKeyShiftTapToggleLanguage(
-                                        fiveKeyBottomRow = fiveKeyBottomRow,
-                                        isFlypyChineseMode = isFlypyChineseMode,
-                                        hasActiveFlypyComposing = hasActiveFlypyComposing,
-                                        isSymbolLayer = isSymbolLayer
-                                    )
-                                ) {
-                                    onToggleFlypyLanguageMode()
                                 } else {
                                     val now = System.currentTimeMillis()
                                     val delta = if (lastShiftTapMs > 0L) now - lastShiftTapMs else Long.MAX_VALUE

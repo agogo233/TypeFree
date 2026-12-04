@@ -546,7 +546,7 @@ class TypingController(
             KeyGestureActionType.NONE -> Unit
             KeyGestureActionType.COMMIT_TEXT -> {
                 if (binding.text.isNotEmpty()) {
-                    commitSecondarySymbol(binding.text)
+                    commitSecondarySymbol(binding.text, fromKeyGesture = true)
                 }
             }
             KeyGestureActionType.COMMIT_PAIRED -> {
@@ -1513,16 +1513,21 @@ class TypingController(
         refreshEnglishAutoCapState()
     }
 
-    fun commitSecondarySymbol(symbol: String) {
+    fun commitSecondarySymbol(symbol: String, fromKeyGesture: Boolean = false) {
         if (symbol.isEmpty()) return
         dismissT9QuickPunctuation()
         val state = host.stateFlow.value
-        // Special case: preserve Xiaohe Yinxing (`FLYPY_TABLE`) stroke reverse-lookup `ji\`` when composing
+        val activeCustomId = codetableEnhancedEngine?.activeProfile?.schemaId.orEmpty()
+        // Strictly scope Long-Press Z (`\``) wildcard reverse-lookup (`ji\`` / `\`bo`) ONLY to Xiaohe Yinxing
         if (
-            symbol == "`" &&
-            state.activeInputScheme == InputScheme.FLYPY_TABLE &&
-            state.isFlypyChineseMode &&
-            isComposing
+            QwertySecondaryKeyMap.shouldRouteBacktickToComposingEngine(
+                symbol = symbol,
+                inputScheme = state.activeInputScheme,
+                isComposing = isComposing,
+                isChineseMode = state.isFlypyChineseMode,
+                activeCustomSchemaId = activeCustomId,
+                fromKeyGesture = fromKeyGesture
+            )
         ) {
             commitQwertyChar("`")
             return

@@ -12,6 +12,7 @@ object SchemaInspector {
     data class ParsedSchemaMetadata(
         val schemaId: String,
         val displayName: String,
+        val description: String = "",
         val translators: List<String>,
         val spellerAlphabet: String,
         val maxCodeLength: Int?,
@@ -32,6 +33,9 @@ object SchemaInspector {
         var currentSubSection = ""
         var schemaId = "custom"
         var displayName = "自定义方案"
+        var inlineDescription = ""
+        val descriptionLines = mutableListOf<String>()
+        var descriptionBlockIndent = -1
         val translators = mutableListOf<String>()
         var spellerAlphabet = "abcdefghijklmnopqrstuvwxyz"
         var maxCodeLength: Int? = null
@@ -51,13 +55,28 @@ object SchemaInspector {
             val indent = noComment.indexOfFirst { !it.isWhitespace() }.coerceAtLeast(0)
             val trimmed = noComment.trim()
 
+            if (currentSection == "schema" && currentSubSection == "description") {
+                if (indent > descriptionBlockIndent) {
+                    descriptionLines.add(trimmed)
+                    return@forEach
+                } else {
+                    currentSubSection = ""
+                    descriptionBlockIndent = -1
+                }
+            }
+
             if (indent == 0 && trimmed.endsWith(":") && !trimmed.startsWith("-")) {
                 currentSection = trimmed.removeSuffix(":").trim()
                 currentSubSection = ""
+                descriptionBlockIndent = -1
                 return@forEach
             }
             if (indent in 1..3 && trimmed.endsWith(":") && !trimmed.startsWith("-")) {
-                currentSubSection = trimmed.removeSuffix(":").trim()
+                val subKey = trimmed.removeSuffix(":").trim()
+                currentSubSection = subKey
+                if (currentSection == "schema" && subKey == "description") {
+                    descriptionBlockIndent = indent
+                }
                 return@forEach
             }
 
@@ -67,6 +86,16 @@ object SchemaInspector {
                         schemaId = cleanYamlScalar(trimmed.substringAfter("schema_id:"))
                     } else if (trimmed.startsWith("name:") && currentSubSection.isEmpty()) {
                         displayName = cleanYamlScalar(trimmed.substringAfter("name:"))
+                    } else if (trimmed.startsWith("description:") && indent in 1..3) {
+                        val after = trimmed.substringAfter("description:").trim()
+                        if (after == "|" || after == "|-" || after == "|+" ||
+                            after == ">" || after == ">-" || after == ">+" || after.isEmpty()
+                        ) {
+                            currentSubSection = "description"
+                            descriptionBlockIndent = indent
+                        } else {
+                            inlineDescription = cleanYamlScalar(after)
+                        }
                     }
                 }
                 "engine" -> {
@@ -136,9 +165,16 @@ object SchemaInspector {
 
         extractAffixGuardsFromPattern(autoSelectPattern, affixPrefixes)
 
+        val resolvedDescription = if (descriptionLines.isNotEmpty()) {
+            descriptionLines.joinToString("\n")
+        } else {
+            inlineDescription
+        }
+
         return ParsedSchemaMetadata(
             schemaId = schemaId,
             displayName = displayName,
+            description = resolvedDescription,
             translators = translators,
             spellerAlphabet = spellerAlphabet,
             maxCodeLength = maxCodeLength,
@@ -160,19 +196,23 @@ object SchemaInspector {
      * multi-character phrase (`codePoints >= 2`), e.g. `41.0%` (`277/676`) on Xiaohe Flypy vs `0%` on Wubi 86.
      */
     fun computeTwoBriefMultiCharRatioFromDict(dictYamlContent: CharSequence): Double {
+        return computeTwoBriefMultiCharRatioFromLines(dictYamlContent.lineSequence())
+    }
+
+    fun computeTwoBriefMultiCharRatioFromLines(lines: Sequence<String>): Double {
         val top1BySlot = BooleanArray(676)
         val seenSlot = BooleanArray(676)
-        val rawLines = dictYamlContent.toString().lines()
-        val bodyMarkerIndex = rawLines.indexOfFirst { it.trim() == "..." }
-        val hasYamlHeader = bodyMarkerIndex >= 0
+        val headerBuffer = ArrayList<String>(32)
+        var sawEllipsis = false
         var textColIdx = 0
         var codeColIdx = 1
+        var bodyStarted = false
 
-        if (hasYamlHeader) {
+        fun parseHeaderColumns(hLines: List<String>) {
             val parsedColumns = mutableListOf<String>()
             var inColumns = false
-            for (i in 0 until bodyMarkerIndex) {
-                val trimmed = stripYamlComment(rawLines[i]).trim()
+            for (hLine in hLines) {
+                val trimmed = stripYamlComment(hLine).trim()
                 if (trimmed.isEmpty() || trimmed == "---") continue
                 if (trimmed == "columns:") {
                     inColumns = true
@@ -181,7 +221,7 @@ object SchemaInspector {
                 if (inColumns) {
                     if (trimmed.startsWith("-")) {
                         parsedColumns.add(cleanYamlScalar(trimmed.removePrefix("-")).lowercase())
-                    } else if (!rawLines[i].first().isWhitespace()) {
+                    } else if (hLine.isNotEmpty() && !hLine.first().isWhitespace()) {
                         inColumns = false
                     }
                 }
@@ -194,13 +234,11 @@ object SchemaInspector {
             }
         }
 
-        val startLine = if (hasYamlHeader) bodyMarkerIndex + 1 else 0
-        for (i in startLine until rawLines.size) {
-            val raw = rawLines[i]
+        fun consumeBodyLine(raw: String, hasYamlHeader: Boolean) {
             val trimmed = raw.trim()
-            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) return
             val parts = raw.split('\t')
-            if (parts.size < 2) continue
+            if (parts.size < 2) return
 
             val (word, code) = if (hasYamlHeader) {
                 val w = parts.getOrNull(textColIdx)?.trim().orEmpty()
@@ -213,12 +251,38 @@ object SchemaInspector {
             }
 
             if (code.length == 2 && code[0] in 'a'..'z' && code[1] in 'a'..'z') {
-                if (word.isEmpty() || word.contains('$') || word.contains('{')) continue
+                if (word.isEmpty() || word.contains('$') || word.contains('{')) return
                 val idx = (code[0] - 'a') * 26 + (code[1] - 'a')
                 if (!seenSlot[idx]) {
                     seenSlot[idx] = true
                     top1BySlot[idx] = word.codePointCount(0, word.length) >= 2
                 }
+            }
+        }
+
+        for (line in lines) {
+            if (!bodyStarted) {
+                if (line.trim() == "...") {
+                    sawEllipsis = true
+                    bodyStarted = true
+                    parseHeaderColumns(headerBuffer)
+                    headerBuffer.clear()
+                    continue
+                }
+                if (headerBuffer.size < 128 && (headerBuffer.isNotEmpty() || line.trim() == "---" || !line.contains('\t'))) {
+                    headerBuffer.add(line)
+                    continue
+                } else {
+                    // Plain TSV without YAML header
+                    bodyStarted = true
+                    for (buffered in headerBuffer) {
+                        consumeBodyLine(buffered, hasYamlHeader = false)
+                    }
+                    headerBuffer.clear()
+                    consumeBodyLine(line, hasYamlHeader = false)
+                }
+            } else {
+                consumeBodyLine(line, hasYamlHeader = sawEllipsis)
             }
         }
 
@@ -232,15 +296,32 @@ object SchemaInspector {
         probedTwoBriefMultiCharRatio: Double? = null,
         tomlOverrideContent: String? = null
     ): SchemaProfile {
-        val meta = parseSchemaYaml(schemaYaml)
-        val ratio = probedTwoBriefMultiCharRatio
-            ?: dictYamlContent?.let(::computeTwoBriefMultiCharRatioFromDict)
+        return inspectWithLazyDictLines(
+            schemaYaml = schemaYaml,
+            dictLinesProvider = dictYamlContent?.let { content -> { content.lineSequence() } },
+            probedTwoBriefMultiCharRatio = probedTwoBriefMultiCharRatio,
+            tomlOverrideContent = tomlOverrideContent
+        )
+    }
 
+    fun inspectWithLazyDictLines(
+        schemaYaml: String,
+        dictLinesProvider: (() -> Sequence<String>)? = null,
+        probedTwoBriefMultiCharRatio: Double? = null,
+        tomlOverrideContent: String? = null
+    ): SchemaProfile {
+        val meta = parseSchemaYaml(schemaYaml)
         val isSentenceScript = meta.translators.any { it == "script_translator" || it.startsWith("script_translator@") } &&
             meta.enableSentence != false &&
-            meta.translators.none { it == "table_translator" }
+            meta.translators.none { it == "table_translator" || it.startsWith("table_translator@") }
 
         val isPushTopup = !isSentenceScript && isPushTopupPattern(meta)
+        val ratio = when {
+            isSentenceScript || isPushTopup -> null
+            probedTwoBriefMultiCharRatio != null -> probedTwoBriefMultiCharRatio
+            dictLinesProvider != null -> dictLinesProvider().let(::computeTwoBriefMultiCharRatioFromLines)
+            else -> null
+        }
 
         val archetype = when {
             isSentenceScript -> SchemaArchetype.SENTENCE_PINYIN
@@ -292,7 +373,7 @@ object SchemaInspector {
                 schemaId = meta.schemaId,
                 displayName = meta.displayName,
                 archetype = SchemaArchetype.PUSH_TOPUP_CODE,
-                maxCodeLength = meta.maxCodeLength ?: 0,
+                maxCodeLength = (meta.maxCodeLength ?: 0).coerceAtLeast(0),
                 lockNaturalOrder = true,
                 allowAutoLearn = false,
                 overlayGuideKey = guideKey,
@@ -359,9 +440,20 @@ object SchemaInspector {
     private fun isPushTopupPattern(meta: ParsedSchemaMetadata): Boolean {
         val sid = meta.schemaId.lowercase()
         val name = meta.displayName
+        val desc = meta.description
+        val hasTableTranslator = meta.translators.any {
+            it == "table_translator" || it.startsWith("table_translator@")
+        }
         if (sid.startsWith("xkjd") || sid.contains("jiandao") || sid.startsWith("sbzr") ||
             sid.startsWith("sbfm") || sid.startsWith("sbjm") || name.contains("键道") ||
-            name.contains("顶功") || name.contains("声笔")
+            name.contains("顶功") || name.contains("声笔") || desc.contains("顶功")
+        ) {
+            return true
+        }
+        if (hasTableTranslator &&
+            meta.autoSelect &&
+            (meta.maxCodeLength == null || meta.maxCodeLength <= 0) &&
+            meta.autoSelectPattern.isEmpty()
         ) {
             return true
         }
@@ -373,7 +465,7 @@ object SchemaInspector {
             return true
         }
         // Complex speller algebra (feijian / topup derivations) on a table_translator schema
-        if (meta.translators.any { it.startsWith("table_translator") } && meta.spellerAlgebraLines.size >= 3) {
+        if (hasTableTranslator && meta.spellerAlgebraLines.size >= 3) {
             val nonWildcardRules = meta.spellerAlgebraLines.count { !it.contains("`") }
             if (nonWildcardRules >= 2) return true
         }

@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v3.9.6-10B981?style=flat-square&logo=github" alt="Release v3.9.6" /></a>
+  <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v4.0.1-10B981?style=flat-square&logo=github" alt="Release v4.0.1" /></a>
   <img src="https://img.shields.io/badge/Engine-librime_1.17.0_+_Lua-0EA5E9?style=flat-square" alt="librime 1.17.0" />
   <img src="https://img.shields.io/badge/Local_AI-sherpa--onnx_+_llama.cpp-F59E0B?style=flat-square" alt="Local AI" />
   <img src="https://img.shields.io/badge/UI-简体中文_%7C_English_%7C_繁體中文-6366F1?style=flat-square" alt="Trilingual UI" />
@@ -47,14 +47,19 @@
 
 ---
 
-## 🆕 v3.9.5 核心升级亮点
+## 🆕 v4.0.1 核心升级亮点
 
-- **📥 全拼 / 双拼 / 九键通用自定义词库直装 & AI 词库转换套件**
-  - 「键盘 → 词库」新增自定义拼音词库导入（支持 `.dict.yaml` / `.tsv` / `.txt` 与 UTF-8/GB18030 自动解码），一键挂载至共享 `cn_dicts/`，在雾凇全拼、九键 T9 与全部 6 种双拼下同步生效；内置一键复制 [`dengxuezhao/typefree-bazaar`](https://github.com/dengxuezhao/typefree-bazaar) 官方词库转换 GitHub Skill，支持将搜狗 `.scel`、CSV/TXT 行业词表或桌面端 Rime 目录自动转为标准格式。
-- **🎨 外观与 2D 配列离线二维码直装（官方完整版内置 & 创作者仓库开源）**
-  - 官方完整版新增零服务器无损离线二维码（`TF2:` / `TFL2:`）扫码直装、剪贴板自动识别试戴、轻量折叠沙盒与《王国之泪 · 佐纳乌秘石》等 10 套客制化机械轴皮肤；创作者 CLI（`tf-theme` / `tf-dict`）与定制指南在 [`dengxuezhao/typefree-bazaar`](https://github.com/dengxuezhao/typefree-bazaar) 完全开源。
+- **⌨️ 原生变长顶功（逸码 / 键道 6）、Rime 方案自愈导入与内置方案繁简补齐**
+  - `SchemaInspector` 原生识别逸码（`yi`）及同类 1～6 码变长单字顶功方案（`PUSH_TOPUP_CODE`），不再误判为四码定长截断；`SchemaPackageImporter` 导入桌面或 GitHub Rime `.zip` 时自动自愈缺失的 `symbols.yaml`、`essay.txt` 与外部反查依赖；雾凇全拼、九键 T9 与全部 6 种双拼统一补齐 `simplifier@traditionalize`（`traditionalization` 开关）繁简转换，声明 `traditionalization` / `simplification` 开关的导入方案亦可联动切换；配套 [`dengxuezhao/typefree-bazaar`](https://github.com/dengxuezhao/typefree-bazaar) 发布星空键道 6、逸码、仓颉/速成五代、朙月拼音、袖珍简拼 6 套开源方案包与 `tf-dict v1.3+` 工具链。
+- **🎯 小鹤双向 `Z` 万能键反查 & 四码 5 键底排防误切英文**
+  - 小鹤音形补齐空闲态（`` `bo `` 知形查音）与组字态（`ji\`` 知音查形）长按 `Z` 万能键反查，同时严格保持符号面板及其他方案直出反引号；移除四码 5 键底排空闲单击 `⇧ Shift` 误切英文逻辑，统一通过上滑空格键 `↑` 切换中英文。官方完整版同步提供二级分类方案工具箱、全拼/九键/双拼通用模糊音（含退格重打习惯提示）、小鹤长按句号临时双拼与金融安全密码键盘避让加固。
+- **🎨 主题引擎 v2.0、`.tfpack` 32 键破框皮肤与 WebDAV 加密云同步（官方完整版内置 & 创作者套件开源）**
+  - 官方完整版升级主题引擎 v2.0（多层分色矢量挂件、`.tfpack` 32 键半高底座探头破框皮肤包、9 键/26 键样式对齐）、`Qwen 4B` 端侧模型调度优化、本机席位解绑，以及基于坚果云 / Alist / NAS 标准 WebDAV 的 `.tfsync` 端到端加密多设备同步（覆盖设置、热词、`.userdb` 自造词频、皮肤配列等）；创作者 CLI（`tf-theme` / `tf-dict`）与双 AI Skill 在 [`dengxuezhao/typefree-bazaar`](https://github.com/dengxuezhao/typefree-bazaar) 完全开源。
 
-### v3.9.3 ~ v3.9.4 亮点回顾
+### v3.9.3 ~ v3.9.6 重点回顾
+
+- **📥 全拼 / 双拼 / 九键通用自定义词库直装 & 零服务器无损扫码直装（`TF2:` / `TFL2:`，官方完整版）**
+  - 「键盘 → 词库」支持直接导入 `.dict.yaml` / `.tsv` / `.txt` 个人或行业词表（UTF-8/GB18030 自动解码），在雾凇全拼、九键 T9 与全部 6 种双拼下共享生效；配套开源 `typefree-dict-converter` 与 `typefree-theme-designer` 双 AI Skill，支持搜狗 `.scel` 一键转码及官方完整版皮肤/2D 配列离线二维码直装。
 
 - **😊 拼音 / 双拼 Emoji 智能提示 & 827 主流表情面板**
   - 全拼、九键与 6 种双拼在中文拼写中和上屏后联想栏自动提示匹配 Emoji（基于 7,682 条简繁中文 Unicode CLDR + 聊天词表，支持连点连发、肤色偏好记忆、Rime 分步选词前缀保护与否定前缀防误触；形码/自定义方案与密码/网址/邮箱框零打扰）；内置 Emoji 面板扩充至 827 个主流表情并新增旅行分类。
@@ -100,16 +105,16 @@
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│                               TypeFree v3.9.1                                │
+│                               TypeFree v4.0.1                                │
 ├──────────────────────────────────────┬───────────────────────────────────────┤
 │  ⌨️ 离线智能英文 + librime 1.17.0     │   🎙️ 端侧离线 + BYOK AI 语音与创作台  │
 │  • 智能英文：滑行输入/纠错/下一词预测 │  • 端侧离线：sherpa-onnx + llama.cpp  │
 │  • 中文内置：全拼 / 九键T9 / 6种双拼  │  • 云端直连：Gemini/豆包/百炼/DeepSeek│
-│  • 一键预设：星空键道6 / 五笔86 / 虎码│  • 流式边说边写 + 长按空格说话        │
-│  • 原包导入：官方 Rime .zip 直接导入  │  • 全局悬浮语音胶囊（免切键盘语音输入）│
-│  • 工具面板一步切方案 + 三合一实时调节│  • 🔍 划词/顶栏问AI（键盘内安全卡片）  │
-│  • 实测自适应折叠顶栏 + 内置表情面板  │  • ✍️ 零读屏纯净帮写 + 🪄 选中改写     │
-│  • L1+L2 自造词 + 单字模式 + o* 指令  │  • 🌐 实时快译/弧形语种轮盘直译        │
+│  • 开源方案：键道6/五笔/虎码/逸码兼容│  • 流式边说边写 + 长按空格说话        │
+│  • 自愈导入：拼音词表/.zip方案/AI转码 │  • 全局悬浮语音胶囊（免切键盘语音输入）│
+│  • 工具面板一步切方案 + 简繁转换开关  │  • 🔍 划词/顶栏问AI（键盘内安全卡片）  │
+│  • 实测自适应折叠顶栏 + 827表情面板   │  • ✍️ 零读屏纯净帮写 + 🪄 选中改写     │
+│  • L1+L2 自造词 + 变长顶功 + o* 指令  │  • 🌐 实时快译/弧形语种轮盘直译        │
 ├──────────────────────────────────────┴───────────────────────────────────────┤
 │   ⚡ 效率与隐私底座：三语UI · Android 11+ 密码填充 · 200条剪贴板 · 表达洞察   │
 │      独立 :local_ai 进程 · LocalPiiRedactor 脱敏 · 无痕模式 · 完整无损备份    │
@@ -131,16 +136,16 @@ TypeFree 内置原生 `librime 1.17.0` + `librime-lua` 引擎，兼顾开箱即�
 - **内置 6 种主流双拼方案（复用雾凇开源词库）**
   - 开箱内置 **小鹤双拼（`double_pinyin_flypy`）、自然码（`double_pinyin`）、微软双拼（`double_pinyin_mspy`）、搜狗双拼（`double_pinyin_sogou`）、智能 ABC（`double_pinyin_abc`）、紫光双拼（`double_pinyin_ziguang`）**（不含任何非开源私有词库）。
   - 针对使用 `;` 键作为韵母的微软、搜狗与紫光双拼，中文输入下自动切换 27 键（第二行补 `;`），英文模式下自动恢复 26 键。
-- **应用内一键安装开源码表（`键盘 → 词库管理`）**
-  - **星空键道 6（`xkjd6`，GPL-3.0）**：内置 `librime-lua` `topup_processor` 原生顶功；
-  - **五笔 86（`wubi86`，LGPL-3.0）**：经典四码定长纯形码表，第 5 码自动顶首选；
-  - **虎码官方字词（`tigress`）/ 虎码官方单字（`tiger`）**：四码自动顶屏、全码直观输入。
+- **应用内一键安装开源码表与集市开源方案（`键盘 → 词库管理`）**
+  - **星空键道 6（`xkjd6`，GPL-3.0）**、**五笔 86（`wubi86`，LGPL-3.0）** & **虎码官方字词（`tigress`）/ 单字（`tiger`）**：纯开源版与官方完整版均内置一键校验部署（`xkjd6` 支持 `librime-lua` 与顶功输入，五笔/虎码支持四码自动顶屏）；
+  - **逸码（`yi`，GPL-3.0，原生 1～6 码变长单字顶功 `PUSH_TOPUP_CODE`）**、**仓颉五代（`cangjie5`）**、**速成五代（`quick5`）**、**朙月拼音（`luna_pinyin`）** & **袖珍简化字拼音（`pinyin_simp`）**：官方完整版支持应用内一键下载部署；纯开源版（`foss-libre`）可直接从 [`typefree-bazaar/releases/tag/schemas-v1`](https://github.com/dengxuezhao/typefree-bazaar/releases/tag/schemas-v1) 下载对应 `.zip` 后通过「导入 Rime 方案包 (.zip)」安装，引擎原生识别变长顶功规则。
 - **支持导入的方案与词库格式**
-  - **完整 Rime 方案包（`.zip` 双轨导入）**：同时兼容明文词库轨道（`.schema.yaml` + `.dict.yaml` / `.yaml` / `.tsv` / `.txt` + 可选 `.lua` / `opencc/`）与预编译二进制轨道（`build/*.table.bin` / `.prism.bin` / `.reverse.bin`）；
-  - **独立分词库挂载** & **多方案并存切换**：在「键盘 → 方案与布局」自由切换，非对应方案的专属指令自动隔离互不干扰。
+  - **自定义拼音词库直装（`.dict.yaml` / `.tsv` / `.txt`）**：直接挂载至共享 `cn_dicts/`，雾凇全拼、九键 T9 与全部 6 种双拼同步生效；配套 [`dengxuezhao/typefree-bazaar`](https://github.com/dengxuezhao/typefree-bazaar) `tf-dict` 支持一键转换搜狗 `.scel`、CSV/TXT 术语表与桌面 Rime 目录；
+  - **完整 Rime 方案包（`.zip` 双轨自愈导入）**：同时兼容明文词库轨道与预编译二进制轨道（`build/*.table.bin`），自动容错缺失的 `symbols.yaml` / `essay.txt` / 外部反查依赖，声明 `traditionalization` 或 `simplification` 开关的方案可直接联动全局简繁切换；
+  - **独立分词库挂载** & **多方案并存切换**：在工具面板或「键盘 → 方案与布局」自由切换，非对应方案的专属指令自动隔离互不干扰。
 - **小鹤音形用户导入指引**
   - 为严格遵守小鹤官方版权与授权协议，本仓库与公开安装包**不包含任何小鹤音形官方私有形码码表**。
-  - 请自行前往小鹤官方渠道下载合法的 **Rime 挂接包（`.zip`）**，无需解压，在 **「键盘 → 词库管理 → 导入 Rime 方案包 (.zip)」** 中直接导入即可自动启用四码顶功、5 键宽次选底排、`;` 快捷符号、`o*` 指令与本地造词增强。
+  - 请自行前往小鹤官方渠道下载合法的 **Rime 挂接包（`.zip`）**，无需解压，在 **「键盘 → 词库管理 → 导入 Rime 方案包 (.zip)」** 中直接导入即可自动启用四码顶功、5 键宽次选底排（上滑空格 `↑` 切中英）、长按 `Z` 万能键双向反查（`` `bo `` / `ji\``）、`;` 快捷符号、`o*` 指令与本地造词增强。
 
 ---
 
@@ -171,7 +176,7 @@ TypeFree 内置原生 `librime 1.17.0` + `librime-lua` 引擎，兼顾开箱即�
 
 | 文档 | 内容说明 |
 | :--- | :--- |
-| [🌐 English README](README_EN.md) | Complete English documentation for TypeFree v3.9.1 |
+| [🌐 English README](README_EN.md) | Complete English documentation for TypeFree v4.0.1 |
 | [📘 详细功能使用手册](docs/features-guide.md) | 全功能操作说明、4 标签导航指引、26 键手势速查表、`o*` 指令表与 FAQ |
 | [🔌 国内直连 API 与 DeepSeek 配置指南](docs/domestic-api-setup-guide.md) | DeepSeek、豆包、百炼千问与硅基流动详细申请与混搭配置步骤 |
 | [⚙️ GitHub 自动化与构建指南](docs/github-automation-guide.md) | CI 门禁、Release 流水线与 Issue 分诊说明 |
@@ -191,10 +196,11 @@ TypeFree 采用 **Open-Core（开源核心底座 + 官方增值扩展）** 模�
 | 全部 8 款开源离线语音识别 + `Qwen 0.8B` 端侧离线净写 | ✅ 永久免费 | ✅ 永久免费 | ✅ 永久免费 |
 | 自有 API Key（BYOK）无限次流式语音、帮写、划词问 AI、耗时瀑布图 | ✅ 永久免费 | ✅ 永久免费 | ✅ 永久免费 |
 | 近 7 天零隐私表达洞察统计 + 曜石黑手账海报 | ✅ 永久免费 | ✅ 永久免费 | ✅ 永久免费 |
-| 场景回复建议助手、偏好记忆与脱敏截图理解（已实现） | — | 🎁 新装 14 天畅玩 + 30 次赠送 | ✅ 无限次永久解锁 |
-| `Qwen 2B` 端侧微调大模型在线一键直下（已实现） | —（支持手动导入 `.gguf`） | 🎁 新装 14 天畅玩 | ✅ 永久解锁 |
-| 长周期洞察账单（本月 / 本年 / 全部热力图）与高阶手账皮肤（已实现） | — | 🎁 新装 14 天畅玩 | ✅ 永久解锁 |
-| 后续规划：`Qwen 4B` 在线微调包、Mac/Win 伴侣、iOS 端与加密同步 | — | — | ⏳ 未实现 · 开发/规划中（上线后席位直接通用） |
+| 场景回复建议助手、军师记忆 v3 与脱敏截图理解（已实现） | — | 🎁 新装 14 天畅玩 + 30 次赠送 | ✅ 无限次永久解锁 |
+| `Qwen 2B / 4B` 端侧微调大模型在线一键直下（已实现） | —（支持手动导入 `.gguf`） | 🎁 新装 14 天畅玩 | ✅ 永久解锁 |
+| 主题引擎 v2.0、`.tfpack` 32 键破框皮肤与长周期洞察热力图（已实现） | — | 🎁 新装 14 天畅玩 + 每日试戴 | ✅ 永久解锁 |
+| WebDAV（`.tfsync`）端到端加密多设备云同步与本机席位解绑（已实现） | — | — | ✅ 永久解锁 |
+| 后续规划：macOS / Windows 桌面跨端协同与 iOS 端 | — | — | ⏳ 开发/规划中（上线后多机席位直接通用） |
 
 > 详细席位阶梯说明与公测共建免费领码通道见：[typefree.xuezhao.space/pro.html](https://typefree.xuezhao.space/pro.html)。
 

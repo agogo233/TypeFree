@@ -99,8 +99,9 @@ class SchemaPackageImporter(
             // Normalize encoding (UTF-8 / BOM / GB18030 -> UTF-8 without BOM) & line endings (\r\n, \r -> \n)
             normalizeAllTextFiles(realRoot)
 
-            // Validate all `.dict.yaml` files contain standalone `...` body separator
-            validateDictYamlSeparators(realRoot)
+            // Validate all `.dict.yaml` files contain standalone `...` body separator & heal missing essay.txt preset vocab
+            val hasEssayVocab = findFileRecursive(realRoot, "essay.txt") != null
+            validateAndHealDictYamlFiles(realRoot, hasEssayVocab = hasEssayVocab)
 
             val schemaFile = selectPrimarySchemaFile(realRoot)
                 ?: throw IllegalArgumentException("未找到主方案 *.schema.yaml")
@@ -129,6 +130,16 @@ class SchemaPackageImporter(
                 .takeIf { it.exists() }
                 ?: File(realRoot, "build/$mainDictName.table.bin").takeIf { it.exists() }
 
+            if (mainDictFile == null &&
+                precompiledTableBin == null &&
+                initialMeta.customPhraseUserDicts.isEmpty() &&
+                mainDictName.isNotBlank()
+            ) {
+                throw IllegalArgumentException(
+                    "方案 $schemaId 缺少主词库文件 $mainDictName.dict.yaml（请确认压缩包内包含完整词库或 build/*.table.bin）"
+                )
+            }
+
             val importMode = if (mainDictFile == null && precompiledTableBin != null) {
                 ImportMode.PRECOMPILED_BIN
             } else {
@@ -142,17 +153,25 @@ class SchemaPackageImporter(
             val sanitizedLua = ArrayList<String>()
             val generatedPlaceholders = ArrayList<String>()
 
-            // Sanitize schema YAML (comment out lua_translator@..., strip `;` for Xiaohe plain compile or non-coupled overlay, add ok_mode if missing)
+            // Sanitize schema YAML (comment out lua_translator@..., strip `;` for Xiaohe plain compile or non-coupled overlay, add ok_mode if missing, heal missing external reverse_lookup / symbols.yaml)
             val quickSymbolsFile = File(realRoot, "quick_symbols.yaml")
             val extractedQuickEntries = ArrayList<OverlaySymbolEntry>()
             if (mainDictFile != null && initialMeta.spellerAlphabet.contains(';')) {
                 stripSemicolonEntriesFromDict(mainDictFile, extractedQuickEntries)
             }
 
+            val revDictName = initialMeta.reverseLookupDict
+            val hasReverseLookupInPack = revDictName == null ||
+                findFileRecursive(realRoot, "$revDictName.dict.yaml") != null ||
+                File(realRoot, "build/$revDictName.table.bin").exists()
+            val hasSymbolsYamlInPack = findFileRecursive(realRoot, "symbols.yaml") != null
+
             val sanitizedSchemaText = sanitizeSchemaYaml(
                 rawYaml = rawSchemaText,
                 meta = initialMeta,
-                sanitizedLuaOut = sanitizedLua
+                sanitizedLuaOut = sanitizedLua,
+                stripMissingReverseLookup = !hasReverseLookupInPack,
+                replaceMissingSymbolsPreset = !hasSymbolsYamlInPack
             )
             schemaFile.writeText(sanitizedSchemaText, StandardCharsets.UTF_8)
             if (importMode == ImportMode.PRECOMPILED_BIN) {
@@ -214,10 +233,17 @@ class SchemaPackageImporter(
             val briefIndex: BriefPrefixIndex
 
             if (importMode == ImportMode.PLAIN_DICT_COMPILE) {
-                val dictText = mainDictFile?.readText(StandardCharsets.UTF_8)
-                val inspected = SchemaInspector.inspect(
+                val inspected = mainDictFile?.let { dictFile ->
+                    dictFile.bufferedReader(StandardCharsets.UTF_8).useLines { seq ->
+                        SchemaInspector.inspectWithLazyDictLines(
+                            schemaYaml = sanitizedSchemaText,
+                            dictLinesProvider = { seq },
+                            tomlOverrideContent = existingToml
+                        )
+                    }
+                } ?: SchemaInspector.inspectWithLazyDictLines(
                     schemaYaml = sanitizedSchemaText,
-                    dictYamlContent = dictText,
+                    dictLinesProvider = null,
                     tomlOverrideContent = existingToml
                 )
                 profile = if (sanitizedLua.isNotEmpty() && inspected.schemaId == "flypy") {
@@ -265,24 +291,24 @@ class SchemaPackageImporter(
                     throw IllegalStateException("离线编译方案 $schemaId 失败")
                 }
 
-                // Stage 5.1.5: Pre-build BriefPrefixIndex
+                // Stage 5.1.5: Pre-build BriefPrefixIndex (streaming without whole-dict readLines)
                 briefIndex = if (profile.reverseSplitEnabled && mainDictFile != null) {
                     val topLines = File(realRoot, "${schemaId}_top.txt")
                         .takeIf { it.exists() }
                         ?.readLines(StandardCharsets.UTF_8)
                         .orEmpty()
-                        .asSequence()
                     val userLines = File(realRoot, "${schemaId}_user.txt")
                         .takeIf { it.exists() }
                         ?.readLines(StandardCharsets.UTF_8)
                         .orEmpty()
-                        .asSequence()
-                    BriefPrefixIndex.buildFromDictLines(
-                        mainDictLines = mainDictFile.readLines(StandardCharsets.UTF_8).asSequence(),
-                        topDictLines = topLines,
-                        userDictLines = userLines,
-                        gt4GuardTwoPrefixes = profile.gt4GuardPrefixes
-                    )
+                    mainDictFile.bufferedReader(StandardCharsets.UTF_8).useLines { mainSeq ->
+                        BriefPrefixIndex.buildFromDictLines(
+                            mainDictLines = mainSeq,
+                            topDictLines = topLines.asSequence(),
+                            userDictLines = userLines.asSequence(),
+                            gt4GuardTwoPrefixes = profile.gt4GuardPrefixes
+                        )
+                    }
                 } else {
                     BriefPrefixIndex.empty()
                 }
@@ -391,7 +417,7 @@ class SchemaPackageImporter(
                 var n = zipInputStream.read(copyBuf)
                 while (n > 0) {
                     compressedBytes += n
-                    if (compressedBytes > MAX_UNZIPPED_BYTES) {
+                    if (compressedBytes > MAX_ZIP_FILE_BYTES) {
                         throw SecurityException("方案包压缩体积超过 150MB 安全上限")
                     }
                     fos.write(copyBuf, 0, n)
@@ -437,17 +463,22 @@ class SchemaPackageImporter(
     ): Boolean {
         val canonicalRoot = destRoot.canonicalPath + File.separator
         var totalExtractedBytes = 0L
+        var entryCount = 0
         val buffer = ByteArray(16 * 1024)
 
         ZipInputStream(FileInputStream(zipFile), charset).use { zis ->
             var entry = zis.nextEntry
             while (entry != null) {
+                entryCount++
+                if (entryCount > MAX_ZIP_ENTRIES) {
+                    throw SecurityException("压缩包内文件条目数超过 $MAX_ZIP_ENTRIES 安全上限")
+                }
                 val entryName = entry.name
                 if (charset == StandardCharsets.UTF_8 && entryName.contains('\uFFFD')) {
                     return false
                 }
                 val rawName = entryName.replace('\\', '/').trimStart('/')
-                if (rawName.contains("..") || rawName.startsWith("/")) {
+                if (rawName.startsWith("/") || rawName.split('/').any { it == ".." }) {
                     throw SecurityException("拒绝路径穿越压缩包条目: $entryName")
                 }
                 if (!entry.isDirectory && rawName.isNotEmpty()) {
@@ -470,7 +501,7 @@ class SchemaPackageImporter(
                                 while (n > 0) {
                                     totalExtractedBytes += n
                                     if (totalExtractedBytes > MAX_UNZIPPED_BYTES) {
-                                        throw SecurityException("方案包解压体积超过 150MB 安全上限")
+                                        throw SecurityException("方案包解压体积超过 ${MAX_UNZIPPED_BYTES / (1024 * 1024)}MB 安全上限")
                                     }
                                     fos.write(buffer, 0, n)
                                     n = zis.read(buffer)
@@ -506,9 +537,30 @@ class SchemaPackageImporter(
     private fun selectPrimarySchemaFile(root: File): File? {
         val schemas = root.listFiles().orEmpty()
             .filter { it.isFile && it.name.endsWith(".schema.yaml") }
+            .sortedBy { it.name }
         if (schemas.isEmpty()) return null
-        // Prefer main schema over auxiliary reverse-lookup `*dz.schema.yaml`
-        return schemas.firstOrNull { !it.name.endsWith("dz.schema.yaml") } ?: schemas.first()
+
+        val tomlFile = File(root, "typefree.toml")
+        if (tomlFile.isFile) {
+            val explicitId = runCatching {
+                TypeFreeTomlParser.parse(tomlFile.readText(StandardCharsets.UTF_8)).schemaId
+            }.getOrNull()?.takeIf { it.isNotBlank() && it != "custom" }
+            if (explicitId != null) {
+                schemas.firstOrNull { it.name == "$explicitId.schema.yaml" }?.let { return it }
+            }
+        }
+
+        fun isAuxiliarySchemaName(name: String): Boolean {
+            val lower = name.removeSuffix(".schema.yaml").lowercase()
+            return lower.endsWith("dz") ||
+                lower.endsWith("_english") ||
+                lower.endsWith("_en") ||
+                lower.endsWith("_radical") ||
+                lower == "melt_eng" ||
+                lower == "radical_pinyin"
+        }
+
+        return schemas.firstOrNull { !isAuxiliarySchemaName(it.name) } ?: schemas.first()
     }
 
     private fun findFileRecursive(root: File, fileName: String): File? {
@@ -517,55 +569,193 @@ class SchemaPackageImporter(
         return root.walkTopDown().firstOrNull { it.isFile && it.name == fileName }
     }
 
+    /**
+     * Streaming text normalization:
+     * 1. Inspects the file in 16KB chunks; if already valid UTF-8 without BOM and without `\r`,
+     *    skips rewriting completely (0 extra RAM, 0 disk churn).
+     * 2. Otherwise streams line-by-line from UTF-8 or GB18030 into a `.norm.tmp` file and atomically
+     *    replaces the original, keeping peak heap `< 64KB` even on 50MB+ dictionaries.
+     */
     private fun normalizeAllTextFiles(root: File) {
         root.walkTopDown().filter { it.isFile }.forEach { file ->
             val lower = file.name.lowercase()
             if (lower.endsWith(".yaml") || lower.endsWith(".txt") || lower.endsWith(".toml") || lower.endsWith(".tsv") || lower.endsWith(".lua")) {
-                val rawBytes = file.readBytes()
-                val decoded = decodeUtf8OrGb18030(rawBytes)
-                val normalized = decoded
-                    .removePrefix("\uFEFF")
-                    .replace("\r\n", "\n")
-                    .replace('\r', '\n')
-                file.writeText(normalized, StandardCharsets.UTF_8)
+                normalizeSingleTextFileStreaming(file)
             }
         }
     }
 
-    private fun decodeUtf8OrGb18030(bytes: ByteArray): String {
-        if (bytes.size >= 3 &&
-            bytes[0] == 0xEF.toByte() &&
-            bytes[1] == 0xBB.toByte() &&
-            bytes[2] == 0xBF.toByte()
-        ) {
-            return String(bytes, 3, bytes.size - 3, StandardCharsets.UTF_8)
+    private fun normalizeSingleTextFileStreaming(file: File) {
+        if (file.length() == 0L) return
+        var hasBom = false
+        var hasCr = false
+        var validUtf8 = true
+
+        FileInputStream(file).use { fis ->
+            val decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+            val inBuf = ByteBuffer.allocate(16 * 1024)
+            val outChars = java.nio.CharBuffer.allocate(16 * 1024)
+            var firstChunk = true
+            while (true) {
+                val n = fis.channel.read(inBuf)
+                val eof = (n < 0)
+                inBuf.flip()
+                if (firstChunk && inBuf.remaining() >= 3) {
+                    val p = inBuf.position()
+                    if (inBuf.get(p) == 0xEF.toByte() &&
+                        inBuf.get(p + 1) == 0xBB.toByte() &&
+                        inBuf.get(p + 2) == 0xBF.toByte()
+                    ) {
+                        hasBom = true
+                        inBuf.position(p + 3)
+                    }
+                    firstChunk = false
+                } else if (firstChunk && inBuf.remaining() > 0) {
+                    firstChunk = false
+                }
+                for (i in inBuf.position() until inBuf.limit()) {
+                    if (inBuf.get(i) == '\r'.code.toByte()) {
+                        hasCr = true
+                    }
+                }
+                if (validUtf8) {
+                    var res = decoder.decode(inBuf, outChars, eof)
+                    while (res.isOverflow) {
+                        outChars.clear()
+                        res = decoder.decode(inBuf, outChars, eof)
+                    }
+                    if (res.isError) {
+                        validUtf8 = false
+                        break
+                    }
+                    if (eof) {
+                        var flushRes = decoder.flush(outChars)
+                        while (flushRes.isOverflow) {
+                            outChars.clear()
+                            flushRes = decoder.flush(outChars)
+                        }
+                        if (flushRes.isError) validUtf8 = false
+                    }
+                }
+                outChars.clear()
+                inBuf.compact()
+                if (eof) break
+            }
         }
-        val strictUtf8 = StandardCharsets.UTF_8.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-        return try {
-            strictUtf8.decode(ByteBuffer.wrap(bytes)).toString()
-        } catch (_: CharacterCodingException) {
-            String(bytes, Charset.forName("GB18030"))
+
+        if (validUtf8 && !hasBom && !hasCr) {
+            return
+        }
+
+        val sourceCharset = if (validUtf8) StandardCharsets.UTF_8 else Charset.forName("GB18030")
+        val tmpFile = File(file.parentFile, "${file.name}.norm.tmp")
+        try {
+            FileInputStream(file).use { fis ->
+                if (validUtf8 && hasBom) {
+                    val bomSkip = ByteArray(3)
+                    fis.read(bomSkip)
+                }
+                java.io.BufferedReader(java.io.InputStreamReader(fis, sourceCharset), 16 * 1024).use { reader ->
+                    java.io.BufferedWriter(
+                        java.io.OutputStreamWriter(FileOutputStream(tmpFile), StandardCharsets.UTF_8),
+                        16 * 1024
+                    ).use { writer ->
+                        val cbuf = CharArray(8192)
+                        var prevWasCr = false
+                        var firstChar = true
+                        var read = reader.read(cbuf)
+                        while (read > 0) {
+                            var startIdx = 0
+                            if (firstChar) {
+                                firstChar = false
+                                if (cbuf[0] == '\uFEFF') startIdx = 1
+                            }
+                            for (i in startIdx until read) {
+                                val ch = cbuf[i]
+                                when {
+                                    ch == '\r' -> {
+                                        writer.write('\n'.code)
+                                        prevWasCr = true
+                                    }
+                                    ch == '\n' && prevWasCr -> {
+                                        prevWasCr = false
+                                    }
+                                    else -> {
+                                        writer.write(ch.code)
+                                        prevWasCr = false
+                                    }
+                                }
+                            }
+                            read = reader.read(cbuf)
+                        }
+                    }
+                }
+            }
+            if (!tmpFile.renameTo(file)) {
+                tmpFile.copyTo(file, overwrite = true)
+                tmpFile.delete()
+            }
+        } finally {
+            tmpFile.delete()
         }
     }
 
-    private fun validateDictYamlSeparators(root: File) {
+    private fun validateAndHealDictYamlFiles(root: File, hasEssayVocab: Boolean) {
         root.walkTopDown()
             .filter { it.isFile && it.name.endsWith(".dict.yaml") }
             .forEach { dictFile ->
                 var hasEllipsis = false
+                var needsVocabDisable = false
                 var lineCount = 0
-                dictFile.forEachLine(StandardCharsets.UTF_8) { line ->
-                    lineCount++
-                    if (line.trim() == "...") {
-                        hasEllipsis = true
+                dictFile.bufferedReader(StandardCharsets.UTF_8).useLines { seq ->
+                    for (line in seq) {
+                        lineCount++
+                        val trimmed = line.trim()
+                        if (!hasEllipsis && !hasEssayVocab && trimmed.startsWith("use_preset_vocabulary:") &&
+                            trimmed.substringAfter("use_preset_vocabulary:").trim().startsWith("true")
+                        ) {
+                            needsVocabDisable = true
+                        }
+                        if (trimmed == "...") {
+                            hasEllipsis = true
+                        }
                     }
                 }
                 if (!hasEllipsis) {
                     throw IllegalArgumentException(
                         "词库语法错误：${dictFile.name}（共 $lineCount 行）缺失独立的 `...` 表头结束分隔行"
                     )
+                }
+                if (needsVocabDisable) {
+                    val tmpFile = File(dictFile.parentFile, "${dictFile.name}.vocab.tmp")
+                    try {
+                        dictFile.bufferedReader(StandardCharsets.UTF_8).use { reader ->
+                            tmpFile.bufferedWriter(StandardCharsets.UTF_8).use { writer ->
+                                var inHeader = true
+                                var line = reader.readLine()
+                                while (line != null) {
+                                    if (inHeader && line.trim() == "...") {
+                                        inHeader = false
+                                    }
+                                    if (inHeader && line.trim().startsWith("use_preset_vocabulary:")) {
+                                        writer.write("use_preset_vocabulary: false")
+                                    } else {
+                                        writer.write(line)
+                                    }
+                                    writer.newLine()
+                                    line = reader.readLine()
+                                }
+                            }
+                        }
+                        if (!tmpFile.renameTo(dictFile)) {
+                            tmpFile.copyTo(dictFile, overwrite = true)
+                            tmpFile.delete()
+                        }
+                    } finally {
+                        tmpFile.delete()
+                    }
                 }
             }
     }
@@ -654,22 +844,66 @@ class SchemaPackageImporter(
     private fun sanitizeSchemaYaml(
         rawYaml: String,
         meta: SchemaInspector.ParsedSchemaMetadata,
-        sanitizedLuaOut: MutableList<String>
+        sanitizedLuaOut: MutableList<String>,
+        stripMissingReverseLookup: Boolean = false,
+        replaceMissingSymbolsPreset: Boolean = false
     ): String {
         val isXiaohe = meta.schemaId == "flypy" || meta.displayName.contains("小鹤音形")
         val outLines = ArrayList<String>()
+        var currentTopSection = ""
         var inSpeller = false
         var inOkMode = false
+        var inDependencies = false
         var hasOkModeBlock = false
 
         for (line in rawYaml.lines()) {
             val trimmed = line.trim()
             val indent = line.indexOfFirst { !it.isWhitespace() }.let { if (it < 0) 0 else it }
-            if (indent == 0 && trimmed.endsWith(":") && !trimmed.startsWith("#")) {
-                val sec = trimmed.removeSuffix(":")
+            if (indent == 0 && trimmed.endsWith(":") && !trimmed.startsWith("#") && !trimmed.startsWith("-")) {
+                val sec = trimmed.removeSuffix(":").trim()
+                currentTopSection = sec
                 inSpeller = (sec == "speller")
                 inOkMode = (sec == "ok_mode")
+                inDependencies = false
                 if (inOkMode) hasOkModeBlock = true
+            } else if (currentTopSection == "schema" && indent in 1..3 && trimmed == "dependencies:") {
+                inDependencies = true
+                if (stripMissingReverseLookup) {
+                    outLines.add("  # [TypeFree Auto-Skip Missing Dependency] dependencies:")
+                    continue
+                }
+            } else if (inDependencies && indent <= 2 && !trimmed.startsWith("-") && trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
+                inDependencies = false
+            }
+
+            if (stripMissingReverseLookup) {
+                if (inDependencies && trimmed.startsWith("-")) {
+                    outLines.add("    # [TypeFree Auto-Skip] $trimmed")
+                    continue
+                }
+                if (currentTopSection == "reverse_lookup") {
+                    outLines.add("# [TypeFree Auto-Skip Missing ReverseLookup] $line")
+                    continue
+                }
+                if (currentTopSection == "engine" && (trimmed == "- reverse_lookup_translator" || trimmed.startsWith("- reverse_lookup_translator@"))) {
+                    outLines.add("    # [TypeFree Auto-Skip] $trimmed")
+                    continue
+                }
+                if (currentTopSection == "abc_segmentor" && trimmed.startsWith("- reverse_lookup")) {
+                    outLines.add("    # [TypeFree Auto-Skip] $trimmed")
+                    continue
+                }
+                if (currentTopSection == "recognizer" && trimmed.startsWith("reverse_lookup:")) {
+                    outLines.add("    # [TypeFree Auto-Skip] $trimmed")
+                    continue
+                }
+            }
+
+            if (replaceMissingSymbolsPreset && currentTopSection == "punctuator" &&
+                trimmed.startsWith("import_preset:") && trimmed.substringAfter("import_preset:").trim() == "symbols"
+            ) {
+                outLines.add("  import_preset: default")
+                continue
             }
 
             if (isXiaohe && isLuaPluginLine(trimmed)) {
@@ -687,7 +921,11 @@ class SchemaPackageImporter(
 
             if (isXiaohe && inSpeller) {
                 if (trimmed.startsWith("alphabet:")) {
-                    outLines.add("  alphabet: \"abcdefghijklmnopqrstuvwxyz'\"")
+                    val keepBacktick = trimmed.contains('`')
+                    outLines.add(
+                        if (keepBacktick) "  alphabet: \"abcdefghijklmnopqrstuvwxyz'`\""
+                        else "  alphabet: \"abcdefghijklmnopqrstuvwxyz'\""
+                    )
                     continue
                 }
                 if (trimmed.startsWith("initials:")) {
@@ -749,7 +987,9 @@ class SchemaPackageImporter(
                 trimmed.startsWith("- lua_filter")
         }
 
-        const val MAX_UNZIPPED_BYTES = 150L * 1024L * 1024L
+        const val MAX_ZIP_FILE_BYTES = 150L * 1024L * 1024L
+        const val MAX_UNZIPPED_BYTES = 350L * 1024L * 1024L
+        const val MAX_ZIP_ENTRIES = 6000
         val DESKTOP_FRONTEND_FILES = setOf(
             "default.yaml",
             "default.custom.yaml",

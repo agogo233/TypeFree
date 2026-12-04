@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v3.9.6-10B981?style=flat-square&logo=github" alt="Release v3.9.6" /></a>
+  <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v4.0.1-10B981?style=flat-square&logo=github" alt="Release v4.0.1" /></a>
   <img src="https://img.shields.io/badge/Engine-librime_1.17.0_+_Lua-0EA5E9?style=flat-square" alt="librime 1.17.0" />
   <img src="https://img.shields.io/badge/Local_AI-sherpa--onnx_+_llama.cpp-F59E0B?style=flat-square" alt="Local AI" />
   <img src="https://img.shields.io/badge/UI-简体中文_%7C_English_%7C_繁體中文-6366F1?style=flat-square" alt="Trilingual UI" />
@@ -46,14 +46,19 @@ Most mobile keyboards force an unnecessary trade-off between **fast, private typ
 
 ---
 
-## 🆕 What's New in v3.9.5
+## 🆕 What's New in v4.0.1
 
-- **📥 Shared Custom Pinyin Dictionary Importer & AI Converter Skill**
-  - Import custom `.dict.yaml`, `.tsv`, or `.txt` word lists directly under **Keyboard → Lexicons** (auto UTF-8/GB18030 decoding) so personal and domain terms work immediately across Full Pinyin, T9, and all 6 Shuangpin layouts; includes a 1-tap GitHub Skill prompt for [`dengxuezhao/typefree-bazaar`](https://github.com/dengxuezhao/typefree-bazaar) (`tf-dict`) to convert `.scel`, CSV/TXT glossaries, or desktop Rime folders.
-- **🎨 Lossless Offline QR Theme & 2D Layout Bazaar (Official Full Edition + Open Creator Kit)**
-  - Official Full Edition adds serverless lossless `TF2:` / `TFL2:` QR scanning, clipboard auto-detection, compact collapsible sandbox, and 10 custom mechanical-switch themes including *Tears of the Kingdom: Zonai Secret Stone*; open-source `tf-theme` / `tf-dict` CLIs and guides are published at [`dengxuezhao/typefree-bazaar`](https://github.com/dengxuezhao/typefree-bazaar).
+- **⌨️ Native Variable-Length Push-Topup (`Yi` / `XKJD6`), Self-Healing Rime Importer & Built-In Simplified/Traditional Filter**
+  - `SchemaInspector` natively detects 1–6 code variable-length push-topup schemas (`PUSH_TOPUP_CODE`, e.g., Yi Code `yi`) without 4-code truncation; `SchemaPackageImporter` automatically heals missing `symbols.yaml`, `essay.txt`, and external reverse-lookup dependencies when importing desktop/GitHub Rime `.zip` bundles; Full Pinyin (`rime_ice`), T9, and all 6 Shuangpin layouts now ship with unified `simplifier@traditionalize` (`traditionalization` switch) support (alongside any imported Rime schema declaring a `traditionalization` or `simplification` switch); accompanied by 6 open-source Rime schema packs (`xkjd6`, `yi`, `cangjie5`, `quick5`, `luna_pinyin`, `pinyin_simp`) and `tf-dict v1.3+` at [`dengxuezhao/typefree-bazaar`](https://github.com/dengxuezhao/typefree-bazaar).
+- **🎯 Xiaohe Bidirectional `Z` Wildcard Lookup & 5-Key Bottom Row Shift Guard**
+  - Restores long-press `Z` (`` ` ``) wildcard reverse lookup in both idle (`` `bo `` shape-to-sound) and composing (`ji\`` sound-to-shape) states while keeping literal backticks isolated on other schemas; removes accidental idle `⇧ Shift` tap-to-English switching on 4-code 5-key bottom rows (unified under swipe-up Space `↑`). Official Full Edition also adds the 2-level categorized scheme toolbox, universal fuzzy Pinyin with backspace-retype habit hints, Xiaohe period-hold temporary Shuangpin, and banking security keypad compatibility.
+- **🎨 Theme Engine v2.0, `.tfpack` 32-Key Pop-Out Packs & E2EE WebDAV Sync (Official Full Edition + Open Creator Kit)**
+  - Official Full Edition introduces Theme Engine v2.0 (multi-layer SVG emblems, `.tfpack` 32-key half-pedestal pop-out sprite packs, full 9-key/26-key styling parity), `Qwen 4B` on-device SLM scheduling for flagship SoCs, self-service Pro seat deactivation, and `.tfsync` end-to-end encrypted multi-device WebDAV sync (settings, hotwords, `.userdb` learned frequencies, custom themes/layouts); open-source `tf-theme` / `tf-dict` CLIs and AI Skills live at [`dengxuezhao/typefree-bazaar`](https://github.com/dengxuezhao/typefree-bazaar).
 
-### Earlier in v3.9.3 – v3.9.4
+### Earlier in v3.9.3 – v3.9.6
+
+- **📥 Shared Custom Pinyin Dictionary Importer & Serverless `TF2:` / `TFL2:` QR Bazaar (Official Full Edition)**
+  - Import custom `.dict.yaml`, `.tsv`, or `.txt` word lists directly under **Keyboard → Lexicons** (shared across Full Pinyin, T9, and all 6 Shuangpin layouts), paired with open-source `typefree-dict-converter` and `typefree-theme-designer` AI Skills for `.scel` conversion and Official Full Edition offline QR theme/2D-layout sharing.
 
 - **😊 Pinyin & Shuangpin Emoji Suggestions + 827-Emoji Panel**
   - Built-in 7,682-entry Simplified & Traditional Chinese offline Emoji lexicon (Unicode CLDR + curated daily chat phrases) powering both composing candidates and post-commit prediction bars on Full Pinyin, T9, and all 6 Shuangpin layouts (multi-tap consecutive emojis, skin-tone memory, Rime multi-step prefix guard, negation guard; strictly inactive on shape codetables/custom schemas and password/URI/email fields). Expression panel expanded from 187 to **827 mainstream emojis** with a new Travel category.
@@ -90,16 +95,16 @@ Most mobile keyboards force an unnecessary trade-off between **fast, private typ
 
 ```text
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│                               TypeFree v3.9.1                                │
+│                               TypeFree v4.0.1                                │
 ├──────────────────────────────────────┬───────────────────────────────────────┤
 │  ⌨️ Smart English + librime 1.17.0    │   🎙️ Offline + BYOK AI Voice Studio    │
 │  • Smart EN: swipe/autocorrect/bigram│  • On-device: sherpa-onnx + llama.cpp │
 │  • Built-in ZH: Pinyin/T9/6 Shuangpin│  • Cloud BYOK: Gemini/OpenAI/DeepSeek │
-│  • 1-Tap Presets: XKJD6/Wubi86/Tiger │  • Streaming dictation + Hold-Space   │
-│  • Custom Rime .zip (plain & bin)    │  • Global Floating Voice Bubble       │
-│  • 1-Tap Scheme Strip + 3-in-1 Adjust│  • 🔍 Selected-Text Ask AI Card       │
-│  • Adaptive TopBar + Emoji Panel     │  • ✍️ Zero-Screen-Read Help Me Write  │
-│  • L1+L2 Word Learning + o* Commands │  • 🪄 Speak-to-Edit + 🌐 Live Translate│
+│  • Open Schemas: XKJD6/Wubi/Tiger/Yi │  • Streaming dictation + Hold-Space   │
+│  • Self-Heal .zip + Shared Pinyin    │  • Global Floating Voice Bubble       │
+│  • 1-Tap Tool Switcher + Simp/Trad   │  • 🔍 Selected-Text Ask AI Card       │
+│  • Adaptive TopBar + 827-Emoji Panel │  • ✍️ Zero-Screen-Read Help Me Write  │
+│  • L1+L2 Learning + Push-Topup + o*  │  • 🪄 Speak-to-Edit + 🌐 Live Translate│
 ├──────────────────────────────────────┴───────────────────────────────────────┤
 │   ⚡ Core Foundation: Trilingual UI · Inline Autofill · 200-Item Clipboard    │
 │      Isolated :local_ai · LocalPiiRedactor · Incognito · Lossless v2 Backup   │
@@ -138,13 +143,13 @@ TypeFree embeds native C++ **`librime 1.17.0`** + **`librime-lua`**:
   - **Smart English QWERTY**: Offline English dictionary, swipe-to-type, auto-correct, bigram next-word prediction, auto-cap, and double-space period.
   - **Rime Ice Full Pinyin (`rime_ice`)** & **Native T9 9-Key Pinyin (`t9`)**: Full-sentence Pinyin sharing the open-source Rime Ice dictionary (plus 1-tap SHA-256 verified full 580k lexicon download).
   - **6 Shuangpin (Double Pinyin) Layouts**: Built-in **Xiaohe (`double_pinyin_flypy`), Ziranma (`double_pinyin`), Microsoft (`double_pinyin_mspy`), Sogou (`double_pinyin_sogou`), Intelligent ABC (`double_pinyin_abc`), and Ziguang (`double_pinyin_ziguang`)** reusing the open-source Rime Ice dictionary, with automatic 27-key `;` row switching in Chinese mode for Microsoft, Sogou, and Ziguang.
-- **1-Tap Open-Source Codetable Presets** (`Keyboard → Lexicon`):
-  - **Xingkong Jiandao 6 (`xkjd6`, GPL-3.0)** with native `librime-lua` `topup_processor`
-  - **Wubi 86 (`wubi86`, LGPL-3.0)** fixed 4-code shape table
-  - **Tiger Code (`tigress` / `tiger`)** official open presets
-- **Custom Rime `.zip` & Extension Dictionary Import**:
-  - Dual-track `.zip` importer supporting both plain-text schemas (`.schema.yaml` + `.dict.yaml` / `.tsv` / `.txt` + optional `.lua` / `opencc/`) and precompiled bundles (`build/*.table.bin` / `.prism.bin` / `.reverse.bin`).
-  - Automatic schema archetype detection keeps schema-specific shortcuts strictly isolated between schemas.
+- **1-Tap Open-Source Codetables & Bazaar Schemas** (`Keyboard → Lexicon`):
+  - **Xingkong Jiandao 6 (`xkjd6`, GPL-3.0)**, **Wubi 86 (`wubi86`, LGPL-3.0)**, and **Tiger Code (`tigress` / `tiger`)**: Built-in 1-tap verified downloads in both Pure FOSS and Official Full editions
+  - **Yi Code (`yi`, GPL-3.0, native 1–6 code variable-length `PUSH_TOPUP_CODE`), Cangjie 5 (`cangjie5`), Quick 5 (`quick5`), Luna Pinyin (`luna_pinyin`), and Pocket Simplified Pinyin (`pinyin_simp`)**: 1-tap verified downloads in Official Full Edition; on Pure FOSS (`foss-libre`), download `<id>.zip` from [`typefree-bazaar/releases/tag/schemas-v1`](https://github.com/dengxuezhao/typefree-bazaar/releases/tag/schemas-v1) and import via `Import Rime Schema (.zip)` with full native `PUSH_TOPUP_CODE` support
+- **Custom Pinyin Sub-Dict, Self-Healing Rime `.zip` & Extension Dictionary Import**:
+  - Direct **Custom Pinyin Sub-Dictionary** importer (`.dict.yaml` / `.tsv` / `.txt` -> `cn_dicts/user_*.dict.yaml`), automatically shared across Full Pinyin, T9, and all 6 Shuangpin layouts; companion [`dengxuezhao/typefree-bazaar`](https://github.com/dengxuezhao/typefree-bazaar) `tf-dict` CLI & AI Skill convert `.scel`, CSV/TXT glossaries, and desktop Rime folders.
+  - Self-healing dual-track `.zip` importer supporting both plain-text schemas and precompiled bundles (`build/*.table.bin`), automatically healing missing `symbols.yaml` / `essay.txt` presets.
+  - Automatic schema archetype detection keeps schema-specific shortcuts (such as Xiaohe `Z` wildcard lookup and 5-key bottom row `Space ↑` language toggle) strictly isolated between schemas.
   - Strictly complies with third-party EULA/copyright boundaries: no restricted proprietary codetables are bundled in this repository or public releases.
 
 ---
@@ -154,7 +159,7 @@ TypeFree embeds native C++ **`librime 1.17.0`** + **`librime-lua`**:
 | Document | Description |
 | :--- | :--- |
 | [🇨🇳 简体中文 README](README.md) | Simplified Chinese project overview |
-| [📘 Complete Feature Guide](docs/features-guide_EN.md) | Full v3.9.1 walkthrough, 4-tab navigation, 26-key gesture reference, `o*` commands, Voice Latency Waterfall & FAQ |
+| [📘 Complete Feature Guide](docs/features-guide_EN.md) | Complete feature walkthrough, 4-tab navigation, 26-key gesture reference, `o*` commands, Voice Latency Waterfall & FAQ |
 | [🔌 BYOK & API Setup Guide](docs/api-setup-guide_EN.md) | Step-by-step setup for Google Gemini Live, Groq, OpenAI, LAN Ollama, Hybrid local ASR, DeepSeek, Bailian, Doubao & SiliconFlow |
 | [⚙️ GitHub Automation Guide](docs/github-automation-guide_EN.md) | CI hygiene gates, Release pipeline, label sync & Issue triage workflows |
 
@@ -173,10 +178,11 @@ TypeFree follows a transparent **Open-Core** model: the complete typing engine, 
 | All 8 Open-Source Offline ASR Models + `Qwen 0.8B` Local Polish | ✅ Free Forever | ✅ Free Forever | ✅ Free Forever |
 | Unlimited BYOK Streaming Voice, Help Write, Ask AI & Latency Waterfall | ✅ Free Forever | ✅ Free Forever | ✅ Free Forever |
 | 7-Day Zero-PII Expression Insights & Obsidian Share Card | ✅ Free Forever | ✅ Free Forever | ✅ Free Forever |
-| Context-Aware Reply Assistant, Preference Memory & Redacted Vision *(Available Now)* | — | 🎁 14-Day Trial + 30 Free Runs | ✅ Unlimited Forever |
-| One-Tap `Qwen 2B` Fine-Tuned On-Device SLM Download *(Available Now)* | — *(manual `.gguf` import)* | 🎁 14-Day Trial | ✅ Unlocked Forever |
-| Long-Range Insights (Monthly / Yearly / All-Time Heatmaps) & Studio Themes *(Available Now)* | — | 🎁 14-Day Trial | ✅ Unlocked Forever |
-| Upcoming Roadmap: `Qwen 4B` One-Tap Pack, Mac/Win Companions, iOS & Encrypted Sync | — | — | ⏳ *In Dev / Planned* (Included for Seat Holders) |
+| Context-Aware Reply Assistant, Jev Memory v3 & Redacted Vision *(Available Now)* | — | 🎁 14-Day Trial + 30 Free Runs | ✅ Unlimited Forever |
+| One-Tap `Qwen 2B / 4B` Fine-Tuned On-Device SLM Downloads *(Available Now)* | — *(manual `.gguf` import)* | 🎁 14-Day Trial | ✅ Unlocked Forever |
+| Theme Engine v2.0, `.tfpack` 32-Key Pop-Out Packs & Long-Range Insights *(Available Now)* | — | 🎁 14-Day Trial + Daily Live Trials | ✅ Unlocked Forever |
+| E2EE WebDAV (`.tfsync`) Multi-Device Sync & Self-Service Seat Deactivation *(Available Now)* | — | — | ✅ Unlocked Forever |
+| Upcoming Roadmap: macOS / Windows Desktop Companions & iOS | — | — | ⏳ *In Dev / Planned* (Included for Multi-Device Seats) |
 
 > Per-device seat plans (1 / 3 / 5 devices, one-time purchase with zero subscriptions) and community contributor free-license paths: [typefree.xuezhao.space/pro.html?lang=en](https://typefree.xuezhao.space/pro.html?lang=en).
 

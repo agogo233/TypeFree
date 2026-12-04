@@ -46,7 +46,13 @@ engine:
     - table_translator@melt_eng
     - table_translator@cn_en
   filters:
+    - simplifier@traditionalize
     - uniquifier
+
+traditionalize:
+  option_name: traditionalization
+  opencc_config: s2t.json
+  tips: none
 
 predictor:
   db: predict.db

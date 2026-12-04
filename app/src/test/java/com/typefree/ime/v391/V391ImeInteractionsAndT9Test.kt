@@ -228,8 +228,8 @@ class V391ImeInteractionsAndT9Test {
                 thresholdPx = thresholdPx
             )
         )
-        assertFalse(
-            "TOGGLE_LANGUAGE mode uses 420ms long-press instead of swipe-up",
+        assertTrue(
+            "Swipe-up ↑ on Space toggles language in 5-key mode regardless of long-press action",
             ImeLogic.shouldSwipeUpSpaceToggleLanguage(
                 fiveKeyBottomRow = true,
                 spaceLongPressAction = SpaceLongPressAction.TOGGLE_LANGUAGE,
@@ -249,8 +249,8 @@ class V391ImeInteractionsAndT9Test {
             )
         )
 
-        // 3. 5-key left Shift tap toggles Chinese -> English ONLY when idle in Chinese mode (never steals Clear Code or EN Shift)
-        assertTrue(
+        // 3. 5-key left Shift tap NEVER toggles Chinese -> English (unified onto Spacebar swipe-up ↑)
+        assertFalse(
             ImeLogic.shouldFiveKeyShiftTapToggleLanguage(
                 fiveKeyBottomRow = true,
                 isFlypyChineseMode = true,

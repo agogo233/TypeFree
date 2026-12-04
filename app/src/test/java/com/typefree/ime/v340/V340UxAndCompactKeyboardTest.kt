@@ -215,12 +215,29 @@ class V340UxAndCompactKeyboardTest {
         assertEquals("“重点内容”", wrappedQuote.first)
         assertEquals(6, wrappedQuote.second)
 
-        // Z key (`) preserves Xiaohe Yinxing stroke reverse-lookup when composing in FLYPY_TABLE
+        // Z key (`) routes to Xiaohe Yinxing reverse-lookup (`ji\`` & idle `\`bo`) ONLY on Xiaohe Flypy key gestures
         assertTrue(
             QwertySecondaryKeyMap.shouldRouteBacktickToComposingEngine(
                 symbol = "`",
                 inputScheme = InputScheme.FLYPY_TABLE,
                 isComposing = true
+            )
+        )
+        assertTrue(
+            QwertySecondaryKeyMap.shouldRouteBacktickToComposingEngine(
+                symbol = "`",
+                inputScheme = InputScheme.FLYPY_TABLE,
+                isComposing = false,
+                fromKeyGesture = true
+            )
+        )
+        assertTrue(
+            QwertySecondaryKeyMap.shouldRouteBacktickToComposingEngine(
+                symbol = "`",
+                inputScheme = InputScheme.RIME_CUSTOM,
+                isComposing = false,
+                activeCustomSchemaId = "flypy",
+                fromKeyGesture = true
             )
         )
         assertFalse(
@@ -233,8 +250,17 @@ class V340UxAndCompactKeyboardTest {
         assertFalse(
             QwertySecondaryKeyMap.shouldRouteBacktickToComposingEngine(
                 symbol = "`",
+                inputScheme = InputScheme.RIME_CUSTOM,
+                isComposing = true,
+                activeCustomSchemaId = "yi"
+            )
+        )
+        assertFalse(
+            QwertySecondaryKeyMap.shouldRouteBacktickToComposingEngine(
+                symbol = "`",
                 inputScheme = InputScheme.FLYPY_TABLE,
-                isComposing = false
+                isComposing = false,
+                fromKeyGesture = false
             )
         )
     }

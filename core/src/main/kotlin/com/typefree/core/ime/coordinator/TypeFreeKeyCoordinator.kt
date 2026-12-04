@@ -281,7 +281,8 @@ class TypeFreeKeyCoordinator(
         }
 
         // Non-alphabet punctuation while composing -> push-commit #1 + converted punctuation
-        if (!profile.isCodeAlphabetChar(ch) && ch != '`') {
+        val isXiaoheBacktick = ch == '`' && profile.schemaId == "flypy"
+        if (!profile.isCodeAlphabetChar(ch) && !isXiaoheBacktick) {
             if (rawBuffer.isEmpty()) {
                 val punct = mapPunctuation(ch, asciiPunct)
                 recordCommittedPreview(punct)
@@ -341,9 +342,14 @@ class TypeFreeKeyCoordinator(
             orqDateOffsetDays = 0
         }
 
+        // Stage 4a: Xiaohe Flypy (`flypy`-only) wildcard reverse lookup (`ji\``, `\`bo`, `j\`bo`)
+        val nextCandidateCode = rawBuffer + ch
+        if (profile.schemaId == "flypy" && nextCandidateCode.contains('`')) {
+            return evaluateXiaoheWildcardBuffer(nextCandidateCode, nowMillis)
+        }
+
         // Stage 4b (Pre-check): DirectCommandEngine priority before Stage 5 librime auto-commit.
         // Note: `ouj` is NOT intercepted early so Rime preserves native candidates (e.g. `偶见`).
-        val nextCandidateCode = rawBuffer + ch
         if (profile.directCommandsEnabled && !nextCandidateCode.contains('`') && nextCandidateCode != "ouj") {
             val preDirect = directCommandEngine.evaluate(
                 code = nextCandidateCode,
@@ -516,6 +522,7 @@ class TypeFreeKeyCoordinator(
             profile.maxCodeLength > 0 &&
             rawBuffer.length == profile.maxCodeLength &&
             !isExtendedGuardBuffer(rawBuffer) &&
+            !rawBuffer.contains('`') &&
             activeDirectCandidates.isEmpty()
         ) {
             val split = activeSplit
@@ -677,6 +684,22 @@ class TypeFreeKeyCoordinator(
             return CoordinatorKeyOutcome.Consumed(snapshotUi(nowMillis))
         }
         if (rawBuffer.isEmpty()) return CoordinatorKeyOutcome.PassThrough
+        if (profile.schemaId == "flypy" && rawBuffer.contains('`')) {
+            val nextBuf = rawBuffer.dropLast(1)
+            if (nextBuf.isEmpty()) {
+                reset()
+                return CoordinatorKeyOutcome.Consumed(snapshotUi(nowMillis))
+            }
+            if (nextBuf.contains('`')) {
+                return evaluateXiaoheWildcardBuffer(nextBuf, nowMillis)
+            }
+            rawBuffer = nextBuf
+            activeDirectCandidates = emptyList()
+            syntheticRimeCandidatesOverride = null
+            rimeClearedByCoordinator = false
+            val replayed = replayBufferIntoRime(nextBuf)
+            return finishBackspaceWithFrame(replayed, nowMillis)
+        }
         if (rawBuffer == "orq") {
             orqDateOffsetDays = 0
         }
@@ -722,6 +745,82 @@ class TypeFreeKeyCoordinator(
             replayed = rimePort.sendChar(c)
         }
         return replayed
+    }
+
+    private fun evaluateXiaoheWildcardBuffer(
+        code: String,
+        nowMillis: Long
+    ): CoordinatorKeyOutcome {
+        rawBuffer = code
+        activeSplit = null
+        orqDateOffsetDays = 0
+
+        // Tier 1: Exact wildcard reverse-lookup from loaded 4-code single-char dictionary (`\`bo`, `ji\``, `j\`bo`)
+        if (directCommandEngine.hasReverseLookupLoaded()) {
+            val reverseMatches = directCommandEngine.evaluateWildcardReverseLookup(code)
+            if (reverseMatches.isNotEmpty()) {
+                activeDirectCandidates = reverseMatches
+                rimePort.clearComposition()
+                rimeClearedByCoordinator = true
+                syntheticRimeCandidatesOverride = null
+                val syntheticFrame = RimeDecodeFrame(rawInput = rawBuffer, preedit = rawBuffer)
+                return CoordinatorKeyOutcome.Consumed(snapshotUi(nowMillis, syntheticFrame))
+            }
+        }
+
+        // Tier 2: Native Rime wildcard / reverse_lookup_translator if schema natively handles backtick
+        activeDirectCandidates = emptyList()
+        syntheticRimeCandidatesOverride = null
+        val rimeFrame = replayBufferIntoRime(code)
+        if (rimeFrame.candidates.isNotEmpty() && rimeFrame.rawInput == code) {
+            rimeClearedByCoordinator = false
+            return CoordinatorKeyOutcome.Consumed(snapshotUi(nowMillis, rimeFrame))
+        }
+
+        // Tier 3: Prefix completion fallback when reverseLookupMap is absent (e.g. stripped precompiled flypy.table.bin)
+        if (code.endsWith('`')) {
+            val prefix = code.dropLastWhile { it == '`' }
+            if (prefix.length in 1..3 && prefix.all { it in 'a'..'z' }) {
+                rimePort.clearComposition()
+                var prefixFrame = RimeDecodeFrame(rawInput = prefix, preedit = prefix)
+                for (c in prefix) {
+                    prefixFrame = rimePort.sendChar(c)
+                }
+                val seen = HashSet<String>()
+                val derived = ArrayList<EnhancedCandidate>()
+                for ((text, comment) in prefixFrame.candidates) {
+                    if (Utf8Safety.isSingleCharacter(text) && seen.add(text)) {
+                        val suffix = comment.trim().removePrefix("~").trim()
+                        val fullHint = if (suffix.isNotEmpty() && suffix.all { it in 'a'..'z' }) {
+                            "$prefix$suffix"
+                        } else {
+                            comment.trim().removePrefix("〔").removeSuffix("〕")
+                        }
+                        derived.add(
+                            EnhancedCandidate(
+                                displayText = text,
+                                commitText = text,
+                                codeHint = fullHint,
+                                action = CommitAction.PlainText(text, fromRimeNative = false)
+                            )
+                        )
+                    }
+                }
+                if (derived.isNotEmpty()) {
+                    rimePort.clearComposition()
+                    rimeClearedByCoordinator = true
+                    syntheticRimeCandidatesOverride = null
+                    activeDirectCandidates = derived
+                    val syntheticFrame = RimeDecodeFrame(rawInput = rawBuffer, preedit = rawBuffer)
+                    return CoordinatorKeyOutcome.Consumed(snapshotUi(nowMillis, syntheticFrame))
+                }
+            }
+        }
+
+        rimePort.clearComposition()
+        rimeClearedByCoordinator = true
+        val syntheticFrame = RimeDecodeFrame(rawInput = rawBuffer, preedit = rawBuffer)
+        return CoordinatorKeyOutcome.Consumed(snapshotUi(nowMillis, syntheticFrame))
     }
 
     private fun finishBackspaceWithFrame(frame: RimeDecodeFrame, nowMillis: Long): CoordinatorKeyOutcome {

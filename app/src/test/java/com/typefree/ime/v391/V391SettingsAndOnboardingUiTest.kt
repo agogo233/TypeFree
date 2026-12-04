@@ -140,15 +140,15 @@ class V391SettingsAndOnboardingUiTest {
 
             assertTrue(zhCn.contains("隐藏独立「中/EN」键"))
             assertTrue(zhCn.contains("上滑空格键 ↑"))
-            assertTrue(zhCn.contains("⇧ Shift"))
+            assertFalse(zhCn.contains("⇧ Shift"))
 
             assertTrue(en.contains("Hides the standalone '中/EN' key"))
             assertTrue(en.contains("swipe up ↑ on Space"))
-            assertTrue(en.contains("⇧ Shift"))
+            assertFalse(en.contains("⇧ Shift"))
 
             assertTrue(zhTw.contains("隱藏獨立「中/EN」鍵"))
             assertTrue(zhTw.contains("上滑空白鍵 ↑"))
-            assertTrue(zhTw.contains("⇧ Shift"))
+            assertFalse(zhTw.contains("⇧ Shift"))
         }
 
         // Live height summary readout
