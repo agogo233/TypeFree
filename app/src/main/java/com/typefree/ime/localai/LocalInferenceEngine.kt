@@ -331,7 +331,6 @@ object LocalInferenceEngineRegistry {
         asrFactory = { MockLocalAsrEngine() }
         slmFactory = { NoOpLocalSlmEngine }
         slmAvailableFlag = false
-        slmDownloadSources.clear()
     }
 }
 
