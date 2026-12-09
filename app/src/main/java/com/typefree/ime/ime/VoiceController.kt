@@ -53,12 +53,17 @@ class VoiceController(
     private var preSessionSurroundingContext: String = ""
     private var lastKnownSelectionStart: Int = 0
     private var lastKnownSelectionEnd: Int = 0
+    private var activeVoiceSessionSid: String = ""
+    private var activeSessionHadStreamFallback: Boolean = false
 
     @Volatile
     var micPressDownTimeMs: Long = 0L
         private set
 
     fun warmVoiceConnectionsInBackground() {
+        val stateSnap = host.stateFlow.value
+        val isSecureField = ImeLogic.isPasswordEditorInputType(stateSnap.currentInputType)
+        if (isSecureField) return
         val snap = host.repository.settings.value
         if (snap.offlineConfig.mode != OfflineMode.OFF) {
             host.aiEngine.preBindLocalAiIfNeeded(
@@ -72,8 +77,8 @@ class VoiceController(
         }
         host.scope.launch {
             runCatching {
-                host.aiEngine.prewarmLiveStreamingIfNeeded(snap)
-                host.aiEngine.prewarmEndpoints(snap)
+                host.aiEngine.prewarmLiveStreamingIfNeeded(snap, isSecureField = false)
+                host.aiEngine.prewarmEndpoints(snap, isSecureField = false)
             }
         }
     }
@@ -316,6 +321,9 @@ class VoiceController(
         }
 
         val pressStartNano = System.nanoTime()
+        val sessionSid = ImeDiagnosticLogger.nextShortSessionId()
+        activeVoiceSessionSid = sessionSid
+        activeSessionHadStreamFallback = false
         lastSessionMicInitMs = 0L
         lastSessionRecStartNano = 0L
         lastSessionFirstPartialMs = 0L
@@ -604,6 +612,18 @@ class VoiceController(
     }
 
     fun cancelRecordingOrProcessing() {
+        val cancelledSid = activeVoiceSessionSid
+        activeVoiceSessionSid = ""
+        activeSessionHadStreamFallback = false
+        if (cancelledSid.isNotBlank()) {
+            recordVoiceResultEvent(
+                sid = cancelledSid,
+                settings = host.repository.settings.value,
+                intent = host.stateFlow.value.activeIntentMode,
+                outcome = "cancel",
+                code = "CANCEL"
+            )
+        }
         host.performKeyFeedback(strong = false)
         micPressDownTimeMs = 0L
         handsFreeSilenceJob?.cancel()
@@ -636,6 +656,7 @@ class VoiceController(
         translateLangOverride: String? = null
     ) {
         val releaseStartNano = System.nanoTime()
+        val sessionSid = activeVoiceSessionSid.ifBlank { ImeDiagnosticLogger.nextShortSessionId() }
         val liveSession = activeStreamingSession
         activeStreamingSession = null
         streamingPreviewJob?.cancel()
@@ -672,8 +693,22 @@ class VoiceController(
                         if (streamErr is IllegalStateException) {
                             activeComposer?.cancelSession(rollbackWrittenText = true)
                             activeComposer = null
+                            activeVoiceSessionSid = ""
+                            val code = ImeDiagnosticLogger.classifyVoiceErrorCode(streamErr, "E:STREAM_CFG")
+                            recordVoiceResultEvent(
+                                sid = sessionSid,
+                                settings = host.repository.settings.value,
+                                intent = intentOverride ?: host.stateFlow.value.activeIntentMode,
+                                outcome = "stream_cfg_err",
+                                code = code,
+                                durMs = recorded.durationMs
+                            )
                             val errorPhase = ImeLogic.classifyErrorFlags(
-                                errorMessage = streamErr.message ?: "请先完成语音 API 配置",
+                                errorMessage = formatErrorWithDiagTag(
+                                    streamErr.message ?: "请先完成语音 API 配置",
+                                    code,
+                                    sessionSid
+                                ),
                                 hasCachedAudio = recorded.wavFile.exists(),
                                 hasMicPermission = audioRecorder.hasRecordPermission()
                             )
@@ -686,6 +721,15 @@ class VoiceController(
                             }
                             return@launch
                         }
+                        if (streamErr != null) {
+                            activeSessionHadStreamFallback = true
+                            val fbCode = ImeDiagnosticLogger.classifyVoiceErrorCode(streamErr, "E:WS_FALLBACK")
+                            ImeDiagnosticLogger.record(
+                                category = "ASR_FALLBACK",
+                                event = "stream_to_wav",
+                                detail = "sid=$sessionSid proto=${host.repository.settings.value.sttConfig.protocol.name} code=$fbCode"
+                            )
+                        }
 
                         val candidate = streamRes.getOrNull()?.trim().orEmpty()
                         if (candidate.isNotEmpty() && !AiPipelineEngine.isHallucinatedSilence(candidate)) {
@@ -697,8 +741,27 @@ class VoiceController(
                         liveSession?.cancel()
                         activeComposer?.cancelSession(rollbackWrittenText = true)
                         activeComposer = null
+                        activeVoiceSessionSid = ""
+                        val silentCode = if (recorded.zeroFrameCount > 0 && recorded.observedGlobalPeak == 0) {
+                            "E:MIC_ZERO_PCM"
+                        } else {
+                            "E:VAD_SILENT"
+                        }
+                        recordVoiceResultEvent(
+                            sid = sessionSid,
+                            settings = host.repository.settings.value,
+                            intent = intentOverride ?: host.stateFlow.value.activeIntentMode,
+                            outcome = "silent",
+                            code = silentCode,
+                            durMs = recorded.durationMs,
+                            fallback = activeSessionHadStreamFallback
+                        )
                         val errorPhase = ImeLogic.classifyErrorFlags(
-                            errorMessage = "未检测到清晰说话声，请靠近麦克风重试",
+                            errorMessage = formatErrorWithDiagTag(
+                                "未检测到清晰说话声，请靠近麦克风重试",
+                                silentCode,
+                                sessionSid
+                            ),
                             hasCachedAudio = false,
                             hasMicPermission = audioRecorder.hasRecordPermission()
                         )
@@ -724,7 +787,8 @@ class VoiceController(
                         preTranscribedText = preTranscribed,
                         sttTailWaitMs = tailWaitMs,
                         stopIoMs = stopIoMs,
-                        releaseStartNano = releaseStartNano
+                        releaseStartNano = releaseStartNano,
+                        sessionSid = sessionSid
                     )
                 },
                 onFailure = { err ->
@@ -732,8 +796,21 @@ class VoiceController(
                     activeComposer?.cancelSession(rollbackWrittenText = true)
                     activeComposer = null
                     if (err is CancellationException) return@launch
+                    activeVoiceSessionSid = ""
+                    val recCode = ImeDiagnosticLogger.classifyVoiceErrorCode(err, "E:AUDIO_SHORT")
+                    recordVoiceResultEvent(
+                        sid = sessionSid,
+                        settings = host.repository.settings.value,
+                        intent = intentOverride ?: host.stateFlow.value.activeIntentMode,
+                        outcome = "rec_fail",
+                        code = recCode
+                    )
                     val errorPhase = ImeLogic.classifyErrorFlags(
-                        errorMessage = err.message ?: "录音时间过短，请重试",
+                        errorMessage = formatErrorWithDiagTag(
+                            err.message ?: "录音时间过短，请重试",
+                            recCode,
+                            sessionSid
+                        ),
                         hasCachedAudio = host.hasRetryWavFile(),
                         hasMicPermission = audioRecorder.hasRecordPermission()
                     )
@@ -761,7 +838,8 @@ class VoiceController(
         preTranscribedText: String? = null,
         sttTailWaitMs: Long = 0L,
         stopIoMs: Long = 0L,
-        releaseStartNano: Long = 0L
+        releaseStartNano: Long = 0L,
+        sessionSid: String = activeVoiceSessionSid.ifBlank { ImeDiagnosticLogger.nextShortSessionId() }
     ) {
         val settings = host.repository.settings.value
         val snapshot = host.stateFlow.value
@@ -984,6 +1062,19 @@ class VoiceController(
                         )
                     )
                 }
+                recordVoiceResultEvent(
+                    sid = sessionSid,
+                    settings = settings,
+                    intent = resolvedIntent,
+                    outcome = "ok",
+                    code = "OK",
+                    durMs = durationMs,
+                    fallback = activeSessionHadStreamFallback,
+                    rawLen = exec.rawTranscript.length,
+                    finalLen = finalOutput.length,
+                    route = exec.executionSource.name
+                )
+                activeVoiceSessionSid = ""
                 if (host.repository.isImeWindowVisible.value) {
                     warmVoiceConnectionsInBackground()
                 }
@@ -992,10 +1083,25 @@ class VoiceController(
                 activeComposer?.cancelSession(rollbackWrittenText = false)
                 activeComposer = null
                 if (err is CancellationException) return
+                activeVoiceSessionSid = ""
+                val failCode = ImeDiagnosticLogger.classifyVoiceErrorCode(err, "E:PIPELINE")
+                recordVoiceResultEvent(
+                    sid = sessionSid,
+                    settings = settings,
+                    intent = resolvedIntent,
+                    outcome = "fail",
+                    code = failCode,
+                    durMs = durationMs,
+                    fallback = activeSessionHadStreamFallback
+                )
                 host.performHaptic(strong = true)
                 val audioRecorder = runCatching { audioRecorderProvider() }.getOrNull()
                 val errorPhase = ImeLogic.classifyErrorFlags(
-                    errorMessage = err.message ?: "语音处理失败，请检查网络或 API 配置",
+                    errorMessage = formatErrorWithDiagTag(
+                        err.message ?: "语音处理失败，请检查网络或 API 配置",
+                        failCode,
+                        sessionSid
+                    ),
                     hasCachedAudio = wavFile.exists(),
                     hasMicPermission = audioRecorder?.hasRecordPermission() == true
                 )
@@ -1279,8 +1385,13 @@ class VoiceController(
         val ic = host.currentInputConnection()
         if (ic != null) {
             ic.beginBatchEdit()
-            ic.commitText(finalText, 1)
+            val committed = ic.commitText(finalText, 1)
             ic.endBatchEdit()
+            if (!committed) {
+                recordCommitError(site = "commitPipelineOutput", icWasNull = false, textLen = finalText.length)
+            }
+        } else {
+            recordCommitError(site = "commitPipelineOutput", icWasNull = true, textLen = finalText.length)
         }
 
         val fullBufferAfterCommit = host.readFullEditorTextSafely().ifBlank { finalText }
@@ -1321,7 +1432,7 @@ class VoiceController(
             val extracted = runCatching {
                 ic.getExtractedText(android.view.inputmethod.ExtractedTextRequest(), 0)
             }.getOrNull()
-            if (extracted?.text != null) {
+            val committed = if (extracted?.text != null) {
                 ic.setSelection(0, extracted.text.length)
                 ic.commitText(finalOutput, 1)
             } else {
@@ -1335,6 +1446,11 @@ class VoiceController(
                 ic.commitText(finalOutput, 1)
             }
             ic.endBatchEdit()
+            if (!committed) {
+                recordCommitError(site = "replaceFullEditorTextSafely", icWasNull = false, textLen = finalOutput.length)
+            }
+        } else {
+            recordCommitError(site = "replaceFullEditorTextSafely", icWasNull = true, textLen = finalOutput.length)
         }
 
         host.clearAutoLearnBaseline()
@@ -1916,10 +2032,49 @@ class VoiceController(
         }
     }
 
+    private fun recordVoiceResultEvent(
+        sid: String,
+        settings: AppSettings,
+        intent: VoiceIntentMode,
+        outcome: String,
+        code: String = "OK",
+        durMs: Long = 0L,
+        fallback: Boolean = false,
+        rawLen: Int = 0,
+        finalLen: Int = 0,
+        route: String = ""
+    ) {
+        val safeDurMs = durMs.coerceIn(0L, 99_999L)
+        val proxyTag = ImeDiagnosticLogger.maskEndpointHost(settings.sttConfig.baseUrl)
+        val routePart = route.ifBlank { settings.offlineConfig.mode.name }
+        ImeDiagnosticLogger.record(
+            category = "VOICE_RESULT",
+            event = outcome,
+            detail = "sid=$sid intent=${intent.name} route=$routePart proto=${settings.sttConfig.protocol.name} proxy=$proxyTag durMs=$safeDurMs fb=$fallback code=$code rawLen=$rawLen outLen=$finalLen"
+        )
+    }
+
+    private fun recordCommitError(site: String, icWasNull: Boolean, textLen: Int) {
+        ImeDiagnosticLogger.record(
+            category = "COMMIT_ERR",
+            event = if (icWasNull) "ic_null" else "commit_false",
+            detail = "site=$site len=$textLen sid=${activeVoiceSessionSid.ifBlank { "none" }}"
+        )
+    }
+
     companion object {
         const val MAX_FULL_SCREEN_PEEK_MS: Long = 1_600L
         const val HANDS_FREE_SILENCE_AUTO_STOP_MS: Long = 8_000L
         const val HANDS_FREE_SILENCE_AMPLITUDE_THRESHOLD: Float = 0.12f
+
+        internal fun formatErrorWithDiagTag(message: String, code: String, sid: String): String {
+            val cleanMsg = message.trim().ifEmpty { "语音处理失败，请重试" }
+            val cleanCode = code.trim()
+            val cleanSid = sid.trim()
+            if (cleanCode.isEmpty() && cleanSid.isEmpty()) return cleanMsg
+            val tag = listOf(cleanCode, cleanSid).filter { it.isNotEmpty() }.joinToString(" ")
+            return if (cleanMsg.contains(tag)) cleanMsg else "$cleanMsg · $tag"
+        }
 
         internal fun formatSuccessToastPreview(finalText: String): String {
             val base = ImeLogic.formatSelectionPreview(finalText, 24)

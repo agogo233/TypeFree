@@ -234,4 +234,71 @@ class V362KeyboardFeaturesTest {
         assertTrue("Typefree" in customRes.suggestions)
         assertTrue("Typing" in customRes.suggestions)
     }
+
+    @Test
+    fun qwertySwipeDownAndT9ThreeWayGestureConfig_defaultsAndDeltaRoundTrip() {
+        // 1. 26-Key defaults: swipeDown disabled on all 26 keys
+        val qwDefault = KeyGestureConfig.defaultProfile(isChinese = true, showNumberRow = false)
+        for (ch in KeyGestureConfig.ALL_QWERTY_KEYS) {
+            assertNull("26-key swipeDown must be disabled by default ($ch)", qwDefault.resolveSwipeDown(ch))
+            assertEquals(KeyGestureActionType.NONE, qwDefault.swipeDownMap[ch]?.type)
+        }
+
+        // Customizing 26-key swipeDown round-trips via delta JSON cleanly
+        val customDown = LinkedHashMap(qwDefault.swipeDownMap).apply {
+            put('j', KeyGestureBinding(KeyGestureActionType.COMMIT_PAIRED, text = "【", rightText = "】", label = "【】"))
+        }
+        val qwDelta = KeyGestureConfig.toDeltaJson(qwDefault.copy(swipeDownMap = customDown), qwDefault)
+        assertTrue(qwDelta.contains("\"swipeDown\""))
+        val qwRestored = KeyGestureConfig.fromJson(qwDelta, qwDefault)
+        assertEquals("【", qwRestored.resolveSwipeDown('j')?.text)
+        assertEquals("】", qwRestored.resolveSwipeDown('j')?.rightText)
+        assertNull(qwRestored.resolveSwipeDown('k'))
+
+        // 2. 9-Key T9 defaults:
+        //    - Swipe-Up: '1'..'9' -> "1".."9", '0' (Space) -> "0"
+        //    - Swipe-Down: all 10 keys disabled (NONE)
+        //    - Long-Press: '1' -> "1", '2'..'9' -> T9_LETTER_STRIP, '0' -> SPACE_DEFAULT_HOLD
+        val t9Def = KeyGestureConfig.defaultT9Profile()
+        for (k in KeyGestureConfig.ALL_T9_KEYS) {
+            assertEquals(k.toString(), t9Def.resolveSwipeUp(k)?.text)
+            assertNull("T9 swipeDown must be disabled by default ($k)", t9Def.resolveSwipeDown(k))
+        }
+        assertEquals(KeyGestureActionType.COMMIT_TEXT, t9Def.resolveLongPress('1')?.type)
+        assertEquals("1", t9Def.resolveLongPress('1')?.text)
+        for (k in '2'..'9') {
+            assertEquals(KeyGestureActionType.T9_LETTER_STRIP, t9Def.resolveLongPress(k)?.type)
+        }
+        assertEquals(KeyGestureActionType.SPACE_DEFAULT_HOLD, t9Def.resolveLongPress('0')?.type)
+        assertEquals("", KeyGestureConfig.t9ToDeltaJson(t9Def, t9Def))
+
+        // Customizing T9 swipeDown ('2' -> "？"), swipeUp ('1' -> "！"), longPress ('3' -> SELECT_ALL)
+        val t9Custom = t9Def.copy(
+            swipeUpMap = LinkedHashMap(t9Def.swipeUpMap).apply {
+                put('1', KeyGestureBinding(KeyGestureActionType.COMMIT_TEXT, text = "！", label = "！"))
+            },
+            swipeDownMap = LinkedHashMap(t9Def.swipeDownMap).apply {
+                put('2', KeyGestureBinding(KeyGestureActionType.COMMIT_TEXT, text = "？", label = "？"))
+            },
+            longPressMap = LinkedHashMap(t9Def.longPressMap).apply {
+                put(
+                    '3',
+                    KeyGestureBinding(
+                        KeyGestureActionType.EDITOR_SHORTCUT,
+                        label = "全",
+                        editorShortcut = com.typefree.ime.ime.EditorShortcutAction.SELECT_ALL
+                    )
+                )
+            }
+        )
+        val t9Delta = KeyGestureConfig.t9ToDeltaJson(t9Custom, t9Def)
+        assertTrue(t9Delta.isNotEmpty())
+        val t9Restored = KeyGestureConfig.t9FromJson(t9Delta, t9Def)
+        assertEquals("！", t9Restored.resolveSwipeUp('1')?.text)
+        assertEquals("2", t9Restored.resolveSwipeUp('2')?.text)
+        assertEquals("？", t9Restored.resolveSwipeDown('2')?.text)
+        assertNull(t9Restored.resolveSwipeDown('5'))
+        assertEquals(com.typefree.ime.ime.EditorShortcutAction.SELECT_ALL, t9Restored.resolveLongPress('3')?.editorShortcut)
+        assertEquals(KeyGestureActionType.T9_LETTER_STRIP, t9Restored.resolveLongPress('4')?.type)
+    }
 }

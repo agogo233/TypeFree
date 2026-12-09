@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Log
 import com.typefree.ime.bubble.TypeFreeBubbleController
 import com.typefree.ime.data.AppRepository
+import com.typefree.ime.diagnostics.ImeDiagnosticLogger
 import com.typefree.ime.ime.engine.RimeDataManager
 import com.typefree.ime.ime.engine.RimeDeploymentState
 import com.typefree.ime.ime.engine.RimeInputEngine
@@ -52,6 +53,7 @@ class TypeFreeApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        ImeDiagnosticLogger.installCrashSnapshotHandler(this)
         if (ProcessUtil.isLocalAiProcess(this)) {
             LocalAiProcessInit.init(this)
             return

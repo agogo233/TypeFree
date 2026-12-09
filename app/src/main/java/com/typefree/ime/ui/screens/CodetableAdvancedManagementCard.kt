@@ -1546,6 +1546,7 @@ private fun SubDictManagerSection(
     var subDicts by remember { mutableStateOf<List<SubDictToggleManager.SubDictDescriptor>>(emptyList()) }
     var isImportingExt by remember { mutableStateOf(false) }
     var isReloading by remember { mutableStateOf(false) }
+    var previewSpec by remember { mutableStateOf<CustomDictPreviewSpec?>(null) }
 
     fun refreshSubDicts() {
         scope.launch {
@@ -1588,9 +1589,9 @@ private fun SubDictManagerSection(
                         true,
                         AppStrings.pick(
                             appLang,
-                            "✓ 已导入扩展词库「$dictTitle」，点击重新部署生效",
-                            "✓ Imported \"$dictTitle\" · Tap Redeploy to apply",
-                            "✓ 已匯入擴充詞庫「$dictTitle」，點擊重新部署生效"
+                            "✓ 已导入并生效扩展词库「$dictTitle」（共 ${descriptor.entryCount} 词，点击可查看词条）",
+                            "✓ Imported & activated \"$dictTitle\" (${descriptor.entryCount} words)",
+                            "✓ 已匯入並生效擴充詞庫「$dictTitle」（共 ${descriptor.entryCount} 詞）"
                         )
                     )
                     Toast.makeText(
@@ -1624,9 +1625,9 @@ private fun SubDictManagerSection(
         if (subDicts.isEmpty()) {
             Text(
                 text = tr(
-                    "未发现可用子词库或 ext/ 扩展词库，可点击下方导入 .dict.yaml / .tsv 词库。",
-                    "No sub-dictionaries or ext/ files yet. Import a .dict.yaml or .tsv lexicon below.",
-                    "未發現可用子詞庫或 ext/ 擴充詞庫，可點擊下方匯入 .dict.yaml / .tsv 詞庫。"
+                    "未发现可用子词库或 ext/ 扩展词库，可点击下方导入 .dict.yaml / .tsv / .txt 词库。",
+                    "No sub-dictionaries or ext/ files yet. Import a .dict.yaml / .tsv / .txt lexicon below.",
+                    "未發現可用子詞庫或 ext/ 擴充詞庫，可點擊下方匯入 .dict.yaml / .tsv / .txt 詞庫。"
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1634,8 +1635,38 @@ private fun SubDictManagerSection(
         } else {
             subDicts.forEach { desc ->
                 val dictTitle = localizedSubDictDisplayName(desc, appLang)
+                val openPreview = {
+                    previewSpec = CustomDictPreviewSpec(
+                        title = dictTitle,
+                        relativePath = desc.relativePath,
+                        isPinyin = false,
+                        canDelete = !desc.isBuiltIn,
+                        loadPage = { query, limit ->
+                            rimeDataManager.getSubDictToggleManager().previewSubDict(desc.name, query, limit)
+                        },
+                        onDelete = if (!desc.isBuiltIn) {
+                            {
+                                rimeDataManager.removeExtSubDictionary(desc.name, schemaId)
+                                refreshSubDicts()
+                                val msg = AppStrings.pick(
+                                    appLang,
+                                    "已移除扩展词库「$dictTitle」",
+                                    "Removed ext dict \"$dictTitle\"",
+                                    "已移除擴充詞庫「$dictTitle」"
+                                )
+                                onFeedback(true, msg)
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            null
+                        }
+                    )
+                }
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { openPreview() },
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
@@ -1660,7 +1691,9 @@ private fun SubDictManagerSection(
                                 Text(
                                     text = dictTitle,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 CodetableBadgePill(
                                     text = if (desc.isBuiltIn) {
@@ -1670,11 +1703,23 @@ private fun SubDictManagerSection(
                                     },
                                     highlight = !desc.isBuiltIn
                                 )
+                                if (desc.entryCount > 0) {
+                                    CodetableBadgePill(
+                                        text = tr("${desc.entryCount} 词", "${desc.entryCount} words", "${desc.entryCount} 詞"),
+                                        highlight = false
+                                    )
+                                }
                             }
                             Text(
-                                text = desc.relativePath,
+                                text = tr(
+                                    "${desc.relativePath} · 点击查看词条",
+                                    "${desc.relativePath} · Tap to view entries",
+                                    "${desc.relativePath} · 點擊查看詞條"
+                                ),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Switch(
@@ -1684,15 +1729,16 @@ private fun SubDictManagerSection(
                                     withContext(Dispatchers.IO) {
                                         rimeDataManager.getSubDictToggleManager()
                                             .setSubDictEnabled(schemaId, desc.name, checked)
+                                        rimeDataManager.reloadActiveEnhancedSchema(schemaId)
                                     }
                                     refreshSubDicts()
                                     onFeedback(
                                         true,
                                         AppStrings.pick(
                                             appLang,
-                                            "$dictTitle 已${if (checked) "启用" else "停用"}，重新部署后生效",
-                                            "$dictTitle ${if (checked) "enabled" else "disabled"} · Redeploy to apply",
-                                            "$dictTitle 已${if (checked) "啟用" else "停用"}，重新部署後生效"
+                                            "✓ $dictTitle 已${if (checked) "启用" else "停用"}并生效",
+                                            "✓ $dictTitle ${if (checked) "enabled" else "disabled"}",
+                                            "✓ $dictTitle 已${if (checked) "啟用" else "停用"}並生效"
                                         )
                                     )
                                 }
@@ -1701,6 +1747,13 @@ private fun SubDictManagerSection(
                     }
                 }
             }
+        }
+
+        previewSpec?.let { spec ->
+            CustomDictEntriesPreviewDialog(
+                spec = spec,
+                onDismiss = { previewSpec = null }
+            )
         }
 
         Row(
@@ -1721,9 +1774,9 @@ private fun SubDictManagerSection(
                         tr("导入中...", "Importing...", "匯入中...")
                     } else {
                         tr(
-                            "导入扩展词库 (.dict.yaml / .tsv)",
-                            "Import Ext (.dict.yaml / .tsv)",
-                            "匯入擴充詞庫 (.dict.yaml / .tsv)"
+                            "导入扩展词库 (.dict.yaml / .tsv / .txt)",
+                            "Import Ext (.dict.yaml / .tsv / .txt)",
+                            "匯入擴充詞庫 (.dict.yaml / .tsv / .txt)"
                         )
                     },
                     style = MaterialTheme.typography.labelMedium,
@@ -1951,6 +2004,8 @@ private fun ShadowRulesSection(
                 )
             }
         }
+
+        CodetableExtDictSampleHelper(context = context)
     }
 }
 

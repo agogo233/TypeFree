@@ -248,7 +248,8 @@ class JiandaoAndSubDictImporterTest {
         try {
             File(tempDir, "flypy_full.dict.yaml").writeText("---\nname: flypy_full\n...\n王\twhua\n", StandardCharsets.UTF_8)
             val reloaded = mutableListOf<String>()
-            val mgr = SubDictToggleManager(tempDir) { reloaded.add(it) }
+            val tempUserDir = Files.createTempDirectory("test_subdict_user_").toFile()
+            val mgr = SubDictToggleManager(tempDir, tempUserDir) { reloaded.add(it) }
 
             val initial = mgr.listAvailableSubDicts("flypy")
             assertEquals(1, initial.size)
@@ -317,6 +318,58 @@ class JiandaoAndSubDictImporterTest {
             val lookup2 = mgrReloaded.loadEnabledExtReverseLookup("flypy")
             assertFalse("心肌梗死" in lookup2)
             assertEquals(listOf("mfdn"), lookup2["民法典"])
+
+            // Verify Rime native stabledb .txt + userDir .custom.yaml sync + ok* zero-initial support + legacy patch upgrade
+            val okDictYaml = """
+                ---
+                name: ext/ai_terms
+                version: "1.0"
+                ...
+                思维链	swlm
+                提示词	tuci
+                奥特曼	oktm
+            """.trimIndent()
+            mgr.importExtDict(
+                sourceFileName = "ai_terms.dict.yaml",
+                contentStream = ByteArrayInputStream(okDictYaml.toByteArray(StandardCharsets.UTF_8)),
+                schemaId = "flypy"
+            )
+            val sharedStableTxt = File(tempDir, "ext/ai_terms.txt").readText(StandardCharsets.UTF_8)
+            val userStableTxt = File(tempUserDir, "ext/ai_terms.txt").readText(StandardCharsets.UTF_8)
+            assertTrue(sharedStableTxt.contains("#@/db_type\tstabledb"))
+            assertTrue(sharedStableTxt.contains("思维链\tswlm"))
+            assertEquals(sharedStableTxt, userStableTxt)
+
+            val userCustomYaml = File(tempUserDir, "flypy.custom.yaml").readText(StandardCharsets.UTF_8)
+            assertTrue(userCustomYaml.contains("\"ext_dict_1/dictionary\": \"\""))
+            assertTrue(userCustomYaml.contains("\"ext_dict_1/user_dict\": ext/ai_terms"))
+            assertTrue(userCustomYaml.contains("\"ext_dict_1/db_class\": stabledb"))
+
+            val codeToWords = mgr.loadEnabledExtCodeToWords("flypy")
+            assertEquals(listOf("思维链"), codeToWords["swlm"])
+            assertEquals(listOf("提示词"), codeToWords["tuci"])
+            assertEquals(listOf("奥特曼"), codeToWords["oktm"])
+
+            // Simulate legacy v4.0.1 patch on disk without .txt and verify self-healing upgrade
+            File(tempDir, "ext/ai_terms.txt").delete()
+            File(tempUserDir, "ext/ai_terms.txt").delete()
+            File(tempDir, "flypy.custom.yaml").writeText(
+                """
+                patch:
+                  "engine/translators/+":
+                    - table_translator@ext_dict_0
+                  "ext_dict_0/dictionary": ext/ai_terms
+                  "ext_dict_0/enable_user_dict": false
+                """.trimIndent(),
+                StandardCharsets.UTF_8
+            )
+            val upgradeMgr = SubDictToggleManager(tempDir, tempUserDir)
+            upgradeMgr.syncPreparedFilesForSchema("flypy")
+            val upgradedYaml = File(tempUserDir, "flypy.custom.yaml").readText(StandardCharsets.UTF_8)
+            assertTrue(upgradedYaml.contains("\"ext_dict_0/user_dict\": ext/ai_terms"))
+            assertTrue(File(tempDir, "ext/ai_terms.txt").isFile)
+            assertTrue(File(tempUserDir, "ext/ai_terms.txt").isFile)
+            tempUserDir.deleteRecursively()
         } finally {
             tempDir.deleteRecursively()
         }
@@ -392,6 +445,91 @@ class JiandaoAndSubDictImporterTest {
             assertFalse(topContent.contains("置顶词\tzdc"))
         } finally {
             tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `SubDictToggleManager normalizes Pinyin word-only txt, concatenated pinyin, and Xiaohe sample yaml`() {
+        val plainTxt = """
+            # 纯词表与混合格式
+            思维链
+            大语言模型	200
+            提示词 tishici 80
+            西安	xi'an	100
+        """.trimIndent()
+        val (stem, normalizedTxt) = SubDictToggleManager.normalizeDictOrTsvToRimeYaml(
+            sourceFileName = "ai_terms.txt",
+            contentStream = ByteArrayInputStream(plainTxt.toByteArray(StandardCharsets.UTF_8)),
+            targetDictNamePrefix = "cn_dicts/user_"
+        )
+        assertEquals("ai_terms", stem)
+        assertTrue(normalizedTxt.contains("name: cn_dicts/user_ai_terms"))
+        assertTrue(normalizedTxt.contains("思维链\n"))
+        assertTrue(normalizedTxt.contains("大语言模型\t\t200"))
+        assertTrue(normalizedTxt.contains("提示词\tti shi ci\t80"))
+        assertTrue(normalizedTxt.contains("西安\txi an\t100"))
+
+        val xiaoheStyleYaml = """
+            ---
+            name: xiaohe_sample
+            version: "1.0"
+            ...
+            思维链	si wei lian	100
+            智能体	vntt	90
+        """.trimIndent()
+        val (_, normalizedYaml) = SubDictToggleManager.normalizeDictOrTsvToRimeYaml(
+            sourceFileName = "xiaohe_sample.dict.yaml",
+            contentStream = ByteArrayInputStream(xiaoheStyleYaml.toByteArray(StandardCharsets.UTF_8)),
+            targetDictNamePrefix = "cn_dicts/user_"
+        )
+        assertTrue(normalizedYaml.contains("name: cn_dicts/user_xiaohe_sample"))
+        assertTrue(normalizedYaml.contains("思维链\tsi wei lian\t100"))
+        // Non-pinyin 4-letter Flypy code `vntt` on a pure CJK phrase falls back to auto-encode (`智能体\t\t90`)
+        assertTrue(normalizedYaml.contains("智能体\t\t90"))
+    }
+
+    @Test
+    fun `SubDictToggleManager previews and removes ext sub-dictionaries cleanly`() {
+        val tempDir = Files.createTempDirectory("test_subdict_preview_").toFile()
+        val tempUserDir = Files.createTempDirectory("test_subdict_preview_user_").toFile()
+        try {
+            val mgr = SubDictToggleManager(tempDir, tempUserDir)
+            val extContent = """
+                ---
+                name: xiaohe_ext_test
+                version: "1.0"
+                ...
+                思维链	swlm	100
+                提示词	tuci	100
+                奥特曼	oktm
+            """.trimIndent()
+            val desc = mgr.importExtDict(
+                sourceFileName = "xiaohe_ext_test.dict.yaml",
+                contentStream = ByteArrayInputStream(extContent.toByteArray(StandardCharsets.UTF_8)),
+                schemaId = "flypy"
+            )
+            assertEquals(3, desc.entryCount)
+
+            val allPage = mgr.previewSubDict("ext/xiaohe_ext_test")
+            assertEquals(3, allPage.totalCount)
+            assertEquals(3, allPage.matchedCount)
+            assertEquals("思维链", allPage.entries[0].word)
+            assertEquals("swlm", allPage.entries[0].code)
+            assertEquals("100", allPage.entries[0].weight)
+
+            val filtered = mgr.previewSubDict("ext/xiaohe_ext_test", query = "tuci")
+            assertEquals(3, filtered.totalCount)
+            assertEquals(1, filtered.matchedCount)
+            assertEquals("提示词", filtered.entries.single().word)
+
+            assertTrue(mgr.removeExtDict("flypy", "ext/xiaohe_ext_test"))
+            assertFalse(File(tempDir, "ext/xiaohe_ext_test.dict.yaml").exists())
+            assertFalse(File(tempDir, "ext/xiaohe_ext_test.txt").exists())
+            assertFalse(File(tempUserDir, "ext/xiaohe_ext_test.txt").exists())
+            assertTrue(mgr.listAvailableSubDicts("flypy").none { it.name == "ext/xiaohe_ext_test" })
+        } finally {
+            tempDir.deleteRecursively()
+            tempUserDir.deleteRecursively()
         }
     }
 }

@@ -8,7 +8,9 @@ enum class KeyGestureActionType {
     COMMIT_PAIRED,
     UNDO_LAST,
     REPEAT_LAST,
-    EDITOR_SHORTCUT
+    EDITOR_SHORTCUT,
+    T9_LETTER_STRIP,
+    SPACE_DEFAULT_HOLD
 }
 
 data class KeyGestureBinding(
@@ -40,6 +42,8 @@ data class KeyGestureBinding(
                 EditorShortcutAction.PASTE -> "粘"
                 null -> ""
             }
+            type == KeyGestureActionType.T9_LETTER_STRIP -> "滑选"
+            type == KeyGestureActionType.SPACE_DEFAULT_HOLD -> "语音"
             else -> ""
         }
         return if (raw.length > maxChars) raw.take(maxChars) else raw
@@ -55,6 +59,8 @@ data class KeyGestureBinding(
         return when (type) {
             KeyGestureActionType.UNDO_LAST -> "↩"
             KeyGestureActionType.REPEAT_LAST -> "↻"
+            KeyGestureActionType.T9_LETTER_STRIP -> "Aa"
+            KeyGestureActionType.SPACE_DEFAULT_HOLD -> "🎙"
             KeyGestureActionType.EDITOR_SHORTCUT -> when (editorShortcut) {
                 EditorShortcutAction.SELECT_ALL -> "全"
                 EditorShortcutAction.CUT -> "剪"
@@ -90,14 +96,37 @@ data class KeyGestureBinding(
 
 data class KeyGestureProfile(
     val swipeUpMap: Map<Char, KeyGestureBinding>,
-    val longPressMap: Map<Char, KeyGestureBinding>
+    val longPressMap: Map<Char, KeyGestureBinding>,
+    val swipeDownMap: Map<Char, KeyGestureBinding> = emptyMap()
 ) {
     fun resolveSwipeUp(keyChar: Char): KeyGestureBinding? {
         return swipeUpMap[keyChar.lowercaseChar()]?.takeIf { it.isEnabled }
     }
 
+    fun resolveSwipeDown(keyChar: Char): KeyGestureBinding? {
+        return swipeDownMap[keyChar.lowercaseChar()]?.takeIf { it.isEnabled }
+    }
+
     fun resolveLongPress(keyChar: Char): KeyGestureBinding? {
         return longPressMap[keyChar.lowercaseChar()]?.takeIf { it.isEnabled }
+    }
+}
+
+data class T9KeyGestureProfile(
+    val swipeUpMap: Map<Char, KeyGestureBinding>,
+    val swipeDownMap: Map<Char, KeyGestureBinding>,
+    val longPressMap: Map<Char, KeyGestureBinding>
+) {
+    fun resolveSwipeUp(keyDigit: Char): KeyGestureBinding? {
+        return swipeUpMap[keyDigit]?.takeIf { it.isEnabled }
+    }
+
+    fun resolveSwipeDown(keyDigit: Char): KeyGestureBinding? {
+        return swipeDownMap[keyDigit]?.takeIf { it.isEnabled }
+    }
+
+    fun resolveLongPress(keyDigit: Char): KeyGestureBinding? {
+        return longPressMap[keyDigit]?.takeIf { it.isEnabled }
     }
 }
 
@@ -221,15 +250,25 @@ object KeyGestureConfig {
             )
         )
 
-        return KeyGestureProfile(swipeUpMap = swipeUp, longPressMap = longPress)
+        val swipeDown = LinkedHashMap<Char, KeyGestureBinding>(ALL_QWERTY_KEYS.size).apply {
+            for (ch in ALL_QWERTY_KEYS) {
+                put(ch, KeyGestureBinding(KeyGestureActionType.NONE))
+            }
+        }
+
+        return KeyGestureProfile(swipeUpMap = swipeUp, longPressMap = longPress, swipeDownMap = swipeDown)
     }
 
     fun toJson(profile: KeyGestureProfile): String {
-        val sb = StringBuilder(1024)
+        val sb = StringBuilder(1400)
         sb.append("{\"swipeUp\":")
         appendBindingMapJson(sb, profile.swipeUpMap)
         sb.append(",\"longPress\":")
         appendBindingMapJson(sb, profile.longPressMap)
+        if (profile.swipeDownMap.isNotEmpty()) {
+            sb.append(",\"swipeDown\":")
+            appendBindingMapJson(sb, profile.swipeDownMap)
+        }
         sb.append('}')
         return sb.toString()
     }
@@ -244,6 +283,7 @@ object KeyGestureConfig {
     ): String {
         val diffSwipe = LinkedHashMap<Char, KeyGestureBinding>()
         val diffLong = LinkedHashMap<Char, KeyGestureBinding>()
+        val diffDown = LinkedHashMap<Char, KeyGestureBinding>()
         for (ch in ALL_QWERTY_KEYS) {
             val s = profile.swipeUpMap[ch]
             if (s != null && s != baseline.swipeUpMap[ch]) {
@@ -253,9 +293,14 @@ object KeyGestureConfig {
             if (l != null && l != baseline.longPressMap[ch]) {
                 diffLong[ch] = l
             }
+            val d = profile.swipeDownMap[ch]
+            val baseDown = baseline.swipeDownMap[ch] ?: KeyGestureBinding(KeyGestureActionType.NONE)
+            if (d != null && d != baseDown) {
+                diffDown[ch] = d
+            }
         }
-        if (diffSwipe.isEmpty() && diffLong.isEmpty()) return ""
-        return toJson(KeyGestureProfile(swipeUpMap = diffSwipe, longPressMap = diffLong))
+        if (diffSwipe.isEmpty() && diffLong.isEmpty() && diffDown.isEmpty()) return ""
+        return toJson(KeyGestureProfile(swipeUpMap = diffSwipe, longPressMap = diffLong, swipeDownMap = diffDown))
     }
 
     /**
@@ -271,26 +316,127 @@ object KeyGestureConfig {
 
         val swipeUp = LinkedHashMap(fallback.swipeUpMap)
         val longPress = LinkedHashMap(fallback.longPressMap)
+        val swipeDown = LinkedHashMap(
+            if (fallback.swipeDownMap.isNotEmpty()) {
+                fallback.swipeDownMap
+            } else {
+                ALL_QWERTY_KEYS.associateWith { KeyGestureBinding(KeyGestureActionType.NONE) }
+            }
+        )
 
         (root["swipeUp"] as? Map<*, *>)?.let { rawMap ->
-            applyParsedMap(rawMap, swipeUp)
+            applyParsedMap(rawMap, swipeUp) { it in 'a'..'z' }
         }
         (root["longPress"] as? Map<*, *>)?.let { rawMap ->
-            applyParsedMap(rawMap, longPress)
+            applyParsedMap(rawMap, longPress) { it in 'a'..'z' }
+        }
+        (root["swipeDown"] as? Map<*, *>)?.let { rawMap ->
+            applyParsedMap(rawMap, swipeDown) { it in 'a'..'z' }
         }
 
         return KeyGestureProfile(
             swipeUpMap = swipeUp,
+            longPressMap = longPress,
+            swipeDownMap = swipeDown
+        )
+    }
+
+    val ALL_T9_KEYS: List<Char> = listOf('1', '2', '3', '4', '5', '6', '7', '8', '9', '0')
+
+    fun defaultT9Profile(): T9KeyGestureProfile {
+        val swipeUp = LinkedHashMap<Char, KeyGestureBinding>(ALL_T9_KEYS.size)
+        val swipeDown = LinkedHashMap<Char, KeyGestureBinding>(ALL_T9_KEYS.size)
+        val longPress = LinkedHashMap<Char, KeyGestureBinding>(ALL_T9_KEYS.size)
+        for (k in ALL_T9_KEYS) {
+            val dStr = k.toString()
+            swipeUp[k] = KeyGestureBinding(KeyGestureActionType.COMMIT_TEXT, text = dStr, label = dStr)
+            swipeDown[k] = KeyGestureBinding(KeyGestureActionType.NONE)
+            longPress[k] = when (k) {
+                '1' -> KeyGestureBinding(KeyGestureActionType.COMMIT_TEXT, text = "1", label = "1")
+                '0' -> KeyGestureBinding(KeyGestureActionType.SPACE_DEFAULT_HOLD, label = "语音")
+                else -> KeyGestureBinding(KeyGestureActionType.T9_LETTER_STRIP, label = "滑选")
+            }
+        }
+        return T9KeyGestureProfile(
+            swipeUpMap = swipeUp,
+            swipeDownMap = swipeDown,
             longPressMap = longPress
         )
     }
 
-    private fun applyParsedMap(rawMap: Map<*, *>, target: MutableMap<Char, KeyGestureBinding>) {
+    fun t9ToJson(profile: T9KeyGestureProfile): String {
+        val sb = StringBuilder(768)
+        sb.append("{\"swipeUp\":")
+        appendBindingMapJson(sb, profile.swipeUpMap)
+        sb.append(",\"swipeDown\":")
+        appendBindingMapJson(sb, profile.swipeDownMap)
+        sb.append(",\"longPress\":")
+        appendBindingMapJson(sb, profile.longPressMap)
+        sb.append('}')
+        return sb.toString()
+    }
+
+    fun t9ToDeltaJson(
+        profile: T9KeyGestureProfile,
+        baseline: T9KeyGestureProfile = defaultT9Profile()
+    ): String {
+        val diffUp = LinkedHashMap<Char, KeyGestureBinding>()
+        val diffDown = LinkedHashMap<Char, KeyGestureBinding>()
+        val diffLong = LinkedHashMap<Char, KeyGestureBinding>()
+        for (k in ALL_T9_KEYS) {
+            val u = profile.swipeUpMap[k]
+            if (u != null && u != baseline.swipeUpMap[k]) diffUp[k] = u
+            val d = profile.swipeDownMap[k]
+            if (d != null && d != baseline.swipeDownMap[k]) diffDown[k] = d
+            val l = profile.longPressMap[k]
+            if (l != null && l != baseline.longPressMap[k]) diffLong[k] = l
+        }
+        if (diffUp.isEmpty() && diffDown.isEmpty() && diffLong.isEmpty()) return ""
+        return t9ToJson(
+            T9KeyGestureProfile(
+                swipeUpMap = diffUp,
+                swipeDownMap = diffDown,
+                longPressMap = diffLong
+            )
+        )
+    }
+
+    fun t9FromJson(
+        json: String,
+        fallback: T9KeyGestureProfile = defaultT9Profile()
+    ): T9KeyGestureProfile {
+        if (json.isBlank()) return fallback
+        val root = runCatching { MiniJsonParser(json).parseObject() }.getOrNull() ?: return fallback
+        val swipeUp = LinkedHashMap(fallback.swipeUpMap)
+        val swipeDown = LinkedHashMap(fallback.swipeDownMap)
+        val longPress = LinkedHashMap(fallback.longPressMap)
+
+        (root["swipeUp"] as? Map<*, *>)?.let { rawMap ->
+            applyParsedMap(rawMap, swipeUp) { it in '0'..'9' }
+        }
+        (root["swipeDown"] as? Map<*, *>)?.let { rawMap ->
+            applyParsedMap(rawMap, swipeDown) { it in '0'..'9' }
+        }
+        (root["longPress"] as? Map<*, *>)?.let { rawMap ->
+            applyParsedMap(rawMap, longPress) { it in '0'..'9' }
+        }
+        return T9KeyGestureProfile(
+            swipeUpMap = swipeUp,
+            swipeDownMap = swipeDown,
+            longPressMap = longPress
+        )
+    }
+
+    private fun applyParsedMap(
+        rawMap: Map<*, *>,
+        target: MutableMap<Char, KeyGestureBinding>,
+        isAllowedKey: (Char) -> Boolean
+    ) {
         for ((k, v) in rawMap) {
             val keyStr = (k as? String)?.trim()?.lowercase(Locale.ROOT) ?: continue
             if (keyStr.length != 1) continue
             val ch = keyStr[0]
-            if (ch !in 'a'..'z') continue
+            if (!isAllowedKey(ch)) continue
             val obj = v as? Map<*, *> ?: continue
             val binding = parseBindingObject(obj) ?: continue
             target[ch] = binding

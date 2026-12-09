@@ -358,10 +358,8 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
         val latestBottomLiftDp = latestSettings.resolvedBottomLiftDp()
         val latestCandFontScale = latestSettings.candidateFontScale
         if (!restarting) {
-            inlineAutofillController.onStartInputSession(
-                sdkInt = Build.VERSION.SDK_INT,
-                inputType = info?.inputType ?: 0
-            )
+            // Do NOT reset inlineAutofillController here: onCreateInlineSuggestionsRequest /
+            // onInlineSuggestionsResponse often execute between onStartInput and onStartInputView.
             typingController.resetComposing()
             _imeState.update {
                 it.copy(
@@ -446,7 +444,9 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
             event = "onFinishInputView",
             detail = "pkg=${_imeState.value.targetPackage} finishing=$finishingInput"
         )
-        inlineAutofillController.onFinishInputSession()
+        if (finishingInput) {
+            inlineAutofillController.onFinishInputSession()
+        }
         typingController.dismissT9QuickPunctuation()
         tryAutoLearnFromRecentEdit()
         repository.setImeWindowVisible(false)
@@ -472,27 +472,44 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
     override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         val settingsSnap = repository.settings.value
-        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val metrics = KeyboardMetrics.fromSettings(settingsSnap, isLandscape = isLandscape)
+        val cfg = resources.configuration
+        val isLandscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val metrics = KeyboardMetrics.fromSettings(
+            settings = settingsSnap,
+            isLandscape = isLandscape,
+            screenWidthDp = cfg.screenWidthDp,
+            systemFontScale = cfg.fontScale
+        )
         val dm = resources.displayMetrics
-        val inputType = currentInputEditorInfo?.inputType ?: _imeState.value.currentInputType
+        val rawInputType = currentInputEditorInfo?.inputType ?: _imeState.value.currentInputType
+        val effectiveInputType = if (rawInputType != android.text.InputType.TYPE_NULL) {
+            rawInputType
+        } else {
+            android.text.InputType.TYPE_CLASS_TEXT
+        }
         val isDark = when (settingsSnap.themePreference) {
             ThemePreference.DARK -> true
             ThemePreference.LIGHT -> false
             ThemePreference.SYSTEM ->
-                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+                (cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         }
-        inlineAutofillController.onStartInputSession(
+        inlineAutofillController.ensureRequestSession(
             sdkInt = Build.VERSION.SDK_INT,
-            inputType = inputType
+            inputType = effectiveInputType
         )
-        return inlineAutofillController.createInlineSuggestionsRequest(
-            inputType = inputType,
+        val req = inlineAutofillController.createInlineSuggestionsRequest(
+            inputType = effectiveInputType,
             metrics = metrics,
             density = dm.density,
             screenWidthPx = dm.widthPixels,
             isDarkTheme = isDark
         )
+        ImeDiagnosticLogger.record(
+            category = "AUTOFILL",
+            event = "onCreateInlineSuggestionsRequest",
+            detail = "rawType=0x${rawInputType.toString(16)} dark=$isDark ok=${req != null}"
+        )
+        return req
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -1006,11 +1023,34 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
             is ImeUiAction.PasteClipboardText -> pasteFromClipboard(action.text)
             ImeUiAction.DismissFreshClipboardBanner -> dismissFreshClipboardBanner()
             is ImeUiAction.TogglePinClipboardItem -> togglePinClipboardEntry(action.id)
+            is ImeUiAction.MovePinnedClipboardItem -> {
+                performKeyFeedback(strong = false)
+                repository.movePinnedClipboardItem(action.id, action.delta)
+            }
+            ImeUiAction.ToggleClipboardHidePinned -> {
+                performKeyFeedback(strong = false)
+                repository.updateSettings { it.copy(clipboardHidePinnedInAll = !it.clipboardHidePinnedInAll) }
+            }
+            is ImeUiAction.UpdateClipboardBottomSymbols -> {
+                performKeyFeedback(strong = false)
+                val sanitized = com.typefree.ime.data.ClipboardBottomSymbols.sanitizeList(action.symbols)
+                val stored = if (sanitized == com.typefree.ime.data.ClipboardBottomSymbols.DEFAULT_SYMBOLS) null else sanitized
+                repository.updateSettings { it.copy(clipboardBottomSymbols = stored) }
+            }
             is ImeUiAction.DeleteClipboardItem -> deleteClipboardEntry(action.id)
             ImeUiAction.ClearUnpinnedClipboard -> clearUnpinnedClipboardEntries()
             ImeUiAction.SaveSelectionToClipboard -> saveCurrentSelectionToClipboard()
             ImeUiAction.EnableClipboard -> enableClipboardFromKeyboard()
             ImeUiAction.OpenClipboardSettings -> openClipboardPreferencesInHostApp()
+            is ImeUiAction.OpenPhraseEditorInApp -> openClipboardPreferencesInHostApp(action.phraseId)
+            is ImeUiAction.MoveCommonPhrase -> {
+                performKeyFeedback(strong = false)
+                repository.moveCommonPhrase(action.id, action.delta)
+            }
+            is ImeUiAction.DeleteCommonPhrase -> {
+                performKeyFeedback(strong = false)
+                repository.deleteCommonPhrase(action.id)
+            }
         }
     }
 
@@ -1267,12 +1307,27 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
             return
         }
 
-        val snapshot = undoStack.removeFirstOrNull() ?: _imeState.value.undoSnapshot ?: return
+        val snapshot = undoStack.removeFirstOrNull() ?: _imeState.value.undoSnapshot
+        if (snapshot == null) {
+            performKeyFeedback(strong = false)
+            if (_imeState.value.tabMode == KeyboardTabMode.VOICE) {
+                _imeState.update {
+                    it.copy(voicePhase = VoicePhase.SuccessToast(preview = "暂无可撤回内容", latencyMs = 0L))
+                }
+                voiceController.scheduleToastReset()
+            } else {
+                showQuickActionToast("暂无可撤回内容")
+            }
+            return
+        }
         val ic = currentInputConnection ?: return
         performKeyFeedback(strong = true)
 
         clearAutoLearnBaseline()
 
+        val wasEditorEmptyBeforeRestore = snapshot.isClearAllSnapshot &&
+            runCatching { ic.getTextBeforeCursor(8, 0).isNullOrEmpty() && ic.getTextAfterCursor(8, 0).isNullOrEmpty() }
+                .getOrDefault(false)
         ic.beginBatchEdit()
         val currentlySelected = readSelectedTextSafely()
         if (currentlySelected.isNotEmpty() && currentlySelected.length == snapshot.insertedTextLength) {
@@ -1284,14 +1339,21 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
             if (snapshot.replacedOriginalText.isNotEmpty()) {
                 ic.commitText(snapshot.replacedOriginalText, 1)
             }
+            if (wasEditorEmptyBeforeRestore && snapshot.restoredSelectionEnd != null) {
+                val targetSel = snapshot.restoredSelectionEnd.coerceIn(0, snapshot.replacedOriginalText.length)
+                ic.setSelection(targetSel, targetSel)
+            }
         }
         ic.endBatchEdit()
+        syncCurrentEditorText()
 
+        val voiceToastText = if (snapshot.isClearAllSnapshot) "已恢复清空内容" else "已撤销上次输入"
+        val qwertyToastText = if (snapshot.isClearAllSnapshot) "↶ 已恢复清空内容" else "↶ 已撤回上屏"
         _imeState.update {
             it.copy(
                 undoSnapshot = undoStack.firstOrNull(),
                 voicePhase = if (it.tabMode == KeyboardTabMode.VOICE) {
-                    VoicePhase.SuccessToast(preview = "已撤销上次输入", latencyMs = 0L)
+                    VoicePhase.SuccessToast(preview = voiceToastText, latencyMs = 0L)
                 } else {
                     it.voicePhase
                 }
@@ -1300,7 +1362,7 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
         if (_imeState.value.tabMode == KeyboardTabMode.VOICE) {
             voiceController.scheduleToastReset()
         } else {
-            showQuickActionToast("↶ 已撤回上屏")
+            showQuickActionToast(qwertyToastText)
         }
     }
 
@@ -1332,9 +1394,13 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
 
         performKeyFeedback(strong = true)
         clearAutoLearnBaseline()
+        val originalCursor = (extracted?.selectionEnd?.takeIf { it >= 0 } ?: beforeText.length)
+            .coerceIn(0, fullText.length)
         val snapshot = UndoSnapshot(
             insertedTextLength = 0,
-            replacedOriginalText = fullText
+            replacedOriginalText = fullText,
+            isClearAllSnapshot = true,
+            restoredSelectionEnd = originalCursor
         )
         undoStack.addFirst(snapshot)
         while (undoStack.size > 10) {
@@ -1349,9 +1415,10 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
             ic.deleteSurroundingText(beforeText.length, afterText.length)
         }
         ic.endBatchEdit()
+        syncCurrentEditorText()
 
         _imeState.update { it.copy(undoSnapshot = undoStack.firstOrNull()) }
-        showQuickActionToast("已清空输入框（可撤回）")
+        showQuickActionToast("已清空输入框（下滑回退键可恢复）")
     }
 
     private fun toggleStylePicker() {
@@ -1610,7 +1677,17 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
 
     private fun togglePinClipboardEntry(id: String) {
         performKeyFeedback(strong = false)
-        repository.togglePinClipboardItem(id)
+        val target = repository.clipboardItems.value.firstOrNull { it.id == id }
+        if (target != null) {
+            val added = repository.toggleCommonPhraseFromClipboard(target.text)
+            val lang = AppStrings.resolveLang(repository.settings.value.appLanguage)
+            showQuickActionToast(
+                if (added) AppStrings.pick(lang, "📌 已存入常用语", "📌 Saved to Phrases", "📌 已存入常用語")
+                else AppStrings.pick(lang, "已移出常用语", "Removed from Phrases", "已移出常用語")
+            )
+        } else {
+            repository.togglePinClipboardItem(id)
+        }
     }
 
     private fun deleteClipboardEntry(id: String) {
@@ -1640,8 +1717,9 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
         if (selected.isBlank()) return
         performKeyFeedback(strong = true)
         lastObservedSystemClip = selected.trim()
-        repository.recordClipboardText(selected, pinned = true)
-        showQuickActionToast("📌 已存为置顶常用语")
+        repository.saveTextAsCommonPhrase(selected)
+        val lang = AppStrings.resolveLang(repository.settings.value.appLanguage)
+        showQuickActionToast(AppStrings.pick(lang, "📌 已存为常用语", "📌 Saved to Phrases", "📌 已存為常用語"))
     }
 
     private fun enableClipboardFromKeyboard() {
@@ -1651,24 +1729,15 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
         syncSystemClipboardIfNeeded(allowFreshBanner = false)
     }
 
-    private fun openClipboardPreferencesInHostApp() {
+    private fun openClipboardPreferencesInHostApp(editPhraseId: String? = null) {
         performKeyFeedback(strong = false)
         tryAutoLearnFromRecentEdit()
-        try {
-            val intent = Intent().apply {
-                setClassName(packageName, "com.typefree.ime.MainActivity")
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
-                )
-                putExtra(AppDestinations.EXTRA_OPEN_TAB, AppDestinations.TAB_GENERAL)
-                putExtra(AppDestinations.EXTRA_SETTINGS_SUBTAB, AppDestinations.SUBTAB_PREFERENCES)
-            }
-            startActivity(intent)
-            requestHideSelf(0)
-        } catch (_: Exception) {
-        }
+        com.typefree.ime.ui.screens.ClipboardAndPhrasesNavigator.openInHostApp(
+            context = this,
+            editPhraseId = editPhraseId,
+            fromBackgroundService = true
+        )
+        requestHideSelf(0)
     }
 
     // -------------------------------------------------------------------------

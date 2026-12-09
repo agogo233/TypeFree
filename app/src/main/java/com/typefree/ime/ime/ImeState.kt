@@ -70,9 +70,17 @@ enum class LiveWriteUiStatus {
     FROZEN
 }
 
+enum class BackspaceVerticalSwipe {
+    NONE,
+    SWIPE_UP,
+    SWIPE_DOWN
+}
+
 data class UndoSnapshot(
     val replacedOriginalText: String,
-    val insertedTextLength: Int
+    val insertedTextLength: Int,
+    val isClearAllSnapshot: Boolean = false,
+    val restoredSelectionEnd: Int? = null
 )
 
 data class EnterActionInfo(
@@ -906,6 +914,26 @@ object ImeLogic {
             hasComposing -> AppStrings.pick(lang, "空格首选", "Space: 1st", "空白首選")
             isFlypyChineseMode -> if (fiveKeyBottomRow) "$resolvedChineseSchemeName · 中" else resolvedChineseSchemeName
             else -> if (fiveKeyBottomRow) "English · EN" else "English"
+        }
+    }
+
+    /**
+     * Classifies vertical swipe gestures on Backspace keys:
+     * - Requires strict vertical dominance (`|dy| > |dx|`) so sideways thumb drift never misfires.
+     * - `dy <= -thresholdPx` -> [BackspaceVerticalSwipe.SWIPE_UP] (Clear All or Undo)
+     * - `dy >= thresholdPx` -> [BackspaceVerticalSwipe.SWIPE_DOWN] (Undo / Restore Clear All)
+     */
+    fun classifyBackspaceVerticalSwipe(
+        dxPx: Float,
+        dyPx: Float,
+        thresholdPx: Float
+    ): BackspaceVerticalSwipe {
+        if (thresholdPx <= 0f) return BackspaceVerticalSwipe.NONE
+        if (kotlin.math.abs(dyPx) <= kotlin.math.abs(dxPx)) return BackspaceVerticalSwipe.NONE
+        return when {
+            dyPx <= -thresholdPx -> BackspaceVerticalSwipe.SWIPE_UP
+            dyPx >= thresholdPx -> BackspaceVerticalSwipe.SWIPE_DOWN
+            else -> BackspaceVerticalSwipe.NONE
         }
     }
 

@@ -180,32 +180,78 @@ object EndpointResolver {
     }
 
     fun resolveGeminiLiveWsEndpoint(rawBaseUrl: String, apiKey: String): String {
-        val clean = rawBaseUrl.trim().trimEnd('/')
+        val clean = rawBaseUrl.trim()
         val wsBase = when {
             clean.isEmpty() -> DEFAULT_GEMINI_LIVE_WS_URL
             clean.startsWith("wss://", ignoreCase = true) || clean.startsWith("ws://", ignoreCase = true) -> {
-                val noQuery = clean.substringBefore("?")
-                if (noQuery.contains("/ws/") || noQuery.contains("BidiGenerateContent", ignoreCase = true)) {
-                    clean
+                val withoutFragment = clean.substringBefore('#')
+                val noQuery = withoutFragment.substringBefore('?').trimEnd('/')
+                val query = withoutFragment.substringAfter('?', "")
+                val pathResolved = if (noQuery.contains("/ws/", ignoreCase = true) ||
+                    noQuery.contains("BidiGenerateContent", ignoreCase = true)
+                ) {
+                    noQuery
                 } else {
                     "$noQuery$GEMINI_LIVE_WS_PATH"
                 }
+                if (query.isNotEmpty()) "$pathResolved?$query" else pathResolved
             }
-            else -> {
-                val origin = extractHttpOrigin(clean)
-                    ?.replaceFirst(Regex("^https://", RegexOption.IGNORE_CASE), "wss://")
-                    ?.replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "ws://")
-                    ?: "wss://generativelanguage.googleapis.com"
-                "$origin$GEMINI_LIVE_WS_PATH"
+            clean.startsWith("https://", ignoreCase = true) || clean.startsWith("http://", ignoreCase = true) -> {
+                val withoutFragment = clean.substringBefore('#')
+                val noQuery = withoutFragment.substringBefore('?').trimEnd('/')
+                val query = withoutFragment.substringAfter('?', "")
+                val wsSchemeBase = noQuery
+                    .replaceFirst(Regex("^https://", RegexOption.IGNORE_CASE), "wss://")
+                    .replaceFirst(Regex("^http://", RegexOption.IGNORE_CASE), "ws://")
+                if (noQuery.contains("/ws/", ignoreCase = true) ||
+                    noQuery.contains("BidiGenerateContent", ignoreCase = true)
+                ) {
+                    if (query.isNotEmpty()) "$wsSchemeBase?$query" else wsSchemeBase
+                } else {
+                    val schemeEnd = wsSchemeBase.indexOf("://")
+                    val hostStart = schemeEnd + 3
+                    val pathStart = if (schemeEnd > 0) wsSchemeBase.indexOf('/', hostStart) else -1
+                    val origin = if (pathStart >= 0) wsSchemeBase.substring(0, pathStart) else wsSchemeBase
+                    var path = if (pathStart >= 0) wsSchemeBase.substring(pathStart) else ""
+                    val modelsIdx = path.indexOf("/models/", ignoreCase = true)
+                    if (modelsIdx >= 0) {
+                        path = path.substring(0, modelsIdx)
+                    }
+                    path = stripTrailingGeminiApiSuffixes(path)
+                    if (origin.length <= hostStart) {
+                        DEFAULT_GEMINI_LIVE_WS_URL
+                    } else {
+                        "$origin$path$GEMINI_LIVE_WS_PATH"
+                    }
+                }
             }
+            else -> DEFAULT_GEMINI_LIVE_WS_URL
         }
         val trimmedKey = apiKey.trim()
-        return if (trimmedKey.isEmpty() || wsBase.contains("key=")) {
+        val hasKeyQueryParam = Regex("(?:\\?|&)key=").containsMatchIn(wsBase)
+        return if (trimmedKey.isEmpty() || hasKeyQueryParam) {
             wsBase
         } else {
             val sep = if (wsBase.contains("?")) "&" else "?"
             "$wsBase${sep}key=$trimmedKey"
         }
+    }
+
+    private fun stripTrailingGeminiApiSuffixes(rawPath: String): String {
+        var path = rawPath.trimEnd('/')
+        val trailingSuffixes = listOf("/openai", "/v1beta", "/v1alpha", "/v1")
+        var changed = true
+        while (changed && path.isNotEmpty()) {
+            changed = false
+            for (suffix in trailingSuffixes) {
+                if (path.endsWith(suffix, ignoreCase = true)) {
+                    path = path.dropLast(suffix.length).trimEnd('/')
+                    changed = true
+                    break
+                }
+            }
+        }
+        return path
     }
 
     fun isGeminiNativeHttpUrl(rawBaseUrl: String): Boolean {

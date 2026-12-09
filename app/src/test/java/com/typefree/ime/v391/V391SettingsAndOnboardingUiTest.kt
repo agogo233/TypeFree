@@ -254,9 +254,9 @@ class V391SettingsAndOnboardingUiTest {
         assertEquals("✓ Diagnostic Snapshot Copied", AboutDiagnosticsSnapshotHelper.copyActionLabel(copied = true, lang = AppLang.EN))
         assertEquals("複製執行診斷快照", AboutDiagnosticsSnapshotHelper.copyActionLabel(copied = false, lang = AppLang.ZH_TW))
 
-        assertTrue(AboutDiagnosticsSnapshotHelper.privacyNoticeLabel(AppLang.ZH_CN).contains("绝不记录任何打字或聊天内容"))
-        assertTrue(AboutDiagnosticsSnapshotHelper.privacyNoticeLabel(AppLang.EN).contains("never records typed or chat text"))
-        assertTrue(AboutDiagnosticsSnapshotHelper.privacyNoticeLabel(AppLang.ZH_TW).contains("絕不記錄任何打字或聊天內容"))
+        assertTrue(AboutDiagnosticsSnapshotHelper.privacyNoticeLabel(AppLang.ZH_CN).contains("绝不含打字/语音/聊天正文或 API Key"))
+        assertTrue(AboutDiagnosticsSnapshotHelper.privacyNoticeLabel(AppLang.EN).contains("never includes typed/voice/chat text or API keys"))
+        assertTrue(AboutDiagnosticsSnapshotHelper.privacyNoticeLabel(AppLang.ZH_TW).contains("絕不含打字/語音/聊天正文或 API Key"))
     }
 
     @Test

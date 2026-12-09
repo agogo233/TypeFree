@@ -69,6 +69,12 @@ class DashScopeStreamingAsrClient(
     ) : StreamingAsrSession {
 
         private val lock = Any()
+
+        /**
+         * Serializes outbound audio / `finish-task` frames so pre-`task-started` buffered frames
+         * are flushed strictly before any live frame. Lock order is always `sendLock -> lock`.
+         */
+        private val sendLock = Any()
         private val _partialText = MutableStateFlow("")
         override val partialText: StateFlow<String> = _partialText.asStateFlow()
         private val _transcript = MutableStateFlow(LiveTranscript())
@@ -129,24 +135,26 @@ class DashScopeStreamingAsrClient(
 
             when (parsedEvent) {
                 is ServerEvent.TaskStarted -> {
-                    val framesToFlush = mutableListOf<ByteArray>()
-                    var shouldSendFinish = false
-                    synchronized(lock) {
-                        if (closed) return
-                        taskStarted = true
-                        while (pendingFrames.isNotEmpty()) {
-                            framesToFlush.add(pendingFrames.removeFirst())
+                    synchronized(sendLock) {
+                        val framesToFlush = mutableListOf<ByteArray>()
+                        var shouldSendFinish = false
+                        synchronized(lock) {
+                            if (closed) return
+                            taskStarted = true
+                            while (pendingFrames.isNotEmpty()) {
+                                framesToFlush.add(pendingFrames.removeFirst())
+                            }
+                            if (finishRequested && !finishFrameSent) {
+                                finishFrameSent = true
+                                shouldSendFinish = true
+                            }
                         }
-                        if (finishRequested && !finishFrameSent) {
-                            finishFrameSent = true
-                            shouldSendFinish = true
+                        for (frame in framesToFlush) {
+                            ws.send(frame.toByteString(0, frame.size))
                         }
-                    }
-                    for (frame in framesToFlush) {
-                        ws.send(frame.toByteString(0, frame.size))
-                    }
-                    if (shouldSendFinish) {
-                        ws.send(buildFinishTaskJson(taskId))
+                        if (shouldSendFinish) {
+                            ws.send(buildFinishTaskJson(taskId))
+                        }
                     }
                 }
 
@@ -198,21 +206,23 @@ class DashScopeStreamingAsrClient(
 
         override fun sendPcmFrame(pcm16Le: ByteArray) {
             if (pcm16Le.isEmpty()) return
-            var sendDirect = false
-            synchronized(lock) {
-                if (closed || finishRequested) return
-                if (taskStarted) {
-                    sendDirect = true
-                } else {
-                    // Cap pre-handshake buffer to ~12 seconds (384 KB) to avoid unbounded memory
-                    while (pendingFrames.size >= 60) {
-                        pendingFrames.removeFirst()
+            synchronized(sendLock) {
+                var sendDirect = false
+                synchronized(lock) {
+                    if (closed || finishRequested) return
+                    if (taskStarted) {
+                        sendDirect = true
+                    } else {
+                        // Cap pre-handshake buffer to ~12 seconds (384 KB) to avoid unbounded memory
+                        while (pendingFrames.size >= 60) {
+                            pendingFrames.removeFirst()
+                        }
+                        pendingFrames.addLast(pcm16Le)
                     }
-                    pendingFrames.addLast(pcm16Le)
                 }
-            }
-            if (sendDirect) {
-                webSocket.send(pcm16Le.toByteString(0, pcm16Le.size))
+                if (sendDirect) {
+                    webSocket.send(pcm16Le.toByteString(0, pcm16Le.size))
+                }
             }
         }
 
@@ -228,18 +238,20 @@ class DashScopeStreamingAsrClient(
         }
 
         override suspend fun finishAndAwaitFinal(timeoutMs: Long): Result<String> {
-            var sendFinishNow = false
-            synchronized(lock) {
-                if (!closed && !finishRequested) {
-                    finishRequested = true
-                    if (taskStarted && !finishFrameSent) {
-                        finishFrameSent = true
-                        sendFinishNow = true
+            synchronized(sendLock) {
+                var sendFinishNow = false
+                synchronized(lock) {
+                    if (!closed && !finishRequested) {
+                        finishRequested = true
+                        if (taskStarted && !finishFrameSent) {
+                            finishFrameSent = true
+                            sendFinishNow = true
+                        }
                     }
                 }
-            }
-            if (sendFinishNow) {
-                webSocket.send(buildFinishTaskJson(taskId))
+                if (sendFinishNow) {
+                    webSocket.send(buildFinishTaskJson(taskId))
+                }
             }
 
             return try {

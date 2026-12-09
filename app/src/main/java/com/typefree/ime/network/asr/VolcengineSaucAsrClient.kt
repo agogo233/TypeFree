@@ -93,6 +93,12 @@ class VolcengineSaucAsrClient(
     ) : StreamingAsrSession {
 
         private val lock = Any()
+
+        /**
+         * Serializes outbound init / audio / EOF frames so pre-open buffered frames are flushed
+         * strictly before any live frame. Lock order is always `sendLock -> lock`.
+         */
+        private val sendLock = Any()
         private val _partialText = MutableStateFlow("")
         override val partialText: StateFlow<String> = _partialText.asStateFlow()
         private val _transcript = MutableStateFlow(LiveTranscript())
@@ -112,39 +118,41 @@ class VolcengineSaucAsrClient(
             request,
             object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
-                    val initFrame = encodeFullClientRequest(fullRequestJson)
-                    webSocket.send(initFrame.toByteString(0, initFrame.size))
+                    synchronized(sendLock) {
+                        val initFrame = encodeFullClientRequest(fullRequestJson)
+                        webSocket.send(initFrame.toByteString(0, initFrame.size))
 
-                    val queued = mutableListOf<ByteArray>()
-                    var sendFinalNow = false
-                    synchronized(lock) {
-                        if (closed) return
-                        handshakeSent = true
-                        while (pendingFrames.isNotEmpty()) {
-                            queued.add(pendingFrames.removeFirst())
+                        val queued = mutableListOf<ByteArray>()
+                        var sendFinalNow = false
+                        synchronized(lock) {
+                            if (closed) return
+                            handshakeSent = true
+                            while (pendingFrames.isNotEmpty()) {
+                                queued.add(pendingFrames.removeFirst())
+                            }
+                            if (finishRequested && !lastPacketSent) {
+                                lastPacketSent = true
+                                sendFinalNow = true
+                            }
                         }
-                        if (finishRequested && !lastPacketSent) {
-                            lastPacketSent = true
-                            sendFinalNow = true
-                        }
-                    }
 
-                    if (sendFinalNow) {
-                        if (queued.isEmpty()) {
-                            val eofFrame = encodeAudioChunk(ByteArray(0), isLast = true)
-                            webSocket.send(eofFrame.toByteString(0, eofFrame.size))
+                        if (sendFinalNow) {
+                            if (queued.isEmpty()) {
+                                val eofFrame = encodeAudioChunk(ByteArray(0), isLast = true)
+                                webSocket.send(eofFrame.toByteString(0, eofFrame.size))
+                            } else {
+                                for (i in 0 until queued.lastIndex) {
+                                    val frame = encodeAudioChunk(queued[i], isLast = false)
+                                    webSocket.send(frame.toByteString(0, frame.size))
+                                }
+                                val lastFrame = encodeAudioChunk(queued.last(), isLast = true)
+                                webSocket.send(lastFrame.toByteString(0, lastFrame.size))
+                            }
                         } else {
-                            for (i in 0 until queued.lastIndex) {
-                                val frame = encodeAudioChunk(queued[i], isLast = false)
+                            for (pcm in queued) {
+                                val frame = encodeAudioChunk(pcm, isLast = false)
                                 webSocket.send(frame.toByteString(0, frame.size))
                             }
-                            val lastFrame = encodeAudioChunk(queued.last(), isLast = true)
-                            webSocket.send(lastFrame.toByteString(0, lastFrame.size))
-                        }
-                    } else {
-                        for (pcm in queued) {
-                            val frame = encodeAudioChunk(pcm, isLast = false)
-                            webSocket.send(frame.toByteString(0, frame.size))
                         }
                     }
                 }
@@ -249,21 +257,23 @@ class VolcengineSaucAsrClient(
 
         override fun sendPcmFrame(pcm16Le: ByteArray) {
             if (pcm16Le.isEmpty()) return
-            var sendNow = false
-            synchronized(lock) {
-                if (closed || finishRequested) return
-                if (handshakeSent) {
-                    sendNow = true
-                } else {
-                    while (pendingFrames.size >= 60) {
-                        pendingFrames.removeFirst()
+            synchronized(sendLock) {
+                var sendNow = false
+                synchronized(lock) {
+                    if (closed || finishRequested) return
+                    if (handshakeSent) {
+                        sendNow = true
+                    } else {
+                        while (pendingFrames.size >= 60) {
+                            pendingFrames.removeFirst()
+                        }
+                        pendingFrames.addLast(pcm16Le)
                     }
-                    pendingFrames.addLast(pcm16Le)
                 }
-            }
-            if (sendNow) {
-                val frame = encodeAudioChunk(pcm16Le, isLast = false)
-                webSocket.send(frame.toByteString(0, frame.size))
+                if (sendNow) {
+                    val frame = encodeAudioChunk(pcm16Le, isLast = false)
+                    webSocket.send(frame.toByteString(0, frame.size))
+                }
             }
         }
 
@@ -280,19 +290,21 @@ class VolcengineSaucAsrClient(
         }
 
         override suspend fun finishAndAwaitFinal(timeoutMs: Long): Result<String> {
-            var sendEofNow = false
-            synchronized(lock) {
-                if (!closed && !finishRequested) {
-                    finishRequested = true
-                    if (handshakeSent && !lastPacketSent) {
-                        lastPacketSent = true
-                        sendEofNow = true
+            synchronized(sendLock) {
+                var sendEofNow = false
+                synchronized(lock) {
+                    if (!closed && !finishRequested) {
+                        finishRequested = true
+                        if (handshakeSent && !lastPacketSent) {
+                            lastPacketSent = true
+                            sendEofNow = true
+                        }
                     }
                 }
-            }
-            if (sendEofNow) {
-                val eofFrame = encodeAudioChunk(ByteArray(0), isLast = true)
-                webSocket.send(eofFrame.toByteString(0, eofFrame.size))
+                if (sendEofNow) {
+                    val eofFrame = encodeAudioChunk(ByteArray(0), isLast = true)
+                    webSocket.send(eofFrame.toByteString(0, eofFrame.size))
+                }
             }
 
             return try {

@@ -45,11 +45,20 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Context
+import android.graphics.Rect
 import android.os.Build
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
+import android.view.SurfaceControl
+import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
 import android.widget.inline.InlineContentView
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.key
@@ -57,12 +66,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.typefree.ime.data.AppSettings
 import com.typefree.ime.data.ToneStyle
+import com.typefree.ime.diagnostics.ImeDiagnosticLogger
 import com.typefree.ime.i18n.AppLang
 import com.typefree.ime.i18n.AppStrings
 import com.typefree.ime.i18n.LocalAppLanguage
 import com.typefree.ime.i18n.tr
 import com.typefree.ime.ime.ImeLogic
 import com.typefree.ime.ime.ImeUiState
+import com.typefree.ime.ime.autofill.InflatedInlineChip
+import java.util.IdentityHashMap
 import com.typefree.ime.ime.KeyboardTabMode
 import com.typefree.ime.ime.LocalKeyboardMetrics
 import com.typefree.ime.ime.VoicePhase
@@ -486,6 +498,39 @@ fun TypeFreeTopBar(
                         onStopVoiceDictation = onStopVoiceDictation
                     )
                 }
+            }
+            return@BoxWithConstraints
+        }
+
+        // Dedicated full-width 34dp takeover for Android 11+ Inline Autofill suggestions
+        if (!uiState.isFlypyComposing &&
+            isInlineAutofillBannerActive &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                TopBarToolPanelButton(
+                    isOpen = uiState.isToolPanelOpen,
+                    onClick = onToggleToolPanel
+                )
+                if (slotState.showClipboardButton) {
+                    TopBarClipboardIconButton(
+                        isOpen = uiState.isClipboardOpen,
+                        hasFreshClip = freshClip != null,
+                        onClick = onToggleClipboard
+                    )
+                }
+                Api30InlineAutofillViewHost.InlineAutofillBannerRow(
+                    autofillState = uiState.inlineAutofillState,
+                    chipHeight = metrics.candidateChipHeight,
+                    onDismiss = onDismissInlineAutofill,
+                    modifier = Modifier.weight(1f)
+                )
             }
             return@BoxWithConstraints
         }
@@ -1437,6 +1482,44 @@ private fun StyleChoicePill(
  * Isolated Android 11+ (`API 30+`) host for [InlineContentView] system autofill/OTP chips (`Issue #14`).
  * Kept inside a `@RequiresApi(R)` object so pre-API-30 ART class verification never touches `InlineContentView`.
  */
+internal data class InlineClipBounds(
+    val left: Int,
+    val top: Int,
+    val right: Int,
+    val bottom: Int
+) {
+    fun toAndroidRect(): Rect = Rect(left, top, right, bottom)
+}
+
+internal fun computeInlineChipClipBounds(
+    scrollX: Int,
+    viewportWidth: Int,
+    childLeft: Int,
+    childWidth: Int,
+    childHeight: Int
+): InlineClipBounds? {
+    if (viewportWidth <= 0 || childWidth <= 0 || childHeight <= 0) return null
+    val visLeft = (scrollX - childLeft).coerceIn(0, childWidth)
+    val visRight = (scrollX + viewportWidth - childLeft).coerceIn(0, childWidth)
+    if (visLeft >= visRight) return InlineClipBounds(0, 0, 0, 0)
+    if (visLeft == 0 && visRight == childWidth) return null
+    return InlineClipBounds(visLeft, 0, visRight, childHeight)
+}
+
+internal fun computeInlineChipClipRect(
+    scrollX: Int,
+    viewportWidth: Int,
+    childLeft: Int,
+    childWidth: Int,
+    childHeight: Int
+): Rect? = computeInlineChipClipBounds(
+    scrollX = scrollX,
+    viewportWidth = viewportWidth,
+    childLeft = childLeft,
+    childWidth = childWidth,
+    childHeight = childHeight
+)?.toAndroidRect()
+
 @RequiresApi(Build.VERSION_CODES.R)
 private object Api30InlineAutofillViewHost {
 
@@ -1448,47 +1531,24 @@ private object Api30InlineAutofillViewHost {
         modifier: Modifier = Modifier
     ) {
         val palette = LocalTypeFreeKeyboardPalette.current
-        val scrollState = rememberScrollState()
+        val density = LocalDensity.current
+        val chipGapPx = remember(density) { with(density) { 4.dp.roundToPx() } }
 
         Row(
             modifier = modifier,
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            if (autofillState.regularChips.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .height(chipHeight)
-                        .horizontalScroll(scrollState),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    autofillState.regularChips.forEach { chip ->
-                        val inlineView = chip.view ?: return@forEach
-                        key(autofillState.sessionId, chip.descriptor.index) {
-                            InlineChipAndroidView(
-                                inlineView = inlineView,
-                                targetHeightPx = chip.heightPx
-                            )
-                        }
-                    }
-                }
+            val visibleRegularChips = remember(autofillState.regularChips) {
+                autofillState.regularChips.filter { it.view != null }
             }
-
-            autofillState.pinnedActionChips.forEach { chip ->
-                val inlineView = chip.view ?: return@forEach
-                key(autofillState.sessionId, chip.descriptor.index) {
-                    InlineChipAndroidView(
-                        inlineView = inlineView,
-                        targetHeightPx = chip.heightPx
-                    )
-                }
+            val visiblePinnedChips = remember(autofillState.pinnedActionChips) {
+                autofillState.pinnedActionChips.filter { it.view != null }
             }
 
             Box(
                 modifier = Modifier
-                    .requiredSize(22.dp)
+                    .requiredSize(26.dp)
                     .clip(CircleShape)
                     .background(palette.keyCapBg)
                     .border(1.dp, palette.keyBorder, CircleShape)
@@ -1499,8 +1559,373 @@ private object Api30InlineAutofillViewHost {
                     imageVector = TypeFreeIcons.Close,
                     contentDescription = tr("关闭自动填充建议", "Dismiss autofill", "關閉自動填入建議"),
                     tint = palette.keyTextMuted,
-                    modifier = Modifier.size(10.dp)
+                    modifier = Modifier.size(11.dp)
                 )
+            }
+
+            visiblePinnedChips.forEach { chip ->
+                val inlineView = chip.view ?: return@forEach
+                key(autofillState.sessionId, chip.descriptor.index) {
+                    InlineChipAndroidView(
+                        inlineView = inlineView,
+                        targetWidthPx = chip.widthPx,
+                        targetHeightPx = chip.heightPx
+                    )
+                }
+            }
+
+            if (visibleRegularChips.isNotEmpty()) {
+                AndroidView(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(chipHeight),
+                    factory = { ctx ->
+                        InlineAutofillScrollView(ctx).apply {
+                            syncChips(
+                                sessionId = autofillState.sessionId,
+                                chips = visibleRegularChips,
+                                chipGapPx = chipGapPx
+                            )
+                        }
+                    },
+                    update = { scrollView ->
+                        scrollView.syncChips(
+                            sessionId = autofillState.sessionId,
+                            chips = visibleRegularChips,
+                            chipGapPx = chipGapPx
+                        )
+                    },
+                    onRelease = { scrollView ->
+                        scrollView.clearChips()
+                    }
+                )
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+    }
+
+    private class InlineAutofillScrollView(context: Context) : HorizontalScrollView(context) {
+
+        private data class ChipSpec(
+            val view: InlineContentView,
+            val widthPx: Int,
+            val heightPx: Int
+        )
+
+        private data class SyncedClipState(
+            val visible: Boolean,
+            val bounds: InlineClipBounds?,
+            val syncedSurfaceControl: SurfaceControl?
+        )
+
+        private val contentRow: LinearLayout = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+
+        private val surfaceControls = IdentityHashMap<InlineContentView, SurfaceControl>()
+        private val lastSyncedStates = IdentityHashMap<InlineContentView, SyncedClipState>()
+
+        private var lastSessionId: Long = Long.MIN_VALUE
+        private var currentChipSpecs: List<ChipSpec> = emptyList()
+        private var currentGapPx: Int = -1
+
+        private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
+            updateInlineClipBounds(forceTx = false)
+            true
+        }
+
+        init {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            isFillViewport = false
+            clipChildren = true
+            clipToPadding = true
+            addView(
+                contentRow,
+                LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            )
+        }
+
+        fun syncChips(
+            sessionId: Long,
+            chips: List<InflatedInlineChip>,
+            chipGapPx: Int
+        ) {
+            val targetSpecs = chips.mapNotNull { chip ->
+                val inlineView = chip.view ?: return@mapNotNull null
+                val resolvedWidthPx = chip.widthPx.takeIf { it > 0 }
+                    ?: inlineView.layoutParams?.width?.takeIf { it > 0 }
+                    ?: 0
+                val resolvedHeightPx = chip.heightPx.takeIf { it > 0 }
+                    ?: inlineView.layoutParams?.height?.takeIf { it > 0 }
+                    ?: 0
+                ChipSpec(inlineView, resolvedWidthPx, resolvedHeightPx)
+            }
+
+            val sameListAndSizes = sessionId == lastSessionId &&
+                chipGapPx == currentGapPx &&
+                targetSpecs.size == currentChipSpecs.size &&
+                targetSpecs.indices.all { i ->
+                    val a = targetSpecs[i]
+                    val b = currentChipSpecs[i]
+                    a.view === b.view &&
+                        a.widthPx == b.widthPx &&
+                        a.heightPx == b.heightPx &&
+                        a.view.parent === contentRow
+                }
+            if (sameListAndSizes) {
+                updateInlineClipBounds(forceTx = false)
+                return
+            }
+
+            resetAllChildClipStates()
+            contentRow.removeAllViews()
+
+            targetSpecs.forEachIndexed { idx, spec ->
+                val childView = spec.view
+                (childView.parent as? ViewGroup)?.removeView(childView)
+                childView.visibility = View.VISIBLE
+                runCatching { childView.clipBounds = null }
+                runCatching { childView.isZOrderedOnTop = true }
+                runCatching {
+                    childView.surfaceControl?.takeIf { it.isValid }?.let { sc ->
+                        surfaceControls[childView] = sc
+                    }
+                    childView.setSurfaceControlCallback(
+                        object : InlineContentView.SurfaceControlCallback {
+                            override fun onCreated(surfaceControl: SurfaceControl) {
+                                surfaceControls[childView] = surfaceControl
+                                lastSyncedStates.remove(childView)
+                                updateInlineClipBounds(forceTx = true)
+                            }
+
+                            override fun onDestroyed(surfaceControl: SurfaceControl) {
+                                if (surfaceControls[childView] === surfaceControl) {
+                                    surfaceControls.remove(childView)
+                                }
+                                lastSyncedStates.remove(childView)
+                            }
+                        }
+                    )
+                }
+                val lp = LinearLayout.LayoutParams(
+                    if (spec.widthPx > 0) spec.widthPx else ViewGroup.LayoutParams.WRAP_CONTENT,
+                    if (spec.heightPx > 0) spec.heightPx else ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                if (idx < targetSpecs.lastIndex) {
+                    lp.marginEnd = chipGapPx
+                }
+                contentRow.addView(childView, lp)
+            }
+
+            currentChipSpecs = targetSpecs
+            currentGapPx = chipGapPx
+            if (sessionId != lastSessionId) {
+                lastSessionId = sessionId
+                scrollTo(0, 0)
+            }
+            post { updateInlineClipBounds(forceTx = true) }
+        }
+
+        fun clearChips() {
+            resetAllChildClipStates()
+            contentRow.removeAllViews()
+            currentChipSpecs = emptyList()
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            viewTreeObserver.removeOnPreDrawListener(preDrawListener)
+            viewTreeObserver.addOnPreDrawListener(preDrawListener)
+            post { updateInlineClipBounds(forceTx = true) }
+        }
+
+        override fun onDetachedFromWindow() {
+            if (viewTreeObserver.isAlive) {
+                viewTreeObserver.removeOnPreDrawListener(preDrawListener)
+            }
+            resetAllChildClipStates()
+            super.onDetachedFromWindow()
+        }
+
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+                ImeDiagnosticLogger.record(
+                    category = "AUTOFILL",
+                    event = "hsv_down",
+                    detail = "vw=${width.coerceAtMost(99_999)} cw=${contentRow.width.coerceAtMost(99_999)} sx=${scrollX.coerceAtMost(99_999)}"
+                )
+            }
+            return super.dispatchTouchEvent(ev)
+        }
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_MOVE) {
+                if (canScrollHorizontally(-1) || canScrollHorizontally(1)) {
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+            }
+            return super.onInterceptTouchEvent(ev)
+        }
+
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_MOVE) {
+                if (canScrollHorizontally(-1) || canScrollHorizontally(1)) {
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                }
+            }
+            return super.onTouchEvent(ev)
+        }
+
+        override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+            super.onScrollChanged(l, t, oldl, oldt)
+            updateInlineClipBounds(forceTx = true)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            updateInlineClipBounds(forceTx = true)
+        }
+
+        @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+        private fun applySurfaceCropApi33(
+            tx: SurfaceControl.Transaction,
+            sc: SurfaceControl,
+            crop: Rect?
+        ) {
+            tx.setCrop(sc, crop)
+        }
+
+        private fun resolveSurfaceControl(child: InlineContentView): SurfaceControl? {
+            val cached = surfaceControls[child]
+            if (cached != null && cached.isValid) return cached
+            val live = runCatching { child.surfaceControl }.getOrNull()
+            if (live != null && live.isValid) {
+                surfaceControls[child] = live
+                return live
+            }
+            return null
+        }
+
+        private fun resetAllChildClipStates() {
+            val supportsApi33Crop = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            var tx: SurfaceControl.Transaction? = null
+            for (i in 0 until contentRow.childCount) {
+                val child = contentRow.getChildAt(i) as? InlineContentView ?: continue
+                runCatching { child.setSurfaceControlCallback(null) }
+                child.visibility = View.VISIBLE
+                runCatching { child.clipBounds = null }
+                val sc = resolveSurfaceControl(child)
+                if (sc != null) {
+                    val activeTx = tx ?: SurfaceControl.Transaction().also { tx = it }
+                    runCatching { activeTx.setVisibility(sc, true) }
+                    if (supportsApi33Crop) {
+                        runCatching { applySurfaceCropApi33(activeTx, sc, null) }
+                    }
+                }
+            }
+            tx?.let { activeTx ->
+                runCatching { activeTx.apply() }
+                runCatching { activeTx.close() }
+            }
+            surfaceControls.clear()
+            lastSyncedStates.clear()
+        }
+
+        private fun updateInlineClipBounds(forceTx: Boolean = false) {
+            val viewportWidth = width - paddingLeft - paddingRight
+            if (viewportWidth <= 0) return
+            val effectiveScrollX = scrollX + paddingLeft
+            val rowLeftOffset = contentRow.left
+            val supportsApi33Crop = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            var tx: SurfaceControl.Transaction? = null
+
+            for (i in 0 until contentRow.childCount) {
+                val child = contentRow.getChildAt(i) as? InlineContentView ?: continue
+                val nextBounds = computeInlineChipClipBounds(
+                    scrollX = effectiveScrollX,
+                    viewportWidth = viewportWidth,
+                    childLeft = rowLeftOffset + child.left,
+                    childWidth = child.width,
+                    childHeight = child.height
+                )
+
+                val wantVisible: Boolean
+                val wantViewClip: InlineClipBounds?
+                val wantSurfaceCrop: InlineClipBounds?
+                when {
+                    nextBounds == null -> {
+                        wantVisible = true
+                        wantViewClip = null
+                        wantSurfaceCrop = null
+                    }
+                    nextBounds.left >= nextBounds.right -> {
+                        wantVisible = false
+                        wantViewClip = nextBounds
+                        wantSurfaceCrop = nextBounds
+                    }
+                    supportsApi33Crop -> {
+                        wantVisible = true
+                        wantViewClip = nextBounds
+                        wantSurfaceCrop = nextBounds
+                    }
+                    nextBounds.left > 0 -> {
+                        wantVisible = false
+                        wantViewClip = InlineClipBounds(0, 0, 0, 0)
+                        wantSurfaceCrop = null
+                    }
+                    else -> {
+                        wantVisible = true
+                        wantViewClip = nextBounds
+                        wantSurfaceCrop = null
+                    }
+                }
+
+                if (child.visibility != View.VISIBLE) {
+                    child.visibility = View.VISIBLE
+                }
+                val prevRect = child.clipBounds
+                val viewClipUnchanged = if (wantViewClip == null) {
+                    prevRect == null
+                } else {
+                    prevRect != null &&
+                        prevRect.left == wantViewClip.left &&
+                        prevRect.top == wantViewClip.top &&
+                        prevRect.right == wantViewClip.right &&
+                        prevRect.bottom == wantViewClip.bottom
+                }
+                if (!viewClipUnchanged) {
+                    runCatching { child.clipBounds = wantViewClip?.toAndroidRect() }
+                }
+
+                val sc = resolveSurfaceControl(child)
+                val prevSync = lastSyncedStates[child]
+                val syncChanged = prevSync == null ||
+                    prevSync.visible != wantVisible ||
+                    prevSync.bounds != wantSurfaceCrop ||
+                    prevSync.syncedSurfaceControl !== sc
+                if (sc != null && (syncChanged || forceTx)) {
+                    val activeTx = tx ?: SurfaceControl.Transaction().also { tx = it }
+                    runCatching { activeTx.setVisibility(sc, wantVisible) }
+                    if (supportsApi33Crop) {
+                        runCatching { applySurfaceCropApi33(activeTx, sc, wantSurfaceCrop?.toAndroidRect()) }
+                    }
+                    lastSyncedStates[child] = SyncedClipState(wantVisible, wantSurfaceCrop, sc)
+                } else if (sc == null) {
+                    lastSyncedStates[child] = SyncedClipState(wantVisible, wantSurfaceCrop, null)
+                }
+            }
+
+            tx?.let { activeTx ->
+                runCatching { activeTx.apply() }
+                runCatching { activeTx.close() }
             }
         }
     }
@@ -1508,18 +1933,39 @@ private object Api30InlineAutofillViewHost {
     @Composable
     private fun InlineChipAndroidView(
         inlineView: InlineContentView,
+        targetWidthPx: Int,
         targetHeightPx: Int
     ) {
+        val density = LocalDensity.current
+        val resolvedWidthPx = remember(inlineView, targetWidthPx) {
+            targetWidthPx.takeIf { it > 0 }
+                ?: inlineView.layoutParams?.width?.takeIf { it > 0 }
+                ?: 0
+        }
+        val resolvedHeightPx = remember(inlineView, targetHeightPx) {
+            targetHeightPx.takeIf { it > 0 }
+                ?: inlineView.layoutParams?.height?.takeIf { it > 0 }
+                ?: 0
+        }
+        val sizeModifier = with(density) {
+            var mod: Modifier = Modifier
+            if (resolvedWidthPx > 0) mod = mod.width(resolvedWidthPx.toDp())
+            if (resolvedHeightPx > 0) mod = mod.height(resolvedHeightPx.toDp())
+            mod
+        }
         AndroidView(
+            modifier = sizeModifier,
             factory = { ctx ->
                 FrameLayout(ctx).apply {
                     clipChildren = true
                     clipToPadding = true
                     (inlineView.parent as? ViewGroup)?.removeView(inlineView)
+                    inlineView.visibility = View.VISIBLE
+                    runCatching { inlineView.clipBounds = null }
                     runCatching { inlineView.isZOrderedOnTop = true }
                     val lp = FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        if (targetHeightPx > 0) targetHeightPx else ViewGroup.LayoutParams.WRAP_CONTENT
+                        if (resolvedWidthPx > 0) resolvedWidthPx else ViewGroup.LayoutParams.WRAP_CONTENT,
+                        if (resolvedHeightPx > 0) resolvedHeightPx else ViewGroup.LayoutParams.WRAP_CONTENT
                     )
                     addView(inlineView, lp)
                 }
@@ -1527,13 +1973,22 @@ private object Api30InlineAutofillViewHost {
             update = { container ->
                 if (inlineView.parent !== container) {
                     (inlineView.parent as? ViewGroup)?.removeView(inlineView)
+                    inlineView.visibility = View.VISIBLE
+                    runCatching { inlineView.clipBounds = null }
                     runCatching { inlineView.isZOrderedOnTop = true }
                     val lp = FrameLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        if (targetHeightPx > 0) targetHeightPx else ViewGroup.LayoutParams.WRAP_CONTENT
+                        if (resolvedWidthPx > 0) resolvedWidthPx else ViewGroup.LayoutParams.WRAP_CONTENT,
+                        if (resolvedHeightPx > 0) resolvedHeightPx else ViewGroup.LayoutParams.WRAP_CONTENT
                     )
                     container.addView(inlineView, lp)
                 } else {
+                    val curLp = inlineView.layoutParams
+                    if (resolvedWidthPx > 0 && curLp != null && curLp.width != resolvedWidthPx) {
+                        curLp.width = resolvedWidthPx
+                        if (resolvedHeightPx > 0) curLp.height = resolvedHeightPx
+                        inlineView.layoutParams = curLp
+                    }
+                    runCatching { inlineView.clipBounds = null }
                     runCatching { inlineView.isZOrderedOnTop = true }
                 }
             }

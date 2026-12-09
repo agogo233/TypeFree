@@ -5,13 +5,16 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.Build
 import androidx.core.content.ContextCompat
 import com.typefree.ime.data.HistoryRetention
+import com.typefree.ime.diagnostics.ImeDiagnosticLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,7 +39,14 @@ import kotlin.math.sqrt
 data class RecordedAudioResult(
     val wavFile: File,
     val durationMs: Long,
-    val hasValidSpeech: Boolean
+    val hasValidSpeech: Boolean,
+    val firstFrameMs: Long = -1L,
+    val readErrCount: Int = 0,
+    val lastReadErr: Int = 0,
+    val zeroFrameCount: Int = 0,
+    val observedGlobalPeak: Int = 0,
+    val speechFrameCount: Int = 0,
+    val routedDev: String = "UNKNOWN"
 )
 
 class WavAudioRecorder(private val context: Context) {
@@ -78,6 +88,21 @@ class WavAudioRecorder(private val context: Context) {
 
     @Volatile
     private var observedGlobalPeak: Int = 0
+
+    @Volatile
+    private var firstFrameMs: Long = -1L
+
+    @Volatile
+    private var readErrCount: Int = 0
+
+    @Volatile
+    private var lastReadErr: Int = 0
+
+    @Volatile
+    private var zeroFrameCount: Int = 0
+
+    @Volatile
+    private var routedDev: String = "UNKNOWN"
 
     @Volatile
     private var prefixClearedCallback: (() -> Unit)? = null
@@ -158,6 +183,7 @@ class WavAudioRecorder(private val context: Context) {
         currentStrongStreak = 0
         maxStrongStreak = 0
         observedGlobalPeak = 0
+        zeroFrameCount = 0
         startTimeMs = now
         ignoreAudioUntilMs = now + skipHapticMs.coerceAtLeast(0L)
         _elapsedMs.value = 0L
@@ -186,6 +212,7 @@ class WavAudioRecorder(private val context: Context) {
             AudioFormat.ENCODING_PCM_16BIT
         )
         if (minBufSize <= 0) {
+            ImeDiagnosticLogger.record("AUDIO_SUMMARY", "start_err", "reason=MIN_BUF_ERR code=$minBufSize")
             return Result.failure(IllegalStateException("无法初始化系统音频缓冲区"))
         }
 
@@ -199,11 +226,18 @@ class WavAudioRecorder(private val context: Context) {
                 bufferSize
             )
         } catch (e: Exception) {
+            ImeDiagnosticLogger.record(
+                "AUDIO_SUMMARY",
+                "start_err",
+                "reason=CTOR_THROW err=${ImeDiagnosticLogger.sanitizeThrowable(e)}"
+            )
             return Result.failure(e)
         }
 
         if (record.state != AudioRecord.STATE_INITIALIZED) {
+            val state = record.state
             record.release()
+            ImeDiagnosticLogger.record("AUDIO_SUMMARY", "start_err", "reason=MIC_BUSY_OR_UNINIT state=$state")
             return Result.failure(IllegalStateException("麦克风当前被其他应用占用或初始化失败"))
         }
 
@@ -232,6 +266,11 @@ class WavAudioRecorder(private val context: Context) {
         currentStrongStreak = 0
         maxStrongStreak = 0
         observedGlobalPeak = 0
+        firstFrameMs = -1L
+        readErrCount = 0
+        lastReadErr = 0
+        zeroFrameCount = 0
+        routedDev = "UNKNOWN"
 
         val initNow = System.currentTimeMillis()
         startTimeMs = initNow
@@ -251,6 +290,11 @@ class WavAudioRecorder(private val context: Context) {
             }
             record.release()
             audioRecord = null
+            ImeDiagnosticLogger.record(
+                "AUDIO_SUMMARY",
+                "start_err",
+                "reason=START_THROW err=${ImeDiagnosticLogger.sanitizeThrowable(e)}"
+            )
             return Result.failure(e)
         }
 
@@ -265,11 +309,17 @@ class WavAudioRecorder(private val context: Context) {
             val rollingBars = ArrayDeque<Float>(BAR_COUNT)
             repeat(BAR_COUNT) { rollingBars.addLast(0.08f) }
 
+            var consecutiveReadErrs = 0
             try {
                 while (isActive) {
                     val readCount = record.read(shortBuf, 0, shortBuf.size)
                     if (readCount > 0) {
+                        consecutiveReadErrs = 0
                         val now = System.currentTimeMillis()
+                        if (firstFrameMs < 0L) {
+                            firstFrameMs = (now - startTimeMs).coerceAtLeast(0L)
+                            routedDev = resolveRoutedDeviceLabel(record)
+                        }
                         if (now < ignoreAudioUntilMs) {
                             _elapsedMs.value = (now - startTimeMs).coerceAtLeast(0L)
                             continue
@@ -286,6 +336,9 @@ class WavAudioRecorder(private val context: Context) {
                             if (mag > framePeak) framePeak = mag
                             val d = intSample.toDouble()
                             sumSquares += d * d
+                        }
+                        if (framePeak == 0) {
+                            zeroFrameCount += 1
                         }
 
                         val bytesRead = readCount * 2
@@ -350,6 +403,13 @@ class WavAudioRecorder(private val context: Context) {
                         rollingBars.addLast(normalized)
                         _amplitudes.value = rollingBars.toList()
                         _elapsedMs.value = elapsedNow.coerceAtLeast(0L)
+                    } else if (readCount < 0) {
+                        readErrCount += 1
+                        consecutiveReadErrs += 1
+                        lastReadErr = readCount
+                        if (readCount == AudioRecord.ERROR_DEAD_OBJECT || consecutiveReadErrs >= 16) {
+                            break
+                        }
                     }
                 }
             } finally {
@@ -386,6 +446,9 @@ class WavAudioRecorder(private val context: Context) {
 
         val record = audioRecord
         audioRecord = null
+        if (record != null && routedDev == "UNKNOWN") {
+            routedDev = resolveRoutedDeviceLabel(record)
+        }
         try {
             if (record?.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                 record.stop()
@@ -424,11 +487,27 @@ class WavAudioRecorder(private val context: Context) {
             }
         }
 
-        if (pcmSize < SAMPLE_RATE * 2 / 5 || duration < 240L) {
+        val hasSpeech = isLikelyHumanSpeech(speechFrameCount, maxStrongStreak)
+        val tooShort = pcmSize < SAMPLE_RATE * 2 / 5 || duration < 240L
+        val pcmKb = (pcmSize + 511) / 1024
+        val snapFirstFrameMs = firstFrameMs
+        val snapReadErrCount = readErrCount
+        val snapLastReadErr = lastReadErr
+        val snapZeroFrameCount = zeroFrameCount
+        val snapPeak = observedGlobalPeak
+        val snapSpeechFrames = speechFrameCount
+        val snapRoutedDev = routedDev
+
+        val safeDurMs = duration.coerceAtMost(99_999L)
+        ImeDiagnosticLogger.record(
+            category = "AUDIO_SUMMARY",
+            event = "stop",
+            detail = "ok=${!tooShort} durMs=$safeDurMs firstMs=$snapFirstFrameMs pcmKb=$pcmKb dev=$snapRoutedDev peak=$snapPeak speechFr=$snapSpeechFrames zeroFr=$snapZeroFrameCount readErr=$snapReadErrCount lastErr=$snapLastReadErr valid=$hasSpeech whisper=$sessionWhisper"
+        )
+
+        if (tooShort) {
             return@withContext Result.failure(IllegalArgumentException("录音时间太短，请说完后再点击完成"))
         }
-
-        val hasSpeech = isLikelyHumanSpeech(speechFrameCount, maxStrongStreak)
 
         // Fast path (<1ms): if mic gain is already strong or pure silence, header was patched in-place!
         // Only run software gain boost if OEM VOICE_RECOGNITION source or Whisper mode produced a quiet voice track.
@@ -453,9 +532,35 @@ class WavAudioRecorder(private val context: Context) {
             RecordedAudioResult(
                 wavFile = outFile,
                 durationMs = duration,
-                hasValidSpeech = hasSpeech
+                hasValidSpeech = hasSpeech,
+                firstFrameMs = snapFirstFrameMs,
+                readErrCount = snapReadErrCount,
+                lastReadErr = snapLastReadErr,
+                zeroFrameCount = snapZeroFrameCount,
+                observedGlobalPeak = snapPeak,
+                speechFrameCount = snapSpeechFrames,
+                routedDev = snapRoutedDev
             )
         )
+    }
+
+    private fun resolveRoutedDeviceLabel(record: AudioRecord): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return "UNKNOWN"
+        val devType = runCatching { record.routedDevice?.type }.getOrNull() ?: return "UNKNOWN"
+        return when (devType) {
+            AudioDeviceInfo.TYPE_BUILTIN_MIC -> "BUILTIN_MIC"
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> "BT_SCO"
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "BT_A2DP"
+            AudioDeviceInfo.TYPE_BLE_HEADSET -> "BT_BLE"
+            AudioDeviceInfo.TYPE_USB_DEVICE,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_USB_ACCESSORY -> "USB"
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_LINE_ANALOG,
+            AudioDeviceInfo.TYPE_LINE_DIGITAL -> "WIRED"
+            else -> "UNKNOWN"
+        }
     }
 
     suspend fun cancelRecording() = withContext(Dispatchers.IO) {

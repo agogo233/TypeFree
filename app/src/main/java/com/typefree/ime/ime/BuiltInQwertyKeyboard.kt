@@ -457,7 +457,9 @@ fun BuiltInQwertyKeyboard(
             return
         }
         when (binding.type) {
-            KeyGestureActionType.NONE -> Unit
+            KeyGestureActionType.NONE,
+            KeyGestureActionType.T9_LETTER_STRIP,
+            KeyGestureActionType.SPACE_DEFAULT_HOLD -> Unit
             KeyGestureActionType.COMMIT_TEXT -> if (binding.text.isNotEmpty()) {
                 onCommitSecondarySymbol(binding.text)
             }
@@ -507,7 +509,9 @@ fun BuiltInQwertyKeyboard(
                     onMoveCursorByStep = onMoveCursorByStep,
                     onBackspace = onBackspace,
                     onSwipeUpBackspaceUndo = if (backspaceSwipeUpClearEnabled) onSwipeUpBackspaceClear else onSwipeUpBackspaceUndo,
+                    onSwipeDownBackspaceUndo = onSwipeUpBackspaceUndo,
                     swipeUpBackspaceBadge = if (backspaceSwipeUpClearEnabled) tr("清", "Clr", "清") else tr("撤", "Undo", "撤"),
+                    swipeDownBackspaceBadge = if (backspaceSwipeUpClearEnabled) tr("撤", "Undo", "撤") else null,
                     onEnterOrNewline = onEnterOrNewline,
                     onReturnToMain = {
                         activeLayer = QwertyKeyboardLayer.MAIN
@@ -574,16 +578,24 @@ fun BuiltInQwertyKeyboard(
                         val commitText = if (isUpperCase) ch.uppercase() else ch
                         val keyChar = ch.first()
                         val swipeBinding = effectiveGestureProfile.resolveSwipeUp(keyChar)
+                        val swipeDownBinding = effectiveGestureProfile.resolveSwipeDown(keyChar)
                         val longBinding = effectiveGestureProfile.resolveLongPress(keyChar)
                         val visibleCapBadge = when (keycapBadgeMode) {
                             KeycapBadgeMode.SWIPE_UP -> swipeBinding?.compactKeycapBadge()?.ifEmpty { null }
                             KeycapBadgeMode.LONG_PRESS -> longBinding?.compactKeycapBadge()?.ifEmpty { null }
                             KeycapBadgeMode.NONE -> null
                         }
+                        val visibleDownBadge = if (keycapBadgeMode != KeycapBadgeMode.NONE) {
+                            swipeDownBinding?.compactKeycapBadge()?.ifEmpty { null }
+                        } else {
+                            null
+                        }
                         QwertyCharKey(
                             label = keycapDisplay,
                             swipeUpBadge = visibleCapBadge,
                             swipeUpPreviewBadge = swipeBinding?.compactKeycapBadge()?.ifEmpty { null },
+                            swipeDownBadge = visibleDownBadge,
+                            swipeDownPreviewBadge = swipeDownBinding?.compactKeycapBadge()?.ifEmpty { null },
                             longPressBadge = longBinding?.compactKeycapBadge()?.ifEmpty { null },
                             topCenterBadge = true,
                             fontSize = letterFontSize,
@@ -601,6 +613,11 @@ fun BuiltInQwertyKeyboard(
                             },
                             onSwipeUp = if (swipeBinding != null) {
                                 { executeKeyGestureBinding(swipeBinding) }
+                            } else {
+                                null
+                            },
+                            onSwipeDown = if (swipeDownBinding != null) {
+                                { executeKeyGestureBinding(swipeDownBinding) }
                             } else {
                                 null
                             },
@@ -752,7 +769,9 @@ fun BuiltInQwertyKeyboard(
                         QwertyRepeatingBackspaceKey(
                             onBackspace = onBackspace,
                             onSwipeUpAction = if (backspaceSwipeUpClearEnabled) onSwipeUpBackspaceClear else onSwipeUpBackspaceUndo,
+                            onSwipeDownAction = onSwipeUpBackspaceUndo,
                             swipeUpBadge = if (backspaceSwipeUpClearEnabled) tr("清", "Clr", "清") else tr("撤", "Undo", "撤"),
+                            swipeDownBadge = if (backspaceSwipeUpClearEnabled) tr("撤", "Undo", "撤") else "",
                             verticalCellPad = rowVPad,
                             modifier = Modifier
                                 .weight(1.5f)
@@ -847,7 +866,9 @@ fun BuiltInQwertyKeyboard(
                         QwertyRepeatingBackspaceKey(
                             onBackspace = onBackspace,
                             onSwipeUpAction = if (backspaceSwipeUpClearEnabled) onSwipeUpBackspaceClear else onSwipeUpBackspaceUndo,
+                            onSwipeDownAction = onSwipeUpBackspaceUndo,
                             swipeUpBadge = if (backspaceSwipeUpClearEnabled) tr("清", "Clr", "清") else tr("撤", "Undo", "撤"),
+                            swipeDownBadge = if (backspaceSwipeUpClearEnabled) tr("撤", "Undo", "撤") else "",
                             verticalCellPad = rowVPad,
                             modifier = Modifier
                                 .weight(1.5f)
@@ -1315,6 +1336,8 @@ private fun QwertyCharKey(
     modifier: Modifier = Modifier,
     swipeUpBadge: String? = null,
     swipeUpPreviewBadge: String? = swipeUpBadge,
+    swipeDownBadge: String? = null,
+    swipeDownPreviewBadge: String? = swipeDownBadge,
     longPressBadge: String? = null,
     highlightSwipeUpBadge: Boolean = false,
     topCenterBadge: Boolean = false,
@@ -1328,6 +1351,7 @@ private fun QwertyCharKey(
     onPressPreviewEnd: ((Long) -> Unit)? = null,
     onClick: () -> Unit,
     onSwipeUp: (() -> Unit)? = null,
+    onSwipeDown: (() -> Unit)? = null,
     onLongPress: (() -> Unit)? = null
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
@@ -1340,9 +1364,11 @@ private fun QwertyCharKey(
 
     val currentLabel by rememberUpdatedState(label)
     val currentSwipeUpBadge by rememberUpdatedState(swipeUpPreviewBadge)
+    val currentSwipeDownBadge by rememberUpdatedState(swipeDownPreviewBadge)
     val currentLongPressBadge by rememberUpdatedState(longPressBadge)
     val currentOnClick by rememberUpdatedState(onClick)
     val currentOnSwipeUp by rememberUpdatedState(onSwipeUp)
+    val currentOnSwipeDown by rememberUpdatedState(onSwipeDown)
     val currentOnLongPress by rememberUpdatedState(onLongPress)
     val currentOnPreviewStart by rememberUpdatedState(onPressPreviewStart)
     val currentOnPreviewEnd by rememberUpdatedState(onPressPreviewEnd)
@@ -1426,6 +1452,27 @@ private fun QwertyCharKey(
                                         ) ?: 0L
                                     }
                                     currentOnSwipeUp?.invoke()
+                                } else if (
+                                    !gestureFired &&
+                                    !cancelled &&
+                                    currentOnSwipeDown != null &&
+                                    dy >= swipeUpThresholdPx &&
+                                    abs(dy) > abs(dx)
+                                ) {
+                                    gestureFired = true
+                                    longJob?.cancel()
+                                    change.consume()
+                                    keyFeedback.onTouchFeedback(HapticTier.GESTURE_CONFIRM, hostView, KeySoundType.NONE, false)
+                                    currentOnPreviewEnd?.invoke(previewToken)
+                                    val badge = currentSwipeDownBadge
+                                    if (!badge.isNullOrEmpty()) {
+                                        previewToken = currentOnPreviewStart?.invoke(
+                                            badge,
+                                            keyCapOriginInWindow,
+                                            keyCapSizePx
+                                        ) ?: 0L
+                                    }
+                                    currentOnSwipeDown?.invoke()
                                 } else if (
                                     !gestureFired &&
                                     (pos.x < -touchSlopPx ||
@@ -1527,10 +1574,28 @@ private fun QwertyCharKey(
                         platformStyle = PlatformTextStyle(includeFontPadding = false)
                     ),
                     maxLines = 1,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .offset(x = opticalOffsetX, y = opticalOffsetY)
-                )
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .offset(x = opticalOffsetX, y = opticalOffsetY)
+                    )
+                if (!swipeDownBadge.isNullOrEmpty()) {
+                    val downSp = (8.4f * metrics.widthScale).sp
+                    Text(
+                        text = swipeDownBadge,
+                        style = TextStyle(
+                            color = palette.keyTextMuted.copy(alpha = 0.78f),
+                            fontSize = downSp,
+                            lineHeight = (downSp.value + 1.2f).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(bottom = 1.5.dp, end = 2.5.dp)
+                    )
+                }
             }
         }
     }
@@ -2047,7 +2112,9 @@ private fun QwertyShiftKey(
 private fun QwertyRepeatingBackspaceKey(
     onBackspace: () -> Unit,
     onSwipeUpAction: () -> Unit,
+    onSwipeDownAction: () -> Unit = {},
     swipeUpBadge: String = "撤",
+    swipeDownBadge: String = "",
     verticalCellPad: Dp = KEY_CELL_VPAD_5ROW,
     modifier: Modifier = Modifier
 ) {
@@ -2055,10 +2122,11 @@ private fun QwertyRepeatingBackspaceKey(
     val density = LocalDensity.current
     val keyFeedback = LocalKeyFeedbackTrigger.current
     val hostView = LocalView.current
-    val swipeUpThresholdPx = with(density) { 24.dp.toPx() }
+    val swipeThresholdPx = with(density) { 22.dp.toPx() }
 
     val currentOnBackspace by rememberUpdatedState(onBackspace)
     val currentOnSwipeUpAction by rememberUpdatedState(onSwipeUpAction)
+    val currentOnSwipeDownAction by rememberUpdatedState(onSwipeDownAction)
     var isHolding by remember { mutableStateOf(false) }
 
     Box(
@@ -2072,14 +2140,14 @@ private fun QwertyRepeatingBackspaceKey(
                         val startPos = down.position
                         isHolding = true
                         keyFeedback.onTouchFeedback(HapticTier.FUNCTION_KEY, hostView, KeySoundType.DELETE, true)
-                        var swipedUp = false
+                        var swipedVertical = BackspaceVerticalSwipe.NONE
                         var repeatStarted = false
 
                         val repeatJob = outerScope.launch {
                             delay(320L)
-                            if (!swipedUp) {
+                            if (swipedVertical == BackspaceVerticalSwipe.NONE) {
                                 repeatStarted = true
-                                while (isActive && !swipedUp) {
+                                while (isActive && swipedVertical == BackspaceVerticalSwipe.NONE) {
                                     keyFeedback.onTouchFeedback(HapticTier.CURSOR_TICK, hostView, KeySoundType.DELETE, true)
                                     currentOnBackspace()
                                     delay(48L)
@@ -2090,13 +2158,25 @@ private fun QwertyRepeatingBackspaceKey(
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                val dx = change.position.x - startPos.x
                                 val dy = change.position.y - startPos.y
-                                if (!repeatStarted && !swipedUp && dy <= -swipeUpThresholdPx) {
-                                    swipedUp = true
-                                    repeatJob.cancel()
-                                    change.consume()
-                                    keyFeedback.onTouchFeedback(HapticTier.GESTURE_CONFIRM, hostView, KeySoundType.NONE, false)
-                                    currentOnSwipeUpAction()
+                                if (!repeatStarted && swipedVertical == BackspaceVerticalSwipe.NONE) {
+                                    val classified = ImeLogic.classifyBackspaceVerticalSwipe(
+                                        dxPx = dx,
+                                        dyPx = dy,
+                                        thresholdPx = swipeThresholdPx
+                                    )
+                                    if (classified != BackspaceVerticalSwipe.NONE) {
+                                        swipedVertical = classified
+                                        repeatJob.cancel()
+                                        change.consume()
+                                        keyFeedback.onTouchFeedback(HapticTier.GESTURE_CONFIRM, hostView, KeySoundType.NONE, false)
+                                        when (classified) {
+                                            BackspaceVerticalSwipe.SWIPE_UP -> currentOnSwipeUpAction()
+                                            BackspaceVerticalSwipe.SWIPE_DOWN -> currentOnSwipeDownAction()
+                                            BackspaceVerticalSwipe.NONE -> Unit
+                                        }
+                                    }
                                 }
                                 if (!change.pressed) {
                                     change.consume()
@@ -2108,7 +2188,7 @@ private fun QwertyRepeatingBackspaceKey(
                             repeatJob.cancel()
                         }
 
-                        if (!swipedUp && !repeatStarted) {
+                        if (swipedVertical == BackspaceVerticalSwipe.NONE && !repeatStarted) {
                             currentOnBackspace()
                         }
                     }
@@ -2132,9 +2212,20 @@ private fun QwertyRepeatingBackspaceKey(
                     .align(Alignment.TopEnd)
                     .padding(top = 1.5.dp, end = 3.5.dp)
             )
+            if (swipeDownBadge.isNotEmpty()) {
+                Text(
+                    text = swipeDownBadge,
+                    color = palette.keyTextMuted.copy(alpha = 0.56f),
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(bottom = 1.5.dp, end = 3.5.dp)
+                )
+            }
             Icon(
                 imageVector = TypeFreeIcons.Backspace,
-                contentDescription = if (swipeUpBadge == "清") "退格删除（上划清空输入框）" else "退格删除（上划撤回上屏）",
+                contentDescription = if (swipeUpBadge == "清") "退格删除（上滑清空输入框，下滑撤回恢复）" else "退格删除（上下滑撤回上屏）",
                 tint = palette.keyTextPrimary,
                 modifier = Modifier
                     .align(Alignment.Center)

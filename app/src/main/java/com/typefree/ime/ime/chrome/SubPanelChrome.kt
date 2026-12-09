@@ -44,6 +44,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -52,7 +54,11 @@ import androidx.compose.ui.unit.sp
 import com.typefree.ime.i18n.AppLang
 import com.typefree.ime.i18n.LocalAppLanguage
 import com.typefree.ime.i18n.tr
+import com.typefree.ime.ime.BackspaceVerticalSwipe
+import com.typefree.ime.ime.HapticTier
 import com.typefree.ime.ime.ImeLogic
+import com.typefree.ime.ime.KeySoundType
+import com.typefree.ime.ime.LocalKeyFeedbackTrigger
 import com.typefree.ime.ime.LocalKeyboardMetrics
 import com.typefree.ime.ime.VoicePhase
 import com.typefree.ime.ui.components.TypeFreeIcons
@@ -480,10 +486,18 @@ fun CircleFloatingKey(
 @Composable
 fun RepeatingCircleBackspaceKey(
     size: Dp,
-    onBackspace: () -> Unit
+    onBackspace: () -> Unit,
+    onSwipeUpAction: (() -> Unit)? = null,
+    onSwipeDownAction: (() -> Unit)? = null
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
+    val density = LocalDensity.current
+    val keyFeedback = LocalKeyFeedbackTrigger.current
+    val hostView = LocalView.current
+    val swipeThresholdPx = with(density) { 18.dp.toPx() }
     val currentOnBackspace by rememberUpdatedState(onBackspace)
+    val currentOnSwipeUp by rememberUpdatedState(onSwipeUpAction)
+    val currentOnSwipeDown by rememberUpdatedState(onSwipeDownAction)
     var isHolding by remember { mutableStateOf(false) }
 
     Box(
@@ -499,18 +513,49 @@ fun RepeatingCircleBackspaceKey(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()
+                        val startPos = down.position
                         isHolding = true
-                        currentOnBackspace()
+                        val hasVerticalGestures = currentOnSwipeUp != null || currentOnSwipeDown != null
+                        if (!hasVerticalGestures) {
+                            currentOnBackspace()
+                        } else {
+                            keyFeedback.onTouchFeedback(HapticTier.FUNCTION_KEY, hostView, KeySoundType.DELETE, true)
+                        }
+                        var swipedVertical = BackspaceVerticalSwipe.NONE
+                        var repeatStarted = false
                         val repeatJob = outerScope.launch {
-                            delay(360L)
-                            while (isActive) {
-                                currentOnBackspace()
-                                delay(50L)
+                            delay(350L)
+                            if (swipedVertical == BackspaceVerticalSwipe.NONE) {
+                                repeatStarted = true
+                                while (isActive && swipedVertical == BackspaceVerticalSwipe.NONE) {
+                                    currentOnBackspace()
+                                    delay(50L)
+                                }
                             }
                         }
                         try {
                             while (true) {
                                 val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id }
+                                if (change != null && hasVerticalGestures && !repeatStarted && swipedVertical == BackspaceVerticalSwipe.NONE) {
+                                    val classified = ImeLogic.classifyBackspaceVerticalSwipe(
+                                        dxPx = change.position.x - startPos.x,
+                                        dyPx = change.position.y - startPos.y,
+                                        thresholdPx = swipeThresholdPx
+                                    )
+                                    val targetHandler = when (classified) {
+                                        BackspaceVerticalSwipe.SWIPE_UP -> currentOnSwipeUp
+                                        BackspaceVerticalSwipe.SWIPE_DOWN -> currentOnSwipeDown
+                                        BackspaceVerticalSwipe.NONE -> null
+                                    }
+                                    if (targetHandler != null) {
+                                        swipedVertical = classified
+                                        repeatJob.cancel()
+                                        change.consume()
+                                        keyFeedback.onTouchFeedback(HapticTier.GESTURE_CONFIRM, hostView, KeySoundType.NONE, false)
+                                        targetHandler()
+                                    }
+                                }
                                 if (event.changes.all { !it.pressed }) {
                                     event.changes.forEach { it.consume() }
                                     break
@@ -519,6 +564,9 @@ fun RepeatingCircleBackspaceKey(
                         } finally {
                             isHolding = false
                             repeatJob.cancel()
+                        }
+                        if (hasVerticalGestures && swipedVertical == BackspaceVerticalSwipe.NONE && !repeatStarted) {
+                            currentOnBackspace()
                         }
                     }
                 }
@@ -543,6 +591,13 @@ fun ErrorContextBanner(
     onDismiss: () -> Unit
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
+    val diagTagMatch = ERROR_DIAG_TAG_REGEX.find(error.message)
+    val mainErrorText = if (diagTagMatch != null) {
+        error.message.substring(0, diagTagMatch.range.first).trimEnd()
+    } else {
+        error.message
+    }
+    val diagTagText = diagTagMatch?.groupValues?.getOrNull(1).orEmpty()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -555,14 +610,28 @@ fun ErrorContextBanner(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = "⚠ ${error.message}",
-            color = if (palette.isDark) Color(0xFFFECDD3) else Color(0xFF9F1239),
-            fontSize = 11.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Text(
+                text = "⚠ $mainErrorText",
+                color = if (palette.isDark) Color(0xFFFECDD3) else Color(0xFF9F1239),
+                fontSize = 11.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (diagTagText.isNotEmpty()) {
+                Text(
+                    text = diagTagText,
+                    color = if (palette.isDark) Color(0xFFFDA4AF).copy(alpha = 0.85f) else Color(0xFFBE123C).copy(alpha = 0.82f),
+                    fontSize = 9.5.sp,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
 
         if (error.needsMicPermission) {
             BannerActionChip(
@@ -599,6 +668,8 @@ fun ErrorContextBanner(
         )
     }
 }
+
+private val ERROR_DIAG_TAG_REGEX = Regex("""\s*·\s*(E:[A-Z0-9_]+(?:\s+#[0-9a-f]{4})?)$""")
 
 @Composable
 private fun BannerActionChip(

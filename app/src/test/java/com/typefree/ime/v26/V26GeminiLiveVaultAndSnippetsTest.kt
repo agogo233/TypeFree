@@ -54,6 +54,11 @@ import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlin.math.abs
 
 class V26GeminiLiveVaultAndSnippetsTest {
@@ -607,7 +612,7 @@ class V26GeminiLiveVaultAndSnippetsTest {
     }
 
     @Test
-    fun `v2_6_1 cold handshake buffered frames flush and prewarmed session pool eliminates cold setup`() = runBlocking {
+    fun `v2_6_1 cold handshake buffered frames flush and prewarmSession is strict no-op`() = runBlocking {
         var fakeNowMs = 10_000L
         val sockets = mutableListOf<FakeLiveWebSocket>()
         val client = GeminiLiveTranscribeClient(
@@ -617,7 +622,6 @@ class V26GeminiLiveVaultAndSnippetsTest {
             },
             interimQuiescenceMs = 80L,
             postFinalCoalesceMs = 10L,
-            maxPrewarmIdleMs = 45_000L,
             clockMs = { fakeNowMs }
         )
         val cfg = SttConfig(
@@ -628,6 +632,12 @@ class V26GeminiLiveVaultAndSnippetsTest {
             model = "gemini-3.5-transcribe-live"
         )
         val voicedChunk = shortsToPcm16Le(ShortArray(1600) { 1600 })
+
+        // 0. Idle WS prewarm is removed: prewarmSession / evictPrewarmSession must open zero sockets
+        client.prewarmSession(cfg, listOf("TypeFree"))
+        client.prewarmSession(cfg, listOf("TypeFree", "Gemini"))
+        client.evictPrewarmSession()
+        assertEquals(0, sockets.size)
 
         // 1. Cold handshake: user speaks 2 chunks & releases BEFORE SetupComplete arrives
         val coldSession = client.openSession(cfg)
@@ -651,35 +661,230 @@ class V26GeminiLiveVaultAndSnippetsTest {
         coldWs.emitServerBinaryJson("""{"serverContent":{"inputTranscription":{"text":"冷启动缓冲成功"}}}""")
         assertEquals("冷启动缓冲成功", coldFinishDeferred.await())
 
-        // 2. Prewarmed session pool: prewarm completes handshake ahead of time -> openSession reuses 0ms hot socket!
-        client.prewarmSession(cfg, listOf("TypeFree"))
-        assertEquals(2, sockets.size)
-        val warmWs = sockets.last()
-        warmWs.emitOpen()
-        warmWs.emitServerBinaryJson("""{"setupComplete":{}}""")
-
-        // Redundant prewarm call within 45s is idempotent (no extra socket created)
+        // 2. Subsequent prewarmSession calls remain no-ops; openSession creates on-demand socket only when recording
         fakeNowMs += 5_000L
         client.prewarmSession(cfg, listOf("TypeFree"))
-        assertEquals(2, sockets.size)
+        assertEquals(1, sockets.size)
 
-        // User taps mic -> claims warmWs directly; first PCM chunk transmits immediately!
-        val claimedSession = client.openSession(cfg, listOf("TypeFree"))
+        val secondSession = client.openSession(cfg, listOf("TypeFree"))
         assertEquals(2, sockets.size)
-        claimedSession.sendPcmFrame(voicedChunk)
-        assertEquals(2, warmWs.sentTexts.size) // [0]=setup, [1]=immediate audio chunk!
-        warmWs.emitServerBinaryJson("""{"serverContent":{"inputTranscription":{"text":"热连接秒开"}}}""")
-        assertEquals("热连接秒开", claimedSession.finishAndAwaitFinal().getOrThrow())
+        secondSession.cancel()
+    }
 
-        // 3. Expired prewarm (>45s idle) is evicted and replaced cleanly
-        client.prewarmSession(cfg, listOf("TypeFree"))
-        assertEquals(3, sockets.size)
-        val staleWs = sockets.last()
-        fakeNowMs += 46_000L
-        val freshAfterExpiry = client.openSession(cfg, listOf("TypeFree"))
-        assertTrue(staleWs.cancelled)
-        assertEquals(4, sockets.size)
-        freshAfterExpiry.cancel()
+    @Test
+    fun `cold handshake sendLock preserves strict frame order under concurrent sendPcmFrame`() {
+        val sockets = CopyOnWriteArrayList<FakeLiveWebSocket>()
+        val flushEnteredLatch = CountDownLatch(1)
+        val liveSendAttemptedLatch = CountDownLatch(1)
+
+        val chunk1 = shortsToPcm16Le(ShortArray(1600) { 1111 })
+        val chunk2 = shortsToPcm16Le(ShortArray(1600) { 2222 })
+        val chunk3 = shortsToPcm16Le(ShortArray(1600) { 3333 })
+        val b64Chunk1 = Base64.getEncoder().encodeToString(chunk1)
+        val b64Chunk2 = Base64.getEncoder().encodeToString(chunk2)
+        val b64Chunk3 = Base64.getEncoder().encodeToString(chunk3)
+
+        val client = GeminiLiveTranscribeClient(
+            httpClient = OkHttpClient(),
+            webSocketFactory = { req, listener ->
+                FakeLiveWebSocket(req, listener) { text ->
+                    if (text.contains(b64Chunk1)) {
+                        // Hold inside flush of chunk1 so concurrent sendPcmFrame(chunk3) races against it
+                        flushEnteredLatch.countDown()
+                        liveSendAttemptedLatch.await(150, TimeUnit.MILLISECONDS)
+                        Thread.sleep(25L)
+                    }
+                }.also { sockets.add(it) }
+            }
+        )
+        val cfg = SttConfig(
+            presetId = "gemini_live_ws",
+            protocol = SttProtocol.GEMINI_LIVE_WS,
+            baseUrl = "https://generativelanguage.googleapis.com/v1beta",
+            apiKey = "AIzaFakeUnitTestKey123",
+            model = "gemini-3.5-transcribe-live"
+        )
+
+        val session = client.openSession(cfg)
+        val ws = sockets.single()
+        ws.emitOpen()
+        session.sendPcmFrame(chunk1)
+        session.sendPcmFrame(chunk2)
+        assertEquals(1, ws.sentTexts.size) // only setup so far
+
+        val liveSender = thread(start = true) {
+            assertTrue(flushEnteredLatch.await(2, TimeUnit.SECONDS))
+            liveSendAttemptedLatch.countDown()
+            session.sendPcmFrame(chunk3)
+        }
+
+        ws.emitServerBinaryJson("""{"setupComplete":{}}""")
+        liveSender.join(2_000L)
+        assertFalse("Concurrent sendPcmFrame should not deadlock", liveSender.isAlive)
+
+        val audioFrames = ws.sentTexts.drop(1)
+        assertEquals(3, audioFrames.size)
+        assertTrue("Expected chunk1 first", audioFrames[0].contains(b64Chunk1))
+        assertTrue("Expected chunk2 second (never overtaken by chunk3)", audioFrames[1].contains(b64Chunk2))
+        assertTrue("Expected chunk3 third", audioFrames[2].contains(b64Chunk3))
+        session.cancel()
+    }
+
+    @Test
+    fun `cold handshake zero voiced frames hits Fast Path 2 in 0ms and cancels half-open socket`() = runBlocking {
+        val sockets = mutableListOf<FakeLiveWebSocket>()
+        val client = GeminiLiveTranscribeClient(
+            httpClient = OkHttpClient(),
+            webSocketFactory = { req, listener ->
+                FakeLiveWebSocket(req, listener).also { sockets.add(it) }
+            },
+            coldStreamFinishCapMs = 2_400L
+        )
+        val cfg = SttConfig(
+            presetId = "gemini_live_ws",
+            protocol = SttProtocol.GEMINI_LIVE_WS,
+            baseUrl = "https://generativelanguage.googleapis.com/v1beta",
+            apiKey = "AIzaFakeUnitTestKey123",
+            model = "gemini-3.5-transcribe-live"
+        )
+        val silentChunk = shortsToPcm16Le(ShortArray(1600) { 0 })
+
+        // 1. Silent tap before setupComplete -> 0ms empty string + cancel() (not close(1000))
+        val silentSession = client.openSession(cfg)
+        val silentWs = sockets.last()
+        silentSession.sendPcmFrame(silentChunk)
+        silentSession.sendPcmFrame(silentChunk)
+
+        val t0 = System.nanoTime()
+        val silentResult = silentSession.finishAndAwaitFinal(timeoutMs = 2_400L)
+        val elapsedMs = (System.nanoTime() - t0) / 1_000_000L
+
+        assertTrue("Expected empty success on silent cold tap, got $silentResult", silentResult.isSuccess)
+        assertEquals("", silentResult.getOrThrow())
+        assertTrue("Fast Path 2 should return immediately without waiting 2400ms, got ${elapsedMs}ms", elapsedMs < 500L)
+        assertTrue("Half-open cold socket must be cancelled", silentWs.cancelled)
+        assertNull("Half-open cold socket must not send close(1000)", silentWs.closedCode)
+
+        // Late setupComplete after Fast Path 2 must not flush any buffered silent frames
+        silentWs.emitServerBinaryJson("""{"setupComplete":{}}""")
+        assertEquals(0, silentWs.sentTexts.size)
+
+        // 2. Voiced cold timeout before setupComplete also aborts via cancel() instead of close(1000)
+        val voicedChunk = shortsToPcm16Le(ShortArray(1600) { 1600 })
+        val timeoutSession = client.openSession(cfg)
+        val timeoutWs = sockets.last()
+        timeoutSession.sendPcmFrame(voicedChunk)
+        val timeoutRes = timeoutSession.finishAndAwaitFinal(timeoutMs = 120L)
+        assertTrue(timeoutRes.isFailure)
+        assertTrue("Timed-out cold handshake must abort via cancel()", timeoutWs.cancelled)
+        assertNull("Timed-out cold handshake must not call close(1000)", timeoutWs.closedCode)
+    }
+
+    @Test
+    fun `resolveGeminiLiveWsEndpoint preserves subpath proxies, CF gateway, and wss query while Catalog keeps custom wss`() {
+        val key = "AIzaSubpathKey999"
+
+        // 1. Subpath proxy with /v1beta
+        assertEquals(
+            "wss://example.com/gemini-gw/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$key",
+            EndpointResolver.resolveGeminiLiveWsEndpoint("https://example.com/gemini-gw/v1beta", key)
+        )
+
+        // 2. Subpath proxy with /v1beta/openai/ trailing slash
+        assertEquals(
+            "wss://example.com/gemini-gw/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$key",
+            EndpointResolver.resolveGeminiLiveWsEndpoint("https://example.com/gemini-gw/v1beta/openai/", key)
+        )
+
+        // 3. Full generateContent URL with /models/ + query + fragment
+        assertEquals(
+            "wss://example.com/gemini-gw/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$key",
+            EndpointResolver.resolveGeminiLiveWsEndpoint(
+                "https://example.com/gemini-gw/v1beta/models/gemini-2.5-flash:generateContent?alt=sse#frag",
+                key
+            )
+        )
+
+        // 4. Cloudflare AI Gateway keeps intermediate /v1/ segment intact
+        assertEquals(
+            "wss://gateway.ai.cloudflare.com/v1/acc123/my-gw/google-ai-studio/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$key",
+            EndpointResolver.resolveGeminiLiveWsEndpoint(
+                "https://gateway.ai.cloudflare.com/v1/acc123/my-gw/google-ai-studio/v1beta",
+                key
+            )
+        )
+
+        // 5. Local http:// proxy with /v1/
+        assertEquals(
+            "ws://192.168.1.5:8080/proxy/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$key",
+            EndpointResolver.resolveGeminiLiveWsEndpoint("http://192.168.1.5:8080/proxy/v1/", key)
+        )
+
+        // 6. Custom wss:// without /ws/ preserves existing query params and appends &key=
+        assertEquals(
+            "wss://proxy.example.com/gemini-gw/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?token=abc&api_key=foo&key=$key",
+            EndpointResolver.resolveGeminiLiveWsEndpoint("wss://proxy.example.com/gemini-gw/?token=abc&api_key=foo", key)
+        )
+
+        // 7. Existing ?key= is not duplicated
+        assertEquals(
+            "wss://proxy.example.com/gemini-gw/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=existing",
+            EndpointResolver.resolveGeminiLiveWsEndpoint("wss://proxy.example.com/gemini-gw?key=existing", key)
+        )
+
+        // 8. UnifiedProviderCatalog preserves user's custom Google wss:// when vault customBaseUrl is blank
+        val customWss = "wss://my-gemini-live.example.com/gw"
+        val baseSettings = AppSettings(
+            sttConfig = SttConfig(
+                presetId = "gemini_live_ws",
+                protocol = SttProtocol.GEMINI_LIVE_WS,
+                baseUrl = customWss,
+                apiKey = "AIzaOldKey",
+                model = "gemini-3.5-transcribe-live"
+            ),
+            providerVault = mapOf(
+                UnifiedProviderCatalog.ID_GOOGLE to ProviderCredential(
+                    providerId = UnifiedProviderCatalog.ID_GOOGLE,
+                    apiKey = "AIzaOldKey",
+                    customBaseUrl = ""
+                )
+            )
+        )
+
+        val afterKeyUpdate = UnifiedProviderCatalog.updateProviderCredential(
+            baseSettings,
+            ProviderCredential(
+                providerId = UnifiedProviderCatalog.ID_GOOGLE,
+                apiKey = "AIzaNewKey",
+                customBaseUrl = ""
+            )
+        )
+        assertEquals(customWss, afterKeyUpdate.sttConfig.baseUrl)
+        assertEquals("AIzaNewKey", afterKeyUpdate.sttConfig.apiKey)
+
+        val afterQuickSetup = UnifiedProviderCatalog.applyQuickProviderSetup(afterKeyUpdate, UnifiedProviderCatalog.ID_GOOGLE)
+        assertEquals(customWss, afterQuickSetup.sttConfig.baseUrl)
+        assertEquals("https://generativelanguage.googleapis.com/v1beta", afterQuickSetup.llmConfig.baseUrl)
+
+        val afterReselect = UnifiedProviderCatalog.selectSttProvider(afterKeyUpdate, UnifiedProviderCatalog.ID_GOOGLE)
+        assertEquals(customWss, afterReselect.sttConfig.baseUrl)
+
+        // Explicit customBaseUrl in Google vault still takes precedence when set
+        val afterExplicitHttp = UnifiedProviderCatalog.updateProviderCredential(
+            afterKeyUpdate,
+            ProviderCredential(
+                providerId = UnifiedProviderCatalog.ID_GOOGLE,
+                apiKey = "AIzaNewKey",
+                customBaseUrl = "https://proxy.example.com/gemini-gw/v1beta"
+            )
+        )
+        assertEquals("https://proxy.example.com/gemini-gw/v1beta", afterExplicitHttp.sttConfig.baseUrl)
+
+        // Switching away to Aliyun switches baseUrl normally; switching back from Aliyun to Google uses Google default (never Aliyun's wss)
+        val switchedToAliyun = UnifiedProviderCatalog.selectSttProvider(afterKeyUpdate, UnifiedProviderCatalog.ID_ALIYUN)
+        assertEquals(EndpointResolver.DEFAULT_DASHSCOPE_WS_URL, switchedToAliyun.sttConfig.baseUrl)
+        val backToGoogle = UnifiedProviderCatalog.selectSttProvider(switchedToAliyun, UnifiedProviderCatalog.ID_GOOGLE)
+        assertEquals("https://generativelanguage.googleapis.com/v1beta", backToGoogle.sttConfig.baseUrl)
     }
 
     @Test
@@ -743,10 +948,13 @@ class V26GeminiLiveVaultAndSnippetsTest {
 
     private class FakeLiveWebSocket(
         private val req: Request,
-        private val listener: WebSocketListener
+        private val listener: WebSocketListener,
+        private val onSend: ((String) -> Unit)? = null
     ) : WebSocket {
-        val sentTexts = mutableListOf<String>()
+        val sentTexts = CopyOnWriteArrayList<String>()
+        @Volatile
         var closedCode: Int? = null
+        @Volatile
         var cancelled = false
 
         fun emitOpen() {
@@ -767,6 +975,7 @@ class V26GeminiLiveVaultAndSnippetsTest {
         override fun request(): Request = req
         override fun queueSize(): Long = 0L
         override fun send(text: String): Boolean {
+            onSend?.invoke(text)
             sentTexts.add(text)
             return true
         }

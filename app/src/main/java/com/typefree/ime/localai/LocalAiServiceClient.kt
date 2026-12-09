@@ -9,6 +9,7 @@ import android.os.IBinder
 import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import com.typefree.core.offline.LocalModelSlot
+import com.typefree.ime.diagnostics.ImeDiagnosticLogger
 import com.typefree.ime.network.asr.LiveTranscript
 import com.typefree.ime.network.asr.StreamingAsrSession
 import kotlinx.coroutines.CancellationException
@@ -173,6 +174,7 @@ class LocalAiServiceClient private constructor(
                 _isServiceAlive.value = false
                 deferred.complete(null)
                 LocalAiLog.w("bindService(LocalAiInferenceService) returned false")
+                ImeDiagnosticLogger.record("LOCAL_AI", "bind_failed", "reason=BIND_SERVICE_FALSE")
             }
         }
     }
@@ -258,6 +260,11 @@ class LocalAiServiceClient private constructor(
                 resultDeferred.complete(Result.success(fullText.orEmpty()))
             },
             onErrorCb = { _, errorCode, message, _ ->
+                ImeDiagnosticLogger.record(
+                    "LOCAL_AI",
+                    "asr_file_err",
+                    "model=$modelId code=$errorCode"
+                )
                 resultDeferred.complete(Result.failure(IOException(message ?: "离线音频文件识别失败 ($errorCode)")))
             }
         )
@@ -280,6 +287,11 @@ class LocalAiServiceClient private constructor(
                 resultDeferred.await()
             } ?: run {
                 cancel(rid)
+                ImeDiagnosticLogger.record(
+                    "LOCAL_AI",
+                    "asr_file_timeout",
+                    "model=$modelId timeoutMs=$timeoutMs"
+                )
                 Result.failure(IOException("离线音频文件识别超时"))
             }
         } catch (ce: CancellationException) {
@@ -328,6 +340,11 @@ class LocalAiServiceClient private constructor(
                 )
             },
             onErrorCb = { _, errorCode, message, _ ->
+                ImeDiagnosticLogger.record(
+                    "LOCAL_AI",
+                    "slm_gen_err",
+                    "model=${request.modelId} code=$errorCode"
+                )
                 resultDeferred.complete(Result.failure(IOException(message ?: "离线推理失败 ($errorCode)")))
             }
         )
@@ -341,6 +358,11 @@ class LocalAiServiceClient private constructor(
                 resultDeferred.await()
             } ?: run {
                 cancel(rid)
+                ImeDiagnosticLogger.record(
+                    "LOCAL_AI",
+                    "slm_gen_timeout",
+                    "model=${request.modelId} timeoutMs=$timeoutMs"
+                )
                 Result.failure(IOException("离线文本生成超时"))
             }
         } catch (ce: CancellationException) {
@@ -369,10 +391,20 @@ class LocalAiServiceClient private constructor(
                 if (errMsg.isNullOrBlank()) {
                     Result.success(Unit)
                 } else {
+                    ImeDiagnosticLogger.record(
+                        "LOCAL_AI",
+                        "probe_err",
+                        "slot=${slot.name} model=$modelId reason=LOAD_FAIL"
+                    )
                     Result.failure(IllegalStateException(errMsg))
                 }
             },
             onFailure = { err ->
+                ImeDiagnosticLogger.record(
+                    "LOCAL_AI",
+                    "probe_err",
+                    "slot=${slot.name} model=$modelId cls=${err::class.java.simpleName}"
+                )
                 Result.failure(err)
             }
         )
@@ -532,7 +564,13 @@ class LocalAiServiceClient private constructor(
             connectDeferred = null
         }
         _isServiceAlive.value = false
-        _serviceDeathCount.value = _serviceDeathCount.value + 1
+        val deaths = _serviceDeathCount.value + 1
+        _serviceDeathCount.value = deaths
+        ImeDiagnosticLogger.record(
+            "LOCAL_AI",
+            "binder_death",
+            "deaths=$deaths reason=$reason"
+        )
         pending?.complete(null)
 
         for (aborter in activeDeathAborters) {
@@ -632,6 +670,11 @@ class LocalAiServiceClient private constructor(
                 finalDeferred.complete(Result.success(effective))
             },
             onErrorCb = { _, errorCode, message, _ ->
+                ImeDiagnosticLogger.record(
+                    "LOCAL_AI",
+                    "asr_stream_err",
+                    "model=${params.modelId} code=$errorCode"
+                )
                 if (!finalDeferred.isCompleted) {
                     finalDeferred.complete(
                         Result.failure(IOException(message ?: "离线流式语音识别失败 ($errorCode)"))
@@ -731,6 +774,11 @@ class LocalAiServiceClient private constructor(
                     if (fallback.isNotEmpty()) {
                         Result.success(fallback)
                     } else {
+                        ImeDiagnosticLogger.record(
+                            "LOCAL_AI",
+                            "asr_stream_timeout",
+                            "model=${params.modelId} timeoutMs=$timeoutMs"
+                        )
                         Result.failure(IOException("离线语音识别等待最终结果超时"))
                     }
                 }

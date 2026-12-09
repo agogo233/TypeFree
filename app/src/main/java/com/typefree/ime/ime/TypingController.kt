@@ -543,7 +543,9 @@ class TypingController(
     fun handleKeyGesture(binding: KeyGestureBinding) {
         if (!binding.isEnabled) return
         when (binding.type) {
-            KeyGestureActionType.NONE -> Unit
+            KeyGestureActionType.NONE,
+            KeyGestureActionType.T9_LETTER_STRIP,
+            KeyGestureActionType.SPACE_DEFAULT_HOLD -> Unit
             KeyGestureActionType.COMMIT_TEXT -> {
                 if (binding.text.isNotEmpty()) {
                     commitSecondarySymbol(binding.text, fromKeyGesture = true)

@@ -7,8 +7,10 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -55,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.typefree.ime.data.ExpressionTab
+import com.typefree.ime.data.KeycapBadgeMode
 import com.typefree.ime.data.SpaceLongPressAction
 import com.typefree.ime.i18n.tr
 import com.typefree.ime.ui.components.TypeFreeIcons
@@ -87,6 +91,180 @@ private data class T9PopupPreview(
     val keyTopInRootPx: Float
 )
 
+internal data class T9LongPressStripState(
+    val keyDigit: String,
+    val options: List<String>,
+    val defaultIndex: Int,
+    val selectedIndex: Int,
+    val anchorCenterXInRootPx: Float,
+    val keyTopInRootPx: Float
+)
+
+internal object T9LongPressStripHelper {
+    /**
+     * Builds symmetric `[UPPER..., digit, lower...]` options for T9 letter keys `2..9`:
+     * e.g. `2 / ABC` -> `(["A", "B", "C", "2", "a", "b", "c"], defaultIndex = 3)`.
+     * Releasing without horizontal slide selects the center digit; sliding left selects
+     * uppercase letters; sliding right selects lowercase letters.
+     */
+    fun buildLetterStripOptions(digit: String, letters: String): Pair<List<String>, Int> {
+        val cleanLetters = letters.trim()
+        val upper = cleanLetters.uppercase().map { it.toString() }
+        val lower = cleanLetters.lowercase().map { it.toString() }
+        val options = ArrayList<String>(upper.size + 1 + lower.size)
+        options.addAll(upper)
+        options.add(digit)
+        options.addAll(lower)
+        return options to upper.size
+    }
+
+    /**
+     * Maps horizontal finger displacement [dxPx] from touch-down to the strip item index,
+     * keeping a natural `±0.5 * stepPx` center deadzone on [defaultIndex].
+     */
+    fun computeSelectedIndex(
+        dxPx: Float,
+        stepPx: Float,
+        defaultIndex: Int,
+        optionCount: Int
+    ): Int {
+        if (optionCount <= 0) return 0
+        val safeDefault = defaultIndex.coerceIn(0, optionCount - 1)
+        if (stepPx <= 0f) return safeDefault
+        val stepOffset = (dxPx / stepPx).roundToInt()
+        return (safeDefault + stepOffset).coerceIn(0, optionCount - 1)
+    }
+
+    /**
+     * Positions the strip horizontally so the [defaultIndex] pivot cell centers over
+     * [anchorCenterXInRootPx], clamped within `[marginPx, rootWidthPx - stripWidthPx - marginPx]`.
+     */
+    fun computeStripLeftPx(
+        anchorCenterXInRootPx: Float,
+        defaultIndex: Int,
+        cellWidthPx: Float,
+        horizPadPx: Float,
+        stripWidthPx: Float,
+        rootWidthPx: Float,
+        marginPx: Float
+    ): Float {
+        val pivotCenterInStrip = horizPadPx + (defaultIndex + 0.5f) * cellWidthPx
+        val rawLeft = anchorCenterXInRootPx - pivotCenterInStrip
+        val maxLeft = (rootWidthPx - stripWidthPx - marginPx).coerceAtLeast(marginPx)
+        return rawLeft.coerceIn(marginPx, maxLeft)
+    }
+}
+
+internal fun computeOpticalHorizontalCenterOffsetPx(
+    label: String,
+    fontSizePx: Float
+): Float {
+    if (label.isEmpty() || fontSizePx <= 0f) return 0f
+    val measuredOffset = runCatching {
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = fontSizePx
+        }
+        val advance = paint.measureText(label)
+        val bounds = android.graphics.Rect()
+        paint.getTextBounds(label, 0, label.length, bounds)
+        if (advance > 0f && bounds.width() > 0) {
+            val advanceCenter = advance * 0.5f
+            val inkCenter = (bounds.left + bounds.right) * 0.5f
+            (advanceCenter - inkCenter).coerceIn(-fontSizePx * 0.42f, fontSizePx * 0.42f)
+        } else {
+            null
+        }
+    }.getOrNull()
+    if (measuredOffset != null) return measuredOffset
+
+    // Fallback for JVM unit tests where android.graphics.Paint returns 0
+    return when (label) {
+        "，", "。", "、", "：", "；" -> fontSizePx * 0.24f
+        else -> 0f
+    }
+}
+
+@Composable
+internal fun T93dRailKeycapItem(
+    label: String,
+    keyId: String,
+    fontSize: androidx.compose.ui.unit.TextUnit,
+    isHighlighted: Boolean,
+    applyOpticalSymbolCenter: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTypeFreeKeyboardPalette.current
+    val density = LocalDensity.current
+    val hostView = LocalView.current
+    val keyFeedback = LocalKeyFeedbackTrigger.current
+    val interactionSource = remember(keyId) { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    LaunchedEffect(interactionSource) {
+        interactionSource.interactions.collect { ev ->
+            if (ev is PressInteraction.Press) {
+                keyFeedback.onTouchFeedback(HapticTier.ALPHA_KEY, hostView, KeySoundType.STANDARD, true)
+            }
+        }
+    }
+
+    val fontSizePx = with(density) { fontSize.toPx() }
+    val opticalDxPx = remember(label, fontSizePx, applyOpticalSymbolCenter) {
+        if (applyOpticalSymbolCenter) computeOpticalHorizontalCenterOffsetPx(label, fontSizePx) else 0f
+    }
+
+    val faceColor = when {
+        pressed -> palette.capsuleSelectedBg
+        isHighlighted -> palette.primaryMicSolid.copy(alpha = if (palette.isDark) 0.28f else 0.18f)
+        else -> palette.keyCapSecondaryBg
+    }
+    val borderColor = when {
+        isHighlighted -> palette.primaryMicSolid.copy(alpha = 0.65f)
+        else -> palette.keyBorder.copy(alpha = 0.7f)
+    }
+    val labelColor = if (isHighlighted) palette.primaryMicSolid else palette.keyTextPrimary
+
+    Box(
+        modifier = modifier
+            .padding(T9_CELL_PAD)
+            .graphicsLayer {
+                val s = if (pressed) 0.965f else 1f
+                scaleX = s
+                scaleY = s
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(T9_KEY_CORNER))
+                .background(palette.keyShadow)
+                .padding(bottom = T9_KEY_RIM)
+                .clip(RoundedCornerShape(T9_KEY_CORNER))
+                .background(faceColor)
+                .border(0.6.dp, borderColor, RoundedCornerShape(T9_KEY_CORNER))
+        ) {
+            Text(
+                text = label,
+                fontSize = fontSize,
+                fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
+                color = labelColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .graphicsLayer { translationX = opticalDxPx }
+            )
+        }
+    }
+}
+
 private val T9_GRID_ROWS: List<List<T9KeySpec>> = listOf(
     listOf(
         T9KeySpec(digit = "1", letters = "分词", isDelimiterKey = true),
@@ -109,6 +287,7 @@ internal val T9_IDLE_PUNCTUATIONS: List<Pair<String, String?>> = listOf(
     "，" to null,
     "。" to null,
     "@" to null,
+    "/" to null,
     "？" to null,
     "！" to null,
     "、" to null,
@@ -163,6 +342,9 @@ fun BuiltInT9Keyboard(
     onFlushComposingBeforeLayerSwitch: () -> Unit,
     onBackspace: () -> Unit,
     onSwipeUpBackspaceUndo: () -> Unit,
+    onSwipeDownBackspaceUndo: () -> Unit = onSwipeUpBackspaceUndo,
+    swipeUpBackspaceBadge: String = "",
+    swipeDownBackspaceBadge: String = "",
     onEnterOrNewline: () -> Unit,
     onSwitchToVoice: () -> Unit,
     onTapKey1IdlePunctuation: () -> Unit = { onCommitSecondarySymbol("，") },
@@ -173,6 +355,10 @@ fun BuiltInT9Keyboard(
     onOpenExpressionPanel: ((ExpressionTab) -> Unit)? = null,
     inputSessionToken: Int = 0,
     showKeyPopupPreview: Boolean = true,
+    showNumberRow: Boolean = false,
+    t9KeyGestureProfile: T9KeyGestureProfile? = null,
+    keycapBadgeMode: KeycapBadgeMode = KeycapBadgeMode.SWIPE_UP,
+    onTriggerKeyGesture: ((KeyGestureBinding) -> Unit)? = null,
     modifier: Modifier = Modifier,
     languageKeyAlignment: LanguageKeyAlignment = LanguageKeyAlignment.LEFT_ALIGNED,
     onNumberLayerStateChanged: (isNumberLayer: Boolean, isNineGrid: Boolean) -> Unit = { _, _ -> },
@@ -191,12 +377,14 @@ fun BuiltInT9Keyboard(
     var rootSizePx by remember { mutableStateOf(IntSize.Zero) }
     var previewSeq by remember { mutableLongStateOf(0L) }
     var activePopup by remember { mutableStateOf<T9PopupPreview?>(null) }
+    var activeLongPressStrip by remember { mutableStateOf<T9LongPressStripState?>(null) }
 
     LaunchedEffect(inputSessionToken, autoPopNineGridNumberPad) {
         activeLayer = if (autoPopNineGridNumberPad) T9KeyboardLayer.NUMBER else T9KeyboardLayer.MAIN
         isMoreSymbols = false
         isNumberHorizontalSymbols = false
         activePopup = null
+        activeLongPressStrip = null
     }
 
     LaunchedEffect(externalNineGridOverride) {
@@ -230,6 +418,22 @@ fun BuiltInT9Keyboard(
             activePopup = null
         }
     }
+    val effectiveT9Profile = t9KeyGestureProfile ?: remember { KeyGestureConfig.defaultT9Profile() }
+    fun executeT9Gesture(binding: KeyGestureBinding) {
+        if (!binding.isEnabled) return
+        if (onTriggerKeyGesture != null) {
+            onTriggerKeyGesture(binding)
+            return
+        }
+        when (binding.type) {
+            KeyGestureActionType.COMMIT_TEXT -> if (binding.text.isNotEmpty()) {
+                onCommitSecondarySymbol(binding.text)
+            }
+            KeyGestureActionType.COMMIT_PAIRED -> onInsertPairedSymbol(binding.text, binding.rightText)
+            KeyGestureActionType.UNDO_LAST -> onSwipeDownBackspaceUndo()
+            else -> Unit
+        }
+    }
 
     Box(
         modifier = modifier
@@ -239,6 +443,23 @@ fun BuiltInT9Keyboard(
                 rootSizePx = coords.size
             }
     ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (showNumberRow && activeLayer != T9KeyboardLayer.NUMBER) {
+                T9TopNumberRow(
+                    rootOriginInWindow = rootOriginInWindow,
+                    onShowPreview = showPreview,
+                    onHidePreview = hidePreview,
+                    onCommitDigit = onCommitSecondarySymbol,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(0.80f)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(4.00f)
+            ) {
         when (activeLayer) {
             T9KeyboardLayer.MAIN -> {
                 T9MainPad(
@@ -249,6 +470,7 @@ fun BuiltInT9Keyboard(
                     rootOriginInWindow = rootOriginInWindow,
                     onShowPreview = showPreview,
                     onHidePreview = hidePreview,
+                    onUpdateLongPressStrip = { activeLongPressStrip = it },
                     onCommitChar = onCommitChar,
                     onCommitSecondarySymbol = onCommitSecondarySymbol,
                     onInsertPairedSymbol = onInsertPairedSymbol,
@@ -284,6 +506,9 @@ fun BuiltInT9Keyboard(
                     },
                     onBackspace = onBackspace,
                     onSwipeUpBackspaceUndo = onSwipeUpBackspaceUndo,
+                    onSwipeDownBackspaceUndo = onSwipeDownBackspaceUndo,
+                    swipeUpBackspaceBadge = swipeUpBackspaceBadge,
+                    swipeDownBackspaceBadge = swipeDownBackspaceBadge,
                     onEnterOrNewline = onEnterOrNewline,
                     onSwitchToVoice = onSwitchToVoice,
                     onTapKey1IdlePunctuation = onTapKey1IdlePunctuation,
@@ -291,6 +516,9 @@ fun BuiltInT9Keyboard(
                     isInPlaceVoiceActive = isInPlaceVoiceActive,
                     onHoldStartInPlaceVoice = onHoldStartInPlaceVoice,
                     onHoldReleaseInPlaceVoice = onHoldReleaseInPlaceVoice,
+                    t9GestureProfile = effectiveT9Profile,
+                    keycapBadgeMode = keycapBadgeMode,
+                    onExecuteKeyGesture = ::executeT9Gesture,
                     languageKeyAlignment = languageKeyAlignment
                 )
             }
@@ -303,6 +531,9 @@ fun BuiltInT9Keyboard(
                     onMoveCursorByStep = onMoveCursorByStep,
                     onBackspace = onBackspace,
                     onSwipeUpBackspaceUndo = onSwipeUpBackspaceUndo,
+                    onSwipeDownBackspaceUndo = onSwipeDownBackspaceUndo,
+                    swipeUpBackspaceBadge = swipeUpBackspaceBadge.ifEmpty { null },
+                    swipeDownBackspaceBadge = swipeDownBackspaceBadge.ifEmpty { null },
                     onEnterOrNewline = onEnterOrNewline,
                     onReturnToMain = {
                         isNumberHorizontalSymbols = false
@@ -326,6 +557,10 @@ fun BuiltInT9Keyboard(
                     },
                     onInsertSpace = onInsertSpace,
                     onBackspace = onBackspace,
+                    onSwipeUpBackspaceAction = onSwipeUpBackspaceUndo,
+                    onSwipeDownBackspaceAction = onSwipeDownBackspaceUndo,
+                    swipeUpBackspaceBadge = swipeUpBackspaceBadge,
+                    swipeDownBackspaceBadge = swipeDownBackspaceBadge,
                     onEnterOrNewline = onEnterOrNewline,
                     onReturnToMain = {
                         isNumberHorizontalSymbols = false
@@ -334,16 +569,92 @@ fun BuiltInT9Keyboard(
                 )
             }
         }
+            }
+        }
 
+        val strip = activeLongPressStrip
         val popup = activePopup
-        if (popup != null && rootSizePx.width > 0) {
+        if (strip != null && rootSizePx.width > 0) {
+            val density = LocalDensity.current
+            val cellWidthDp = if (strip.options.size >= 9) 30.dp else 33.dp
+            val horizPadDp = 5.dp
+            val stripHeightDp = 48.dp
+            val cellWidthPx = with(density) { cellWidthDp.toPx() }
+            val horizPadPx = with(density) { horizPadDp.toPx() }
+            val stripWidthDp = horizPadDp * 2 + cellWidthDp * strip.options.size
+            val stripWidthPx = with(density) { stripWidthDp.toPx() }
+            val stripHeightPx = with(density) { stripHeightDp.toPx() }
+            val liftPx = with(density) { 8.dp.toPx() }
+            val marginPx = with(density) { 6.dp.toPx() }
+            val minOverhangYPx = -with(density) { 42.dp.toPx() }
+            val xPx = T9LongPressStripHelper.computeStripLeftPx(
+                anchorCenterXInRootPx = strip.anchorCenterXInRootPx,
+                defaultIndex = strip.defaultIndex,
+                cellWidthPx = cellWidthPx,
+                horizPadPx = horizPadPx,
+                stripWidthPx = stripWidthPx,
+                rootWidthPx = rootSizePx.width.toFloat(),
+                marginPx = marginPx
+            )
+            val yPx = (strip.keyTopInRootPx - stripHeightPx - liftPx).coerceAtLeast(minOverhangYPx)
+
+            Row(
+                modifier = Modifier
+                    .offset { IntOffset(xPx.roundToInt(), yPx.roundToInt()) }
+                    .size(width = stripWidthDp, height = stripHeightDp)
+                    .zIndex(25f)
+                    .shadow(8.dp, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.keyPopupBg)
+                    .border(1.dp, palette.keyBorder, RoundedCornerShape(12.dp))
+                    .padding(horizontal = horizPadDp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                strip.options.forEachIndexed { idx, opt ->
+                    val isSelected = idx == strip.selectedIndex
+                    val isCenterDigit = idx == strip.defaultIndex
+                    val cellBg = when {
+                        isSelected -> palette.primaryMicSolid
+                        isCenterDigit -> palette.keyCapSecondaryBg.copy(alpha = 0.72f)
+                        else -> Color.Transparent
+                    }
+                    val cellFg = when {
+                        isSelected -> palette.onPrimaryMic
+                        isCenterDigit -> palette.primaryMicSolid
+                        else -> palette.keyTextPrimary
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(cellWidthDp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(cellBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = opt,
+                            fontSize = if (isSelected) 21.sp else 19.sp,
+                            fontWeight = when {
+                                isSelected -> FontWeight.Bold
+                                isCenterDigit -> FontWeight.SemiBold
+                                else -> FontWeight.Medium
+                            },
+                            color = cellFg,
+                            maxLines = 1,
+                            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                        )
+                    }
+                }
+            }
+        } else if (popup != null && rootSizePx.width > 0) {
             val density = LocalDensity.current
             val popupW = with(density) { 46.dp.toPx() }
             val popupH = with(density) { 48.dp.toPx() }
             val liftPx = with(density) { 10.dp.toPx() }
+            val minOverhangYPx = -with(density) { 42.dp.toPx() }
             val xPx = (popup.centerXInRootPx - popupW / 2f)
                 .coerceIn(4f, (rootSizePx.width - popupW - 4f).coerceAtLeast(4f))
-            val yPx = (popup.keyTopInRootPx - popupH - liftPx).coerceAtLeast(2f)
+            val yPx = (popup.keyTopInRootPx - popupH - liftPx).coerceAtLeast(minOverhangYPx)
 
             Box(
                 modifier = Modifier
@@ -378,6 +689,7 @@ private fun T9MainPad(
     rootOriginInWindow: Offset,
     onShowPreview: (String, Float, Float) -> Long,
     onHidePreview: (Long) -> Unit,
+    onUpdateLongPressStrip: (T9LongPressStripState?) -> Unit = {},
     onCommitChar: (String) -> Unit,
     onCommitSecondarySymbol: (String) -> Unit,
     onInsertPairedSymbol: (String, String) -> Unit,
@@ -391,6 +703,9 @@ private fun T9MainPad(
     onOpenEmojiPanel: () -> Unit,
     onBackspace: () -> Unit,
     onSwipeUpBackspaceUndo: () -> Unit,
+    onSwipeDownBackspaceUndo: () -> Unit = onSwipeUpBackspaceUndo,
+    swipeUpBackspaceBadge: String = "",
+    swipeDownBackspaceBadge: String = "",
     onEnterOrNewline: () -> Unit,
     onSwitchToVoice: () -> Unit,
     onTapKey1IdlePunctuation: () -> Unit,
@@ -398,29 +713,28 @@ private fun T9MainPad(
     isInPlaceVoiceActive: Boolean,
     onHoldStartInPlaceVoice: () -> Unit,
     onHoldReleaseInPlaceVoice: () -> Unit,
+    t9GestureProfile: T9KeyGestureProfile = KeyGestureConfig.defaultT9Profile(),
+    keycapBadgeMode: KeycapBadgeMode = KeycapBadgeMode.SWIPE_UP,
+    onExecuteKeyGesture: (KeyGestureBinding) -> Unit = {},
     languageKeyAlignment: LanguageKeyAlignment = LanguageKeyAlignment.LEFT_ALIGNED
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
     val metrics = LocalKeyboardMetrics.current
-    val railItemHeight = (38f * metrics.widthScale).dp
-    val railFontSize = (16.5f * metrics.widthScale).sp
+    val railFontSize = (16.5f * metrics.keyFontScale).sp
 
     Row(modifier = Modifier.fillMaxSize()) {
-        // Left Column: Row 1-3 Scrollable Rail (Syllables when composing, Punctuation when idle) + Row 4 Symbol key
+        // Left Column: Row 1-3 Scrollable 3D Keycap Rail (Syllables when composing, Punctuation when idle) + Row 4 Symbol key
         Column(
             modifier = Modifier
                 .weight(0.92f)
                 .fillMaxHeight()
         ) {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(3f)
                     .fillMaxWidth()
-                    .padding(T9_CELL_PAD)
-                    .clip(RoundedCornerShape(T9_KEY_CORNER))
-                    .background(palette.keyCapSecondaryBg)
-                    .border(0.8.dp, palette.keyBorder, RoundedCornerShape(T9_KEY_CORNER))
             ) {
+                val itemCellHeight = maxHeight / 4f
                 if (isComposing && t9Syllables.isNotEmpty()) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -431,32 +745,17 @@ private fun T9MainPad(
                             key = { idx, syl -> "syl_${idx}_$syl" }
                         ) { index, syl ->
                             val isPrimary = index == 0
-                            Box(
+                            T93dRailKeycapItem(
+                                label = syl,
+                                keyId = "t9_syl_$index",
+                                fontSize = (14.5f * metrics.keyFontScale).sp,
+                                isHighlighted = isPrimary,
+                                applyOpticalSymbolCenter = false,
+                                onClick = { onSelectT9Syllable(syl) },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(railItemHeight)
-                                    .background(
-                                        if (isPrimary) palette.primaryMicSolid.copy(alpha = 0.12f) else Color.Transparent
-                                    )
-                                    .clickable { onSelectT9Syllable(syl) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = syl,
-                                    fontSize = railFontSize,
-                                    fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isPrimary) palette.primaryMicSolid else palette.keyTextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-                                )
-                            }
-                            if (index < t9Syllables.lastIndex) {
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = palette.keyBorder.copy(alpha = 0.55f)
-                                )
-                            }
+                                    .height(itemCellHeight)
+                            )
                         }
                     }
                 } else {
@@ -468,35 +767,26 @@ private fun T9MainPad(
                             items = T9_IDLE_PUNCTUATIONS,
                             key = { idx, item -> "punct_${idx}_${item.first}" }
                         ) { index, (label, paired) ->
-                            Box(
+                            T93dRailKeycapItem(
+                                label = label,
+                                keyId = "t9_punct_$index",
+                                fontSize = railFontSize,
+                                isHighlighted = false,
+                                applyOpticalSymbolCenter = true,
+                                onClick = {
+                                    if (paired != null) {
+                                        val parts = paired.split('|')
+                                        onInsertPairedSymbol(parts[0], parts[1])
+                                    } else if (label == "/") {
+                                        onCommitChar("/")
+                                    } else {
+                                        onCommitSecondarySymbol(label)
+                                    }
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(railItemHeight)
-                                    .clickable {
-                                        if (paired != null) {
-                                            val parts = paired.split('|')
-                                            onInsertPairedSymbol(parts[0], parts[1])
-                                        } else {
-                                            onCommitSecondarySymbol(label)
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontSize = railFontSize,
-                                    fontWeight = FontWeight.Medium,
-                                    color = palette.keyTextPrimary,
-                                    maxLines = 1,
-                                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-                                )
-                            }
-                            if (index < T9_IDLE_PUNCTUATIONS.lastIndex) {
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = palette.keyBorder.copy(alpha = 0.55f)
-                                )
-                            }
+                                    .height(itemCellHeight)
+                            )
                         }
                     }
                 }
@@ -542,12 +832,19 @@ private fun T9MainPad(
                         .fillMaxWidth()
                 ) {
                     rowKeys.forEach { spec ->
+                        val digitChar = spec.digit.first()
                         T9DigitCharKey(
                             spec = spec,
                             isComposing = isComposing,
                             rootOriginInWindow = rootOriginInWindow,
                             onShowPreview = onShowPreview,
                             onHidePreview = onHidePreview,
+                            onUpdateLongPressStrip = onUpdateLongPressStrip,
+                            swipeUpBinding = t9GestureProfile.resolveSwipeUp(digitChar),
+                            swipeDownBinding = t9GestureProfile.resolveSwipeDown(digitChar),
+                            longPressBinding = t9GestureProfile.resolveLongPress(digitChar),
+                            keycapBadgeMode = keycapBadgeMode,
+                            onExecuteGesture = onExecuteKeyGesture,
                             onTap = {
                                 if (spec.isDelimiterKey) {
                                     if (isComposing) {
@@ -559,8 +856,8 @@ private fun T9MainPad(
                                     onCommitChar(spec.digit)
                                 }
                             },
-                            onSecondaryDigit = {
-                                onCommitSecondarySymbol(spec.digit)
+                            onSecondaryCommit = { sym ->
+                                onCommitSecondarySymbol(sym)
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -573,6 +870,9 @@ private fun T9MainPad(
             // Bottom Row:
             // - LEFT_ALIGNED (default): `[中/英]` (Slot 2 aligned with 26-key!) + `空格` + `[符号]` (swipe-up Emoji)
             // - RIGHT_ALIGNED: `123` + `空格` + `[中/英]` (right-aligned with 26-key!)
+            val spaceSwipeUp = t9GestureProfile.resolveSwipeUp('0')
+            val spaceSwipeDown = t9GestureProfile.resolveSwipeDown('0')
+            val spaceLongPress = t9GestureProfile.resolveLongPress('0')
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -593,7 +893,15 @@ private fun T9MainPad(
                         isComposing = isComposing,
                         spaceLongPressAction = spaceLongPressAction,
                         isInPlaceVoiceActive = isInPlaceVoiceActive,
+                        rootOriginInWindow = rootOriginInWindow,
+                        onShowPreview = onShowPreview,
+                        onHidePreview = onHidePreview,
                         onTapSpace = onInsertSpace,
+                        swipeUpBinding = spaceSwipeUp,
+                        swipeDownBinding = spaceSwipeDown,
+                        longPressBinding = spaceLongPress,
+                        keycapBadgeMode = keycapBadgeMode,
+                        onExecuteGesture = onExecuteKeyGesture,
                         onMoveCursorByStep = onMoveCursorByStep,
                         onHoldStartInPlaceVoice = onHoldStartInPlaceVoice,
                         onHoldReleaseInPlaceVoice = onHoldReleaseInPlaceVoice,
@@ -628,7 +936,15 @@ private fun T9MainPad(
                         isComposing = isComposing,
                         spaceLongPressAction = spaceLongPressAction,
                         isInPlaceVoiceActive = isInPlaceVoiceActive,
+                        rootOriginInWindow = rootOriginInWindow,
+                        onShowPreview = onShowPreview,
+                        onHidePreview = onHidePreview,
                         onTapSpace = onInsertSpace,
+                        swipeUpBinding = spaceSwipeUp,
+                        swipeDownBinding = spaceSwipeDown,
+                        longPressBinding = spaceLongPress,
+                        keycapBadgeMode = keycapBadgeMode,
+                        onExecuteGesture = onExecuteKeyGesture,
                         onMoveCursorByStep = onMoveCursorByStep,
                         onHoldStartInPlaceVoice = onHoldStartInPlaceVoice,
                         onHoldReleaseInPlaceVoice = onHoldReleaseInPlaceVoice,
@@ -658,6 +974,9 @@ private fun T9MainPad(
             T9BackspaceKey(
                 onBackspace = onBackspace,
                 onSwipeUpUndo = onSwipeUpBackspaceUndo,
+                onSwipeDownUndo = onSwipeDownBackspaceUndo,
+                swipeUpBadge = swipeUpBackspaceBadge,
+                swipeDownBadge = swipeDownBackspaceBadge,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -708,6 +1027,10 @@ private fun T9SymbolPad(
     onCommitSymbol: (String) -> Unit,
     onInsertSpace: () -> Unit,
     onBackspace: () -> Unit,
+    onSwipeUpBackspaceAction: () -> Unit = {},
+    onSwipeDownBackspaceAction: () -> Unit = {},
+    swipeUpBackspaceBadge: String = "",
+    swipeDownBackspaceBadge: String = "",
     onEnterOrNewline: () -> Unit,
     onReturnToMain: () -> Unit
 ) {
@@ -772,7 +1095,10 @@ private fun T9SymbolPad(
             )
             T9BackspaceKey(
                 onBackspace = onBackspace,
-                onSwipeUpUndo = {},
+                onSwipeUpUndo = onSwipeUpBackspaceAction,
+                onSwipeDownUndo = onSwipeDownBackspaceAction,
+                swipeUpBadge = swipeUpBackspaceBadge,
+                swipeDownBadge = swipeDownBackspaceBadge,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
@@ -798,8 +1124,14 @@ private fun T9DigitCharKey(
     rootOriginInWindow: Offset,
     onShowPreview: (String, Float, Float) -> Long,
     onHidePreview: (Long) -> Unit,
+    onUpdateLongPressStrip: (T9LongPressStripState?) -> Unit = {},
+    swipeUpBinding: KeyGestureBinding? = null,
+    swipeDownBinding: KeyGestureBinding? = null,
+    longPressBinding: KeyGestureBinding? = null,
+    keycapBadgeMode: KeycapBadgeMode = KeycapBadgeMode.SWIPE_UP,
+    onExecuteGesture: (KeyGestureBinding) -> Unit = {},
     onTap: () -> Unit,
-    onSecondaryDigit: () -> Unit,
+    onSecondaryCommit: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
@@ -808,14 +1140,25 @@ private fun T9DigitCharKey(
     val keyFeedback = LocalKeyFeedbackTrigger.current
     val hostView = LocalView.current
     val swipeUpThresholdPx = with(density) { 18.dp.toPx() }
+    val stripStepPx = with(density) { 23.dp.toPx() }
     val latestOnTap by rememberUpdatedState(onTap)
-    val latestOnSecondary by rememberUpdatedState(onSecondaryDigit)
+    val latestOnSecondaryCommit by rememberUpdatedState(onSecondaryCommit)
+    val latestOnExecuteGesture by rememberUpdatedState(onExecuteGesture)
+    val latestSwipeUpBinding by rememberUpdatedState(swipeUpBinding)
+    val latestSwipeDownBinding by rememberUpdatedState(swipeDownBinding)
+    val latestLongPressBinding by rememberUpdatedState(longPressBinding)
     val latestShowPreview by rememberUpdatedState(onShowPreview)
     val latestHidePreview by rememberUpdatedState(onHidePreview)
+    val latestUpdateStrip by rememberUpdatedState(onUpdateLongPressStrip)
     val latestRootOrigin by rememberUpdatedState(rootOriginInWindow)
+
+    val stripSpec = remember(spec.digit, spec.letters, spec.isDelimiterKey) {
+        if (spec.isDelimiterKey) null else T9LongPressStripHelper.buildLetterStripOptions(spec.digit, spec.letters)
+    }
 
     var pressed by remember { mutableStateOf(false) }
     var swipeUpArmed by remember { mutableStateOf(false) }
+    var swipeDownArmed by remember { mutableStateOf(false) }
     var keyOriginInWindow by remember { mutableStateOf(Offset.Zero) }
     var keySizePx by remember { mutableStateOf(IntSize.Zero) }
 
@@ -823,6 +1166,17 @@ private fun T9DigitCharKey(
         if (isComposing) "分词" else "，@"
     } else {
         spec.letters
+    }
+
+    val topBadgeText = when (keycapBadgeMode) {
+        KeycapBadgeMode.SWIPE_UP -> swipeUpBinding?.compactKeycapBadge().orEmpty()
+        KeycapBadgeMode.LONG_PRESS -> longPressBinding?.compactKeycapBadge().orEmpty()
+        KeycapBadgeMode.NONE -> ""
+    }
+    val bottomBadgeText = if (keycapBadgeMode != KeycapBadgeMode.NONE) {
+        swipeDownBinding?.compactKeycapBadge().orEmpty()
+    } else {
+        ""
     }
 
     Box(
@@ -839,58 +1193,136 @@ private fun T9DigitCharKey(
                         pressed = true
                         keyFeedback.onTouchFeedback(HapticTier.ALPHA_KEY, hostView, KeySoundType.STANDARD, true)
                         swipeUpArmed = false
+                        swipeDownArmed = false
                         val cx = (keyOriginInWindow.x - latestRootOrigin.x) + keySizePx.width / 2f
                         val topY = keyOriginInWindow.y - latestRootOrigin.y
                         var previewToken = latestShowPreview(if (spec.isDelimiterKey) "1" else spec.letters, cx, topY)
                         var longPressFired = false
-                        val longPressJob: Job = launch {
-                            delay(ImeLogic.SECONDARY_KEY_LONG_PRESS_MS)
-                            if (isActive) {
-                                longPressFired = true
-                                keyFeedback.onTouchFeedback(HapticTier.GESTURE_CONFIRM, hostView, KeySoundType.NONE, false)
-                                latestHidePreview(previewToken)
-                                previewToken = latestShowPreview(spec.digit, cx, topY)
-                                latestOnSecondary()
+                        var stripActive = false
+                        var stripSelectedIndex = stripSpec?.second ?: 0
+
+                        val longPressJob: Job? = if (latestLongPressBinding != null) {
+                            launch {
+                                delay(ImeLogic.SECONDARY_KEY_LONG_PRESS_MS)
+                                val lpBind = latestLongPressBinding
+                                if (isActive && !swipeUpArmed && !swipeDownArmed && lpBind != null) {
+                                    longPressFired = true
+                                    keyFeedback.onTouchFeedback(HapticTier.GESTURE_CONFIRM, hostView, KeySoundType.NONE, false)
+                                    latestHidePreview(previewToken)
+                                    val localStrip = stripSpec
+                                    if (lpBind.type == KeyGestureActionType.T9_LETTER_STRIP && localStrip != null) {
+                                        stripActive = true
+                                        stripSelectedIndex = localStrip.second
+                                        latestUpdateStrip(
+                                            T9LongPressStripState(
+                                                keyDigit = spec.digit,
+                                                options = localStrip.first,
+                                                defaultIndex = localStrip.second,
+                                                selectedIndex = stripSelectedIndex,
+                                                anchorCenterXInRootPx = cx,
+                                                keyTopInRootPx = topY
+                                            )
+                                        )
+                                    } else {
+                                        val badge = lpBind.compactKeycapBadge().ifEmpty { lpBind.displayBadge() }
+                                        if (badge.isNotEmpty()) {
+                                            previewToken = latestShowPreview(badge, cx, topY)
+                                        }
+                                        latestOnExecuteGesture(lpBind)
+                                    }
+                                }
                             }
+                        } else {
+                            null
                         }
 
                         var cancelled = false
                         var dy = 0f
                         var dx = 0f
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) {
-                                change.consume()
-                                break
-                            }
-                            dx = change.position.x - down.position.x
-                            dy = change.position.y - down.position.y
-                            val nowSwipe = dy <= -swipeUpThresholdPx && abs(dy) > abs(dx)
-                            if (nowSwipe != swipeUpArmed && !longPressFired) {
-                                swipeUpArmed = nowSwipe
-                                if (nowSwipe) {
-                                    longPressJob.cancel()
-                                    keyFeedback.onTouchFeedback(HapticTier.GESTURE_CONFIRM, hostView, KeySoundType.NONE, false)
-                                    latestHidePreview(previewToken)
-                                    previewToken = latestShowPreview(spec.digit, cx, topY)
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    change.consume()
+                                    break
                                 }
+                                dx = change.position.x - down.position.x
+                                dy = change.position.y - down.position.y
+                                if (stripActive && stripSpec != null) {
+                                    val newIdx = T9LongPressStripHelper.computeSelectedIndex(
+                                        dxPx = dx,
+                                        stepPx = stripStepPx,
+                                        defaultIndex = stripSpec.second,
+                                        optionCount = stripSpec.first.size
+                                    )
+                                    if (newIdx != stripSelectedIndex) {
+                                        stripSelectedIndex = newIdx
+                                        keyFeedback.onTouchFeedback(HapticTier.CURSOR_TICK, hostView, KeySoundType.NONE, false)
+                                        latestUpdateStrip(
+                                            T9LongPressStripState(
+                                                keyDigit = spec.digit,
+                                                options = stripSpec.first,
+                                                defaultIndex = stripSpec.second,
+                                                selectedIndex = stripSelectedIndex,
+                                                anchorCenterXInRootPx = cx,
+                                                keyTopInRootPx = topY
+                                            )
+                                        )
+                                    }
+                                } else {
+                                    val upBind = latestSwipeUpBinding
+                                    val downBind = latestSwipeDownBinding
+                                    val nowSwipeUp = upBind != null && dy <= -swipeUpThresholdPx && abs(dy) > abs(dx)
+                                    val nowSwipeDown = downBind != null && dy >= swipeUpThresholdPx && abs(dy) > abs(dx)
+                                    if ((nowSwipeUp != swipeUpArmed || nowSwipeDown != swipeDownArmed) && !longPressFired) {
+                                        swipeUpArmed = nowSwipeUp
+                                        swipeDownArmed = nowSwipeDown
+                                        if (nowSwipeUp && upBind != null) {
+                                            longPressJob?.cancel()
+                                            keyFeedback.onTouchFeedback(HapticTier.GESTURE_CONFIRM, hostView, KeySoundType.NONE, false)
+                                            latestHidePreview(previewToken)
+                                            val b = upBind.compactKeycapBadge().ifEmpty { upBind.displayBadge() }
+                                            if (b.isNotEmpty()) previewToken = latestShowPreview(b, cx, topY)
+                                        } else if (nowSwipeDown && downBind != null) {
+                                            longPressJob?.cancel()
+                                            keyFeedback.onTouchFeedback(HapticTier.GESTURE_CONFIRM, hostView, KeySoundType.NONE, false)
+                                            latestHidePreview(previewToken)
+                                            val b = downBind.compactKeycapBadge().ifEmpty { downBind.displayBadge() }
+                                            if (b.isNotEmpty()) previewToken = latestShowPreview(b, cx, topY)
+                                        }
+                                    }
+                                    if (abs(dx) > keySizePx.width * 1.4f && !nowSwipeUp && !nowSwipeDown && !longPressFired) {
+                                        cancelled = true
+                                        longPressJob?.cancel()
+                                    }
+                                }
+                                change.consume()
                             }
-                            if (abs(dx) > keySizePx.width * 1.4f && !nowSwipe) {
-                                cancelled = true
+                        } finally {
+                            longPressJob?.cancel()
+                            pressed = false
+                            if (stripActive) {
+                                latestUpdateStrip(null)
                             }
-                            change.consume()
                         }
 
-                        longPressJob.cancel()
-                        pressed = false
-                        val triggerSecondary = swipeUpArmed && !longPressFired
+                        val triggerUp = swipeUpArmed && !longPressFired
+                        val triggerDown = swipeDownArmed && !longPressFired
                         swipeUpArmed = false
-                        if (!longPressFired && !cancelled) {
-                            if (triggerSecondary) {
-                                latestOnSecondary()
-                            } else {
-                                latestOnTap()
+                        swipeDownArmed = false
+                        if (stripActive && stripSpec != null) {
+                            val chosen = stripSpec.first.getOrNull(stripSelectedIndex).orEmpty()
+                            if (chosen.isNotEmpty()) {
+                                latestOnSecondaryCommit(chosen)
+                            }
+                        } else if (!longPressFired && !cancelled) {
+                            val upBind = latestSwipeUpBinding
+                            val downBind = latestSwipeDownBinding
+                            when {
+                                triggerUp && upBind != null -> latestOnExecuteGesture(upBind)
+                                triggerDown && downBind != null -> latestOnExecuteGesture(downBind)
+                                else -> latestOnTap()
                             }
                         }
                         launch {
@@ -917,32 +1349,53 @@ private fun T9DigitCharKey(
                 .background(if (pressed) palette.capsuleSelectedBg else palette.keyCapBg)
                 .border(0.6.dp, palette.keyBorder.copy(alpha = 0.7f), RoundedCornerShape(T9_KEY_CORNER))
         ) {
-            // Top-center subtle digit badge (hinting swipe-up / long-press digit)
-            Text(
-                text = spec.digit,
-                fontSize = (11.2f * metrics.keyFontScale).sp,
-                fontWeight = if (swipeUpArmed) FontWeight.Bold else FontWeight.Medium,
-                color = if (swipeUpArmed) palette.primaryMicSolid else palette.keyTextMuted.copy(alpha = 0.80f),
-                maxLines = 1,
-                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 2.5.dp)
-            )
+            if (topBadgeText.isNotEmpty()) {
+                Text(
+                    text = topBadgeText,
+                    fontSize = (11.2f * metrics.keyFontScale).sp,
+                    fontWeight = if (swipeUpArmed) FontWeight.Bold else FontWeight.Medium,
+                    color = if (swipeUpArmed) palette.primaryMicSolid else palette.keyTextMuted.copy(alpha = 0.80f),
+                    maxLines = 1,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 2.5.dp)
+                )
+            }
 
             // Center main letters / delimiter label
+            val baseMainSp = when {
+                spec.isDelimiterKey -> 15.8f
+                primaryText.length >= 4 && metrics.keyFontScale > 1.05f -> 16.8f
+                else -> 18.5f
+            }
             Text(
                 text = primaryText,
-                fontSize = ((if (spec.isDelimiterKey) 15.8f else 18.5f) * metrics.keyFontScale).sp,
+                fontSize = (baseMainSp * metrics.keyFontScale).sp,
                 fontWeight = FontWeight.SemiBold,
                 color = if (spec.isDelimiterKey && isComposing) palette.primaryMicSolid else palette.keyTextPrimary,
                 maxLines = 1,
-                letterSpacing = if (spec.isDelimiterKey) 0.sp else 0.6.sp,
+                softWrap = false,
+                letterSpacing = if (spec.isDelimiterKey || primaryText.length >= 4) 0.sp else 0.6.sp,
                 style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .padding(top = 6.5.dp)
+                    .padding(top = if (topBadgeText.isNotEmpty()) 6.5.dp else 0.dp)
             )
+
+            if (bottomBadgeText.isNotEmpty()) {
+                Text(
+                    text = bottomBadgeText,
+                    fontSize = (9.2f * metrics.keyFontScale).sp,
+                    fontWeight = if (swipeDownArmed) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (swipeDownArmed) palette.primaryMicSolid else palette.keyTextMuted.copy(alpha = 0.80f),
+                    maxLines = 1,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(bottom = 2.dp, end = 3.5.dp)
+                )
+            }
         }
     }
 }
@@ -953,7 +1406,15 @@ private fun T9SpaceKey(
     isComposing: Boolean,
     spaceLongPressAction: SpaceLongPressAction = SpaceLongPressAction.VOICE_HOLD,
     isInPlaceVoiceActive: Boolean = false,
+    rootOriginInWindow: Offset = Offset.Zero,
+    onShowPreview: (String, Float, Float) -> Long = { _, _, _ -> 0L },
+    onHidePreview: (Long) -> Unit = {},
     onTapSpace: () -> Unit,
+    swipeUpBinding: KeyGestureBinding? = null,
+    swipeDownBinding: KeyGestureBinding? = null,
+    longPressBinding: KeyGestureBinding? = null,
+    keycapBadgeMode: KeycapBadgeMode = KeycapBadgeMode.SWIPE_UP,
+    onExecuteGesture: (KeyGestureBinding) -> Unit = {},
     onMoveCursorByStep: (Int) -> Unit,
     onHoldStartInPlaceVoice: (() -> Unit)? = null,
     onHoldReleaseInPlaceVoice: (() -> Unit)? = null,
@@ -966,18 +1427,45 @@ private fun T9SpaceKey(
     val density = LocalDensity.current
     val slideActivatePx = with(density) { ImeLogic.SPACE_CURSOR_SLIDE_ACTIVATE_DP.dp.toPx() }
     val stepPx = with(density) { ImeLogic.SPACE_CURSOR_SLIDE_STEP_DP.dp.toPx() }
+    val swipeUpThresholdPx = with(density) { 18.dp.toPx() }
     val latestTap by rememberUpdatedState(onTapSpace)
+    val latestSwipeUpBinding by rememberUpdatedState(swipeUpBinding)
+    val latestSwipeDownBinding by rememberUpdatedState(swipeDownBinding)
+    val latestLongPressBinding by rememberUpdatedState(longPressBinding)
+    val latestExecuteGesture by rememberUpdatedState(onExecuteGesture)
     val latestMove by rememberUpdatedState(onMoveCursorByStep)
     val latestComposing by rememberUpdatedState(isComposing)
     val latestSpaceAction by rememberUpdatedState(spaceLongPressAction)
     val latestOnHoldStartVoice by rememberUpdatedState(onHoldStartInPlaceVoice)
     val latestOnHoldReleaseVoice by rememberUpdatedState(onHoldReleaseInPlaceVoice)
+    val latestShowPreview by rememberUpdatedState(onShowPreview)
+    val latestHidePreview by rememberUpdatedState(onHidePreview)
+    val latestRootOrigin by rememberUpdatedState(rootOriginInWindow)
     var pressed by remember { mutableStateOf(false) }
     var isCursorSliding by remember { mutableStateOf(false) }
     var isVoiceHolding by remember { mutableStateOf(false) }
+    var swipeUpArmed by remember { mutableStateOf(false) }
+    var swipeDownArmed by remember { mutableStateOf(false) }
+    var keyOriginInWindow by remember { mutableStateOf(Offset.Zero) }
+    var keySizePx by remember { mutableStateOf(IntSize.Zero) }
+
+    val topBadgeText = when (keycapBadgeMode) {
+        KeycapBadgeMode.SWIPE_UP -> swipeUpBinding?.compactKeycapBadge().orEmpty()
+        KeycapBadgeMode.LONG_PRESS -> longPressBinding?.takeIf { it.type != KeyGestureActionType.SPACE_DEFAULT_HOLD }?.compactKeycapBadge().orEmpty()
+        KeycapBadgeMode.NONE -> ""
+    }
+    val bottomBadgeText = if (keycapBadgeMode != KeycapBadgeMode.NONE) {
+        swipeDownBinding?.compactKeycapBadge().orEmpty()
+    } else {
+        ""
+    }
 
     Box(
         modifier = modifier
+            .onGloballyPositioned { coords ->
+                keyOriginInWindow = coords.positionInWindow()
+                keySizePx = coords.size
+            }
             .pointerInput(Unit) {
                 coroutineScope {
                     val outerScope = this
@@ -988,27 +1476,51 @@ private fun T9SpaceKey(
                         keyFeedback.onTouchFeedback(HapticTier.FUNCTION_KEY, view, KeySoundType.SPACEBAR, true)
                         isCursorSliding = false
                         isVoiceHolding = false
-                        val startX = down.position.x
-                        var lastX = startX
+                        swipeUpArmed = false
+                        swipeDownArmed = false
+                        val startPos = down.position
+                        var lastX = startPos.x
                         var accumDx = 0f
                         var didSlide = false
                         var holdTriggered = false
                         var voiceHoldStarted = false
                         var voiceHoldReleased = false
+                        var swipePreviewToken = 0L
 
-                        val holdJob: Job? = if (
-                            !latestComposing &&
-                            latestSpaceAction == SpaceLongPressAction.VOICE_HOLD &&
-                            latestOnHoldStartVoice != null
-                        ) {
+                        val lpBind = latestLongPressBinding
+                        val useDefaultVoiceHold = lpBind != null && lpBind.type == KeyGestureActionType.SPACE_DEFAULT_HOLD
+                        val holdJob: Job? = if (useDefaultVoiceHold) {
+                            if (
+                                !latestComposing &&
+                                latestSpaceAction == SpaceLongPressAction.VOICE_HOLD &&
+                                latestOnHoldStartVoice != null
+                            ) {
+                                outerScope.launch {
+                                    delay(ImeLogic.SPACE_VOICE_HOLD_MS)
+                                    if (!didSlide && !swipeUpArmed && !swipeDownArmed && !holdTriggered && !latestComposing) {
+                                        holdTriggered = true
+                                        voiceHoldStarted = true
+                                        isVoiceHolding = true
+                                        keyFeedback.onTouchFeedback(HapticTier.MIC_STRONG, view, KeySoundType.NONE, false)
+                                        latestOnHoldStartVoice?.invoke()
+                                    }
+                                }
+                            } else {
+                                null
+                            }
+                        } else if (lpBind != null && lpBind.isEnabled) {
                             outerScope.launch {
-                                delay(ImeLogic.SPACE_VOICE_HOLD_MS)
-                                if (!didSlide && !holdTriggered && !latestComposing) {
+                                delay(ImeLogic.SECONDARY_KEY_LONG_PRESS_MS)
+                                if (!didSlide && !swipeUpArmed && !swipeDownArmed && !holdTriggered) {
                                     holdTriggered = true
-                                    voiceHoldStarted = true
-                                    isVoiceHolding = true
-                                    keyFeedback.onTouchFeedback(HapticTier.MIC_STRONG, view, KeySoundType.NONE, false)
-                                    latestOnHoldStartVoice?.invoke()
+                                    keyFeedback.onTouchFeedback(HapticTier.GESTURE_CONFIRM, view, KeySoundType.NONE, false)
+                                    val cx = (keyOriginInWindow.x - latestRootOrigin.x) + keySizePx.width / 2f
+                                    val topY = keyOriginInWindow.y - latestRootOrigin.y
+                                    val b = lpBind.compactKeycapBadge().ifEmpty { lpBind.displayBadge() }
+                                    if (b.isNotEmpty()) {
+                                        swipePreviewToken = latestShowPreview(b, cx, topY)
+                                    }
+                                    latestExecuteGesture(lpBind)
                                 }
                             }
                         } else {
@@ -1023,11 +1535,44 @@ private fun T9SpaceKey(
                                     change.consume()
                                     break
                                 }
-                                if (!latestComposing && !holdTriggered) {
-                                    val totalDx = change.position.x - startX
-                                    val deltaX = change.position.x - lastX
-                                    lastX = change.position.x
-                                    if (!didSlide && abs(totalDx) >= slideActivatePx) {
+                                val totalDx = change.position.x - startPos.x
+                                val totalDy = change.position.y - startPos.y
+                                val deltaX = change.position.x - lastX
+                                lastX = change.position.x
+
+                                if (!didSlide && !holdTriggered) {
+                                    val upBind = latestSwipeUpBinding
+                                    val downBind = latestSwipeDownBinding
+                                    val nowSwipeUp = upBind != null && totalDy <= -swipeUpThresholdPx && abs(totalDy) > abs(totalDx) * 1.15f
+                                    val nowSwipeDown = downBind != null && totalDy >= swipeUpThresholdPx && abs(totalDy) > abs(totalDx) * 1.15f
+                                    if (nowSwipeUp != swipeUpArmed || nowSwipeDown != swipeDownArmed) {
+                                        swipeUpArmed = nowSwipeUp
+                                        swipeDownArmed = nowSwipeDown
+                                        if (nowSwipeUp && upBind != null) {
+                                            holdJob?.cancel()
+                                            keyFeedback.onTouchFeedback(HapticTier.GESTURE_CONFIRM, view, KeySoundType.NONE, false)
+                                            val cx = (keyOriginInWindow.x - latestRootOrigin.x) + keySizePx.width / 2f
+                                            val topY = keyOriginInWindow.y - latestRootOrigin.y
+                                            latestHidePreview(swipePreviewToken)
+                                            val b = upBind.compactKeycapBadge().ifEmpty { upBind.displayBadge() }
+                                            if (b.isNotEmpty()) swipePreviewToken = latestShowPreview(b, cx, topY)
+                                        } else if (nowSwipeDown && downBind != null) {
+                                            holdJob?.cancel()
+                                            keyFeedback.onTouchFeedback(HapticTier.GESTURE_CONFIRM, view, KeySoundType.NONE, false)
+                                            val cx = (keyOriginInWindow.x - latestRootOrigin.x) + keySizePx.width / 2f
+                                            val topY = keyOriginInWindow.y - latestRootOrigin.y
+                                            latestHidePreview(swipePreviewToken)
+                                            val b = downBind.compactKeycapBadge().ifEmpty { downBind.displayBadge() }
+                                            if (b.isNotEmpty()) swipePreviewToken = latestShowPreview(b, cx, topY)
+                                        } else if (swipePreviewToken != 0L) {
+                                            latestHidePreview(swipePreviewToken)
+                                            swipePreviewToken = 0L
+                                        }
+                                    }
+                                }
+
+                                if (!latestComposing && !holdTriggered && !swipeUpArmed && !swipeDownArmed) {
+                                    if (!didSlide && abs(totalDx) >= slideActivatePx && abs(totalDx) >= abs(totalDy)) {
                                         didSlide = true
                                         isCursorSliding = true
                                         holdJob?.cancel()
@@ -1055,8 +1600,23 @@ private fun T9SpaceKey(
                                 latestOnHoldReleaseVoice?.invoke()
                             }
                         }
-                        if (!didSlide && !holdTriggered) {
-                            latestTap()
+                        val commitUp = swipeUpArmed && !didSlide && !holdTriggered
+                        val commitDown = swipeDownArmed && !didSlide && !holdTriggered
+                        swipeUpArmed = false
+                        swipeDownArmed = false
+                        if (swipePreviewToken != 0L) {
+                            val tok = swipePreviewToken
+                            outerScope.launch {
+                                delay(70L)
+                                latestHidePreview(tok)
+                            }
+                        }
+                        val upBind = latestSwipeUpBinding
+                        val downBind = latestSwipeDownBinding
+                        when {
+                            commitUp && upBind != null -> latestExecuteGesture(upBind)
+                            commitDown && downBind != null -> latestExecuteGesture(downBind)
+                            !didSlide && !holdTriggered -> latestTap()
                         }
                     }
                 }
@@ -1095,6 +1655,32 @@ private fun T9SpaceKey(
                 .border(0.6.dp, borderColor, RoundedCornerShape(T9_KEY_CORNER)),
             contentAlignment = Alignment.Center
         ) {
+            if (!activeSpaceVoice && !isCursorSliding && topBadgeText.isNotEmpty()) {
+                Text(
+                    text = topBadgeText,
+                    fontSize = (10.5f * metrics.keyFontScale).sp,
+                    fontWeight = if (swipeUpArmed) FontWeight.Bold else FontWeight.Medium,
+                    color = if (swipeUpArmed) palette.primaryMicSolid else palette.keyTextMuted.copy(alpha = 0.80f),
+                    maxLines = 1,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 2.5.dp, end = 5.dp)
+                )
+            }
+            if (!activeSpaceVoice && !isCursorSliding && bottomBadgeText.isNotEmpty()) {
+                Text(
+                    text = bottomBadgeText,
+                    fontSize = (9.0f * metrics.keyFontScale).sp,
+                    fontWeight = if (swipeDownArmed) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (swipeDownArmed) palette.primaryMicSolid else palette.keyTextMuted.copy(alpha = 0.80f),
+                    maxLines = 1,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(bottom = 2.dp, end = 5.dp)
+                )
+            }
             Text(
                 text = displayLabel,
                 fontSize = ((if (activeSpaceVoice) 12.0f else 14.2f) * metrics.keyFontScale).sp,
@@ -1112,15 +1698,19 @@ private fun T9SpaceKey(
 private fun T9BackspaceKey(
     onBackspace: () -> Unit,
     onSwipeUpUndo: () -> Unit,
+    onSwipeDownUndo: () -> Unit = onSwipeUpUndo,
+    swipeUpBadge: String = "",
+    swipeDownBadge: String = "",
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
     val density = LocalDensity.current
     val keyFeedback = LocalKeyFeedbackTrigger.current
     val hostView = LocalView.current
-    val swipeUpPx = with(density) { 18.dp.toPx() }
+    val swipeThresholdPx = with(density) { 18.dp.toPx() }
     val latestBackspace by rememberUpdatedState(onBackspace)
-    val latestUndo by rememberUpdatedState(onSwipeUpUndo)
+    val latestSwipeUp by rememberUpdatedState(onSwipeUpUndo)
+    val latestSwipeDown by rememberUpdatedState(onSwipeDownUndo)
     var pressed by remember { mutableStateOf(false) }
 
     Box(
@@ -1132,11 +1722,11 @@ private fun T9BackspaceKey(
                         down.consume()
                         pressed = true
                         keyFeedback.onTouchFeedback(HapticTier.FUNCTION_KEY, hostView, KeySoundType.DELETE, true)
-                        var didSwipeUp = false
+                        var swipedVertical = BackspaceVerticalSwipe.NONE
                         var didRepeat = false
                         val repeatJob = launch {
                             delay(380L)
-                            while (isActive) {
+                            while (isActive && swipedVertical == BackspaceVerticalSwipe.NONE) {
                                 didRepeat = true
                                 keyFeedback.onTouchFeedback(HapticTier.CURSOR_TICK, hostView, KeySoundType.DELETE, true)
                                 latestBackspace()
@@ -1152,19 +1742,26 @@ private fun T9BackspaceKey(
                             }
                             val dx = change.position.x - down.position.x
                             val dy = change.position.y - down.position.y
-                            if (!didRepeat && !didSwipeUp && dy <= -swipeUpPx && abs(dy) > abs(dx)) {
-                                didSwipeUp = true
-                                repeatJob.cancel()
-                                keyFeedback.onTouchFeedback(HapticTier.GESTURE_CONFIRM, hostView, KeySoundType.NONE, false)
+                            if (!didRepeat && swipedVertical == BackspaceVerticalSwipe.NONE) {
+                                val classified = ImeLogic.classifyBackspaceVerticalSwipe(
+                                    dxPx = dx,
+                                    dyPx = dy,
+                                    thresholdPx = swipeThresholdPx
+                                )
+                                if (classified != BackspaceVerticalSwipe.NONE) {
+                                    swipedVertical = classified
+                                    repeatJob.cancel()
+                                    keyFeedback.onTouchFeedback(HapticTier.GESTURE_CONFIRM, hostView, KeySoundType.NONE, false)
+                                }
                             }
                             change.consume()
                         }
                         repeatJob.cancel()
                         pressed = false
-                        if (didSwipeUp) {
-                            latestUndo()
-                        } else if (!didRepeat) {
-                            latestBackspace()
+                        when (swipedVertical) {
+                            BackspaceVerticalSwipe.SWIPE_UP -> latestSwipeUp()
+                            BackspaceVerticalSwipe.SWIPE_DOWN -> latestSwipeDown()
+                            BackspaceVerticalSwipe.NONE -> if (!didRepeat) latestBackspace()
                         }
                     }
                 }
@@ -1182,6 +1779,32 @@ private fun T9BackspaceKey(
                 .border(0.6.dp, palette.keyBorder.copy(alpha = 0.7f), RoundedCornerShape(T9_KEY_CORNER)),
             contentAlignment = Alignment.Center
         ) {
+            if (swipeUpBadge.isNotEmpty()) {
+                Text(
+                    text = swipeUpBadge,
+                    color = palette.keyTextMuted.copy(alpha = 0.62f),
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 2.dp, end = 3.5.dp)
+                )
+            }
+            if (swipeDownBadge.isNotEmpty()) {
+                Text(
+                    text = swipeDownBadge,
+                    color = palette.keyTextMuted.copy(alpha = 0.62f),
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(bottom = 2.dp, end = 3.5.dp)
+                )
+            }
             Icon(
                 imageVector = TypeFreeIcons.Backspace,
                 contentDescription = "删除",
@@ -1335,14 +1958,121 @@ private fun T9ActionKey(
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
+        val density = LocalDensity.current
+        val resolvedFontSize = (fontSizeSp.toFloat() * metrics.keyFontScale).sp
+        val isSinglePunct = label.length == 1 && label[0] in "，。、：；"
+        val opticalDxPx = if (isSinglePunct) {
+            val fPx = with(density) { resolvedFontSize.toPx() }
+            remember(label, fPx) { computeOpticalHorizontalCenterOffsetPx(label, fPx) }
+        } else 0f
         Text(
             text = label,
-            fontSize = (fontSizeSp.toFloat() * metrics.keyFontScale).sp,
+            fontSize = resolvedFontSize,
             fontWeight = fontWeight,
             color = contentColor,
             maxLines = 1,
-            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+            modifier = Modifier.graphicsLayer { translationX = opticalDxPx }
         )
+    }
+}
+
+private val T9_TOP_NUMBER_DIGITS: List<String> = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+
+@Composable
+private fun T9TopNumberRow(
+    rootOriginInWindow: Offset,
+    onShowPreview: (String, Float, Float) -> Long,
+    onHidePreview: (Long) -> Unit,
+    onCommitDigit: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTypeFreeKeyboardPalette.current
+    val metrics = LocalKeyboardMetrics.current
+    val keyFeedback = LocalKeyFeedbackTrigger.current
+    val hostView = LocalView.current
+    val latestShowPreview by rememberUpdatedState(onShowPreview)
+    val latestHidePreview by rememberUpdatedState(onHidePreview)
+    val latestCommitDigit by rememberUpdatedState(onCommitDigit)
+    val latestRootOrigin by rememberUpdatedState(rootOriginInWindow)
+
+    Row(modifier = modifier) {
+        T9_TOP_NUMBER_DIGITS.forEach { digit ->
+            var pressed by remember { mutableStateOf(false) }
+            var keyOriginInWindow by remember { mutableStateOf(Offset.Zero) }
+            var keySizePx by remember { mutableStateOf(IntSize.Zero) }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .onGloballyPositioned { coords ->
+                        keyOriginInWindow = coords.positionInWindow()
+                        keySizePx = coords.size
+                    }
+                    .pointerInput(digit) {
+                        coroutineScope {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                down.consume()
+                                pressed = true
+                                keyFeedback.onTouchFeedback(HapticTier.ALPHA_KEY, hostView, KeySoundType.STANDARD, true)
+                                val cx = (keyOriginInWindow.x - latestRootOrigin.x) + keySizePx.width / 2f
+                                val topY = keyOriginInWindow.y - latestRootOrigin.y
+                                val previewToken = latestShowPreview(digit, cx, topY)
+                                var cancelled = false
+                                try {
+                                    while (true) {
+                                        val ev = awaitPointerEvent()
+                                        val chg = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                        if (!chg.pressed) {
+                                            chg.consume()
+                                            break
+                                        }
+                                        val dx = chg.position.x - down.position.x
+                                        val dy = chg.position.y - down.position.y
+                                        if (abs(dx) > keySizePx.width * 1.35f || abs(dy) > keySizePx.height * 1.45f) {
+                                            cancelled = true
+                                        }
+                                        chg.consume()
+                                    }
+                                } finally {
+                                    pressed = false
+                                }
+                                if (!cancelled) {
+                                    latestCommitDigit(digit)
+                                }
+                                launch {
+                                    delay(65L)
+                                    latestHidePreview(previewToken)
+                                }
+                            }
+                        }
+                    }
+                    .padding(horizontal = 1.4.dp, vertical = 1.6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(T9_KEY_CORNER))
+                        .background(palette.keyShadow)
+                        .padding(bottom = T9_KEY_RIM)
+                        .clip(RoundedCornerShape(T9_KEY_CORNER))
+                        .background(if (pressed) palette.capsuleSelectedBg else palette.keyCapBg)
+                        .border(0.6.dp, palette.keyBorder.copy(alpha = 0.7f), RoundedCornerShape(T9_KEY_CORNER)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = digit,
+                        fontSize = (16.5f * metrics.keyFontScale).sp,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.keyTextPrimary,
+                        maxLines = 1,
+                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1354,6 +2084,9 @@ fun BuiltInT9KeyboardHost(
     uiState: ImeUiState,
     showKeyPopupPreview: Boolean,
     onAction: (ImeUiAction) -> Unit,
+    showNumberRow: Boolean = false,
+    t9KeyGestureProfile: T9KeyGestureProfile? = null,
+    keycapBadgeMode: KeycapBadgeMode = KeycapBadgeMode.SWIPE_UP,
     backspaceSwipeUpClearEnabled: Boolean = false,
     spaceLongPressAction: SpaceLongPressAction = SpaceLongPressAction.VOICE_HOLD,
     modifier: Modifier = Modifier,
@@ -1380,6 +2113,11 @@ fun BuiltInT9KeyboardHost(
         onSwipeUpBackspaceUndo = {
             onAction(if (backspaceSwipeUpClearEnabled) ImeUiAction.ClearInputBox else ImeUiAction.TriggerUndo)
         },
+        onSwipeDownBackspaceUndo = {
+            onAction(ImeUiAction.TriggerUndo)
+        },
+        swipeUpBackspaceBadge = if (backspaceSwipeUpClearEnabled) tr("清", "Clr", "清") else tr("撤", "Undo", "撤"),
+        swipeDownBackspaceBadge = if (backspaceSwipeUpClearEnabled) tr("撤", "Undo", "撤") else "",
         onEnterOrNewline = { onAction(ImeUiAction.EnterOrNewline) },
         onSwitchToVoice = { onAction(ImeUiAction.SelectTab(KeyboardTabMode.VOICE)) },
         onTapKey1IdlePunctuation = { onAction(ImeUiAction.TapT9Key1Punctuation) },
@@ -1390,6 +2128,10 @@ fun BuiltInT9KeyboardHost(
         onOpenExpressionPanel = { onAction(ImeUiAction.OpenExpressionPanel(it)) },
         inputSessionToken = uiState.inputSessionToken,
         showKeyPopupPreview = showKeyPopupPreview,
+        showNumberRow = showNumberRow,
+        t9KeyGestureProfile = t9KeyGestureProfile,
+        keycapBadgeMode = keycapBadgeMode,
+        onTriggerKeyGesture = { onAction(ImeUiAction.TriggerKeyGesture(it)) },
         modifier = modifier,
         languageKeyAlignment = languageKeyAlignment,
         onNumberLayerStateChanged = onNumberLayerStateChanged,

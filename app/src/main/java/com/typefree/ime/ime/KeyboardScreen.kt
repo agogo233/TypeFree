@@ -162,6 +162,9 @@ fun KeyboardScreen(
             fallback = KeyGestureConfig.defaultProfile(uiState.isFlypyChineseMode, settings.qwertyShowNumberRow)
         )
     }
+    val effectiveT9KeyGestureProfile = remember(settings.customT9KeyGesturesJson) {
+        KeyGestureConfig.t9FromJson(settings.customT9KeyGesturesJson)
+    }
 
     val topDividerColor by animateColorAsState(
         targetValue = when (uiState.voicePhase) {
@@ -229,7 +232,11 @@ fun KeyboardScreen(
                         onClearUnpinned = onClearUnpinnedClipboard, onSaveSelectionToClipboard = onSaveSelectionToClipboard,
                         onEnableClipboard = onEnableClipboard, onOpenClipboardSettings = onOpenClipboardSettings,
                         onClose = onCloseClipboard, onHideKeyboard = onHideKeyboard,
-                        onInsertSpace = onInsertSpace, onBackspace = onBackspace
+                        onInsertSpace = onInsertSpace, onBackspace = onBackspace,
+                        hidePinnedInAll = settings.clipboardHidePinnedInAll,
+                        bottomSymbols = settings.resolvedClipboardBottomSymbols(),
+                        commonPhrases = settings.snippets,
+                        onAction = onAction
                     )
                     uiState.isExpressionPanelOpen -> ExpressionSymbolPanelHost(uiState, settings, onAction)
                     uiState.tabMode == KeyboardTabMode.VOICE && resolvedSubPanel == VoiceSubPanel.ASK_AI_CARD ->
@@ -424,6 +431,7 @@ fun KeyboardScreen(
                                         onInsertPairedSymbol = onInsertPairedSymbol,
                                         onBackspace = onBackspace,
                                         onEnterOrNewline = onEnterOrNewline,
+                                        onAction = onAction,
                                         onHideKeyboard = onHideKeyboard,
                                         onSwitchKeyboard = onSwitchKeyboard,
                                         onShowImePicker = onShowImePicker
@@ -439,6 +447,9 @@ fun KeyboardScreen(
                                         BuiltInT9KeyboardHost(
                                             uiState = uiState,
                                             showKeyPopupPreview = settings.qwertyKeyPopupPreview,
+                                            showNumberRow = settings.qwertyShowNumberRow,
+                                            t9KeyGestureProfile = effectiveT9KeyGestureProfile,
+                                            keycapBadgeMode = settings.keycapBadgeMode,
                                             onAction = onAction,
                                             backspaceSwipeUpClearEnabled = settings.backspaceSwipeUpClearEnabled,
                                             spaceLongPressAction = settings.spaceLongPressAction,
@@ -535,7 +546,7 @@ fun KeyboardScreen(
                                         onReleaseRecording = onMicPressUp,
                                         onFinishHandsFree = onFinishHandsFree,
                                         onCancelRecording = onCancelRecording,
-                                        onBackspace = onBackspace,
+                                        onBackspace = onBackspace, onAction = onAction,
                                         onEnterOrNewline = onEnterOrNewline,
                                         onHideKeyboard = onHideKeyboard,
                                         onSwitchKeyboard = onSwitchKeyboard,

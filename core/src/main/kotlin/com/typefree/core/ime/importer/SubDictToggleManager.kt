@@ -17,36 +17,87 @@ import java.nio.charset.StandardCharsets
  */
 class SubDictToggleManager(
     private val schemaRootDir: File,
+    private val userDir: File? = null,
     private val onReloadSession: (schemaId: String) -> Unit = {}
 ) {
+    constructor(
+        schemaRootDir: File,
+        onReloadSession: (schemaId: String) -> Unit
+    ) : this(
+        schemaRootDir = schemaRootDir,
+        userDir = null,
+        onReloadSession = onReloadSession
+    )
+
     data class SubDictDescriptor(
         val name: String,
         val displayName: String,
         val isBuiltIn: Boolean,
         val enabled: Boolean,
-        val relativePath: String
+        val relativePath: String,
+        val entryCount: Int = 0
+    )
+
+    data class DictEntryPreview(
+        val word: String,
+        val code: String,
+        val weight: String? = null
+    )
+
+    data class DictPreviewPage(
+        val totalCount: Int,
+        val matchedCount: Int,
+        val entries: List<DictEntryPreview>,
+        val isBinaryOnly: Boolean = false
     )
 
     private val schemaStates = HashMap<String, LinkedHashMap<String, Boolean>>()
-    private val loadedSchemas = HashSet<String>()
+    private val loadedCustomSignatures = HashMap<String, String>()
 
     private fun stateMap(schemaId: String): LinkedHashMap<String, Boolean> {
         return schemaStates.getOrPut(schemaId) { LinkedHashMap() }
     }
 
+    private fun resolveCustomFileForRead(schemaId: String): File {
+        val sharedCustom = File(schemaRootDir, "$schemaId.custom.yaml")
+        if (sharedCustom.isFile) return sharedCustom
+        val userCustom = userDir?.let { File(it, "$schemaId.custom.yaml") }
+        return if (userCustom != null && userCustom.isFile) userCustom else sharedCustom
+    }
+
+    private fun computeCustomSignature(file: File): String {
+        return if (file.isFile) "${file.lastModified()}:${file.length()}" else "missing"
+    }
+
     private fun ensureLoadedFromDisk(schemaId: String) {
-        if (schemaId.isBlank() || !loadedSchemas.add(schemaId)) return
-        val customFile = File(schemaRootDir, "$schemaId.custom.yaml")
+        if (schemaId.isBlank()) return
+        val customFile = resolveCustomFileForRead(schemaId)
+        val sig = computeCustomSignature(customFile)
+        val prevSig = loadedCustomSignatures[schemaId]
+        if (prevSig == sig) return
+        loadedCustomSignatures[schemaId] = sig
+
+        val enabledSubDicts = stateMap(schemaId)
         if (!customFile.isFile) return
         val text = runCatching { customFile.readText(StandardCharsets.UTF_8) }.getOrDefault("")
         if (text.isEmpty()) return
 
-        val enabledSubDicts = stateMap(schemaId)
-        if (text.contains("table_translator@custom_phraseQMZ") && "flypy_full" !in enabledSubDicts) {
+        enabledSubDicts.clear()
+        val fullDisabledByNewPatch = FULL_CODE_DISABLE_PATCH_REGEX.containsMatchIn(text)
+        val fullDisabledByLegacyPatch = text.contains("table_translator@custom_phraseQMZ")
+        if (fullDisabledByNewPatch || fullDisabledByLegacyPatch) {
             enabledSubDicts["flypy_full"] = false
         }
-        val extDictRegex = Regex("""^\s*"ext_dict_\d+/dictionary":\s*(.+?)\s*$""", RegexOption.MULTILINE)
-        extDictRegex.findAll(text).forEach { match ->
+        val userDictRegex = Regex("""^\s*"ext_dict_\d+/user_dict":\s*(.+?)\s*$""", RegexOption.MULTILINE)
+        userDictRegex.findAll(text).forEach { match ->
+            val dictName = match.groupValues[1].trim().trim('"', '\'')
+            if (dictName.isNotEmpty() && dictName !in enabledSubDicts) {
+                enabledSubDicts[dictName] = true
+            }
+        }
+        // Backward compatibility with legacy v4.0.1 `"ext_dict_N/dictionary": ext/...` patches
+        val legacyDictRegex = Regex("""^\s*"ext_dict_\d+/dictionary":\s*(.+?)\s*$""", RegexOption.MULTILINE)
+        legacyDictRegex.findAll(text).forEach { match ->
             val dictName = match.groupValues[1].trim().trim('"', '\'')
             if (dictName.isNotEmpty() && dictName !in enabledSubDicts) {
                 enabledSubDicts[dictName] = true
@@ -84,20 +135,33 @@ class SubDictToggleManager(
         val result = ArrayList<SubDictDescriptor>()
 
         val fullDictFile = File(schemaRootDir, "flypy_full.dict.yaml")
+        val fullTxtFile = File(schemaRootDir, "flypy_full.txt").takeIf { it.isFile }
+            ?: userDir?.let { File(it, "flypy_full.txt") }?.takeIf { it.isFile }
         val fullBinFile = File(schemaRootDir, "build/flypy_full.table.bin")
         val hasFlypyFull = fullDictFile.isFile ||
+            fullTxtFile != null ||
             fullBinFile.isFile ||
             (schemaId == "flypy" && File(schemaRootDir, "flypy.schema.yaml").let { f ->
                 f.isFile && runCatching { f.readText(StandardCharsets.UTF_8) }.getOrDefault("").contains("flypy_full")
             })
         if (hasFlypyFull) {
+            val readableFull = when {
+                fullDictFile.isFile -> fullDictFile
+                fullTxtFile != null -> fullTxtFile
+                else -> null
+            }
             result.add(
                 SubDictDescriptor(
                     name = "flypy_full",
                     displayName = "全码字词库 (flypy_full)",
                     isBuiltIn = true,
                     enabled = isSubDictEnabled("flypy_full", defaultEnabled = true, schemaId = schemaId),
-                    relativePath = if (fullDictFile.isFile) "flypy_full.dict.yaml" else "build/flypy_full.table.bin"
+                    relativePath = when {
+                        fullDictFile.isFile -> "flypy_full.dict.yaml"
+                        fullTxtFile != null -> "flypy_full.txt"
+                        else -> "build/flypy_full.table.bin"
+                    },
+                    entryCount = readableFull?.let { countDictFileEntries(it) } ?: 0
                 )
             )
         }
@@ -117,7 +181,8 @@ class SubDictToggleManager(
                             displayName = stem,
                             isBuiltIn = false,
                             enabled = isSubDictEnabled(dictName, defaultEnabled = false, schemaId = schemaId),
-                            relativePath = "ext/${dictFile.name}"
+                            relativePath = "ext/${dictFile.name}",
+                            entryCount = countDictFileEntries(dictFile)
                         )
                     )
                 }
@@ -140,6 +205,7 @@ class SubDictToggleManager(
         extDir.mkdirs()
         val targetFile = File(extDir, "$sanitizedStem.dict.yaml")
         targetFile.writeText(normalizedContent, StandardCharsets.UTF_8)
+        writeStableDbTxtForExtDict(dictName, normalizedContent)
 
         setSubDictEnabled(schemaId, dictName, true)
         return SubDictDescriptor(
@@ -147,8 +213,73 @@ class SubDictToggleManager(
             displayName = sanitizedStem,
             isBuiltIn = false,
             enabled = true,
-            relativePath = "ext/$sanitizedStem.dict.yaml"
+            relativePath = "ext/$sanitizedStem.dict.yaml",
+            entryCount = countDictFileEntries(targetFile)
         )
+    }
+
+    fun previewSubDict(
+        subDictName: String,
+        query: String = "",
+        limit: Int = 500
+    ): DictPreviewPage {
+        val clean = subDictName.trim()
+        if (clean == "flypy_full") {
+            val candidates = listOfNotNull(
+                File(schemaRootDir, "flypy_full.dict.yaml"),
+                File(schemaRootDir, "flypy_full.txt"),
+                userDir?.let { File(it, "flypy_full.txt") }
+            )
+            val textFile = candidates.firstOrNull { it.isFile }
+            if (textFile != null) {
+                return previewDictFile(textFile, query = query, limit = limit)
+            }
+            val binExists = File(schemaRootDir, "build/flypy_full.table.bin").isFile
+            return DictPreviewPage(
+                totalCount = 0,
+                matchedCount = 0,
+                entries = emptyList(),
+                isBinaryOnly = binExists
+            )
+        }
+        if (!clean.startsWith("ext/")) {
+            return DictPreviewPage(0, 0, emptyList())
+        }
+        val stem = clean.removePrefix("ext/").removeSuffix(".dict.yaml").trim()
+        if (stem.isEmpty() || stem.contains('/') || stem.contains('\\') || stem.contains("..")) {
+            return DictPreviewPage(0, 0, emptyList())
+        }
+        val yamlFile = File(schemaRootDir, "ext/$stem.dict.yaml")
+        if (yamlFile.isFile) {
+            return previewDictFile(yamlFile, query = query, limit = limit)
+        }
+        val txtFile = File(schemaRootDir, "ext/$stem.txt")
+        if (txtFile.isFile) {
+            return previewDictFile(txtFile, query = query, limit = limit)
+        }
+        return DictPreviewPage(0, 0, emptyList())
+    }
+
+    fun removeExtDict(schemaId: String, subDictName: String): Boolean {
+        val clean = subDictName.trim()
+        if (!clean.startsWith("ext/")) return false
+        val stem = clean.removePrefix("ext/").removeSuffix(".dict.yaml").trim()
+        if (stem.isEmpty() || stem.contains('/') || stem.contains('\\') || stem.contains("..")) {
+            return false
+        }
+        ensureLoadedFromDisk(schemaId)
+        val dictKey = "ext/$stem"
+        stateMap(schemaId).remove(dictKey)
+        val yamlFile = File(schemaRootDir, "ext/$stem.dict.yaml")
+        val sharedTxt = File(schemaRootDir, "ext/$stem.txt")
+        val userTxt = userDir?.let { File(it, "ext/$stem.txt") }
+        var deleted = false
+        if (yamlFile.isFile && yamlFile.delete()) deleted = true
+        if (sharedTxt.isFile && sharedTxt.delete()) deleted = true
+        if (userTxt != null && userTxt.isFile) userTxt.delete()
+        writeCustomYamlPatch(schemaId)
+        onReloadSession(schemaId)
+        return deleted
     }
 
     fun loadEnabledExtReverseLookup(schemaId: String = "flypy"): Map<String, List<String>> {
@@ -174,6 +305,195 @@ class SubDictToggleManager(
         return merged
     }
 
+    /**
+     * Loads `code -> [word1, word2, ...]` for all enabled `ext/<stem>.dict.yaml` sub-dictionaries
+     * without filtering `ok*` zero-initial syllables (e.g. Xiaohe `奥特曼 -> oktm`, `思维链 -> swlm`),
+     * so `CodetableEnhancedInputEngine` blocks empty-code reverse-split and merges candidates cleanly.
+     */
+    fun loadEnabledExtCodeToWords(schemaId: String = "flypy"): Map<String, List<String>> {
+        val merged = LinkedHashMap<String, MutableList<String>>()
+        for (descriptor in listAvailableSubDicts(schemaId)) {
+            if (descriptor.isBuiltIn || !descriptor.enabled) continue
+            val dictFile = File(schemaRootDir, descriptor.relativePath)
+            if (!dictFile.isFile) continue
+            runCatching {
+                dictFile.bufferedReader(StandardCharsets.UTF_8).useLines { lines ->
+                    for ((word, code, _) in parseRimeDictBodyRows(lines)) {
+                        val normalizedCode = code.lowercase().trimEnd('\'')
+                        if (word.isEmpty() || normalizedCode.isEmpty()) continue
+                        val dst = merged.getOrPut(normalizedCode) { ArrayList(2) }
+                        if (word !in dst) {
+                            dst.add(word)
+                        }
+                    }
+                }
+            }
+        }
+        return merged
+    }
+
+    /**
+     * Ensures `<schemaId>.custom.yaml` (upgrading legacy `dictionary: ext/...` patches if present)
+     * and `ext/<stem>.txt` `stabledb` tables are synchronized to both `schemaRootDir` and `userDir`
+     * prior to `librime` deployment.
+     */
+    fun syncPreparedFilesForSchema(schemaId: String) {
+        if (schemaId.isBlank()) return
+        ensureLoadedFromDisk(schemaId)
+        val sharedCustom = File(schemaRootDir, "$schemaId.custom.yaml")
+        val userCustom = userDir?.let { File(it, "$schemaId.custom.yaml") }
+        if (!sharedCustom.isFile && (userCustom == null || !userCustom.isFile)) {
+            return
+        }
+        val state = stateMap(schemaId)
+        val hasEnabledExt = state.any { it.key != "flypy_full" && it.value }
+        val fullDisabled = state["flypy_full"] == false
+        val sharedText = if (sharedCustom.isFile) {
+            runCatching { sharedCustom.readText(StandardCharsets.UTF_8) }.getOrDefault("")
+        } else {
+            ""
+        }
+        val userText = if (userCustom != null && userCustom.isFile) {
+            runCatching { userCustom.readText(StandardCharsets.UTF_8) }.getOrDefault("")
+        } else {
+            ""
+        }
+        val hasBrokenMinusPatch = sharedText.contains("engine/translators/-") ||
+            userText.contains("engine/translators/-")
+        val needsLegacyUpgrade = hasBrokenMinusPatch || (hasEnabledExt && !sharedText.contains("/user_dict\":"))
+        val userOutOfSync = userCustom != null &&
+            userCustom.absolutePath != sharedCustom.absolutePath &&
+            (!userCustom.isFile || userText != sharedText)
+
+        if (needsLegacyUpgrade || userOutOfSync || hasEnabledExt || fullDisabled) {
+            writeCustomYamlPatch(schemaId)
+        }
+    }
+
+    private fun writeStableDbTxtForExtDict(dictName: String, dictYamlContent: String? = null) {
+        val cleanName = dictName.trim()
+        if (!cleanName.startsWith("ext/")) return
+        val stem = cleanName.removePrefix("ext/").trim()
+        if (stem.isEmpty() || stem.contains('/') || stem.contains('\\') || stem.contains("..")) return
+
+        val yamlFile = File(schemaRootDir, "ext/$stem.dict.yaml")
+        val rawYaml = dictYamlContent ?: if (yamlFile.isFile) {
+            runCatching { yamlFile.readText(StandardCharsets.UTF_8) }.getOrNull()
+        } else {
+            null
+        } ?: return
+
+        val stableTxtContent = buildString {
+            appendLine("# Rime table")
+            appendLine("# coding: utf-8")
+            appendLine("#@/db_name\t$cleanName")
+            appendLine("#@/db_type\tstabledb")
+            for ((word, code, weight) in parseRimeDictBodyRows(rawYaml.lineSequence())) {
+                if (weight != null) {
+                    appendLine("$word\t$code\t$weight")
+                } else {
+                    appendLine("$word\t$code")
+                }
+            }
+        }
+        val sharedTxt = File(schemaRootDir, "ext/$stem.txt")
+        sharedTxt.parentFile?.mkdirs()
+        sharedTxt.writeText(stableTxtContent, StandardCharsets.UTF_8)
+
+        val targetUserDir = userDir
+        if (targetUserDir != null && targetUserDir.absolutePath != schemaRootDir.absolutePath) {
+            val userTxt = File(targetUserDir, "ext/$stem.txt")
+            userTxt.parentFile?.mkdirs()
+            userTxt.writeText(stableTxtContent, StandardCharsets.UTF_8)
+        }
+    }
+
+    private fun ensureStableDbFilesForEnabledExtDicts(extraEnabled: List<String>) {
+        for (extDict in extraEnabled) {
+            if (!extDict.startsWith("ext/")) continue
+            val stem = extDict.removePrefix("ext/").trim()
+            if (stem.isEmpty()) continue
+            val yamlFile = File(schemaRootDir, "ext/$stem.dict.yaml")
+            if (!yamlFile.isFile) continue
+            val sharedTxt = File(schemaRootDir, "ext/$stem.txt")
+            val userTxt = userDir?.takeIf { it.absolutePath != schemaRootDir.absolutePath }
+                ?.let { File(it, "ext/$stem.txt") }
+            val needsWrite = !sharedTxt.isFile ||
+                sharedTxt.lastModified() < yamlFile.lastModified() ||
+                (userTxt != null && (!userTxt.isFile || userTxt.lastModified() < sharedTxt.lastModified()))
+            if (needsWrite) {
+                writeStableDbTxtForExtDict(extDict)
+            }
+        }
+    }
+
+    private fun parseRimeDictBodyRows(lines: Sequence<String>): List<Triple<String, String, String?>> {
+        val rows = ArrayList<Triple<String, String, String?>>()
+        var inYamlHeader = false
+        var isRimeDictYaml = false
+        for (raw in lines) {
+            val clean = raw.removePrefix("\uFEFF")
+            val trimmed = clean.trim()
+            if (trimmed == "---") {
+                inYamlHeader = true
+                isRimeDictYaml = true
+                continue
+            }
+            if (inYamlHeader) {
+                if (trimmed == "...") inYamlHeader = false
+                continue
+            }
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+            val cols = clean.split('\t')
+            if (cols.size < 2) continue
+            val c0 = cols[0].trim()
+            val c1 = cols[1].trim()
+            if (c0.isEmpty() || c1.isEmpty()) continue
+            val (word, code) = if (isRimeDictYaml || !c0.all { it in 'a'..'z' || it in 'A'..'Z' || it == ';' || it == '\'' }) {
+                c0 to c1.lowercase()
+            } else {
+                c1 to c0.lowercase()
+            }
+            val weight = cols.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+            rows.add(Triple(word, code, weight))
+        }
+        return rows
+    }
+
+    private fun resolveFullCodeTranslatorNamespaces(schemaId: String): List<String> {
+        val candidates = listOfNotNull(
+            File(schemaRootDir, "$schemaId.schema.yaml").takeIf { it.isFile },
+            userDir?.let { File(it, "$schemaId.schema.yaml") }?.takeIf { it.isFile }
+        )
+        val found = LinkedHashSet<String>()
+        for (schemaFile in candidates) {
+            val text = runCatching { schemaFile.readText(StandardCharsets.UTF_8) }.getOrNull() ?: continue
+            var currentTopSection: String? = null
+            for (rawLine in text.lineSequence()) {
+                val trimmed = rawLine.trim()
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+                val indent = rawLine.indexOfFirst { !it.isWhitespace() }.let { if (it < 0) 0 else it }
+                if (indent == 0 && trimmed.endsWith(":") && !trimmed.startsWith("-")) {
+                    currentTopSection = trimmed.removeSuffix(":").trim().trim('"', '\'')
+                    continue
+                }
+                val section = currentTopSection ?: continue
+                if (section in NON_TRANSLATOR_TOP_SECTIONS) continue
+                if (trimmed.startsWith("user_dict:") || trimmed.startsWith("dictionary:")) {
+                    val value = trimmed.substringAfter(":").substringBefore("#").trim().trim('"', '\'')
+                    if (value == "flypy_full") {
+                        found.add(section)
+                    }
+                }
+            }
+            if (found.isNotEmpty()) break
+        }
+        if (found.isEmpty()) {
+            found.add(DEFAULT_FULL_CODE_TRANSLATOR_NAMESPACE)
+        }
+        return found.toList()
+    }
+
     private fun writeCustomYamlPatch(schemaId: String) {
         schemaRootDir.mkdirs()
         val customFile = File(schemaRootDir, "$schemaId.custom.yaml")
@@ -183,27 +503,48 @@ class SubDictToggleManager(
             .filter { it.key != "flypy_full" && it.value }
             .map { it.key }
 
+        ensureStableDbFilesForEnabledExtDicts(extraEnabled)
+
         val content = buildString {
             appendLine("# Generated by TypeFree SubDictToggleManager")
-            appendLine("patch:")
-            if (!fullEnabled) {
-                appendLine("  \"engine/translators/-\": table_translator@custom_phraseQMZ")
-            }
-            if (extraEnabled.isNotEmpty()) {
-                appendLine("  \"engine/translators/+\":")
-                extraEnabled.forEachIndexed { idx, _ ->
-                    appendLine("    - table_translator@ext_dict_$idx")
+            if (fullEnabled && extraEnabled.isEmpty()) {
+                appendLine("patch: {}")
+            } else {
+                appendLine("patch:")
+                if (!fullEnabled) {
+                    // librime ConfigCompiler does not support `engine/translators/-` list removal
+                    // (it fails TypeCheckedCopyOnWrite and aborts compiled schema output).
+                    // Disabling `enable_user_dict` + clearing `dictionary` cleanly mutes the
+                    // full-code TableTranslator while keeping the primary codetable untouched.
+                    for (ns in resolveFullCodeTranslatorNamespaces(schemaId)) {
+                        appendLine("  \"$ns/enable_user_dict\": false")
+                        appendLine("  \"$ns/dictionary\": \"\"")
+                    }
                 }
-                extraEnabled.forEachIndexed { idx, extDict ->
-                    val tag = "ext_dict_$idx"
-                    appendLine("  \"$tag/dictionary\": $extDict")
-                    appendLine("  \"$tag/enable_user_dict\": false")
-                    appendLine("  \"$tag/enable_sentence\": false")
-                    appendLine("  \"$tag/initial_quality\": -1")
+                if (extraEnabled.isNotEmpty()) {
+                    appendLine("  \"engine/translators/+\":")
+                    extraEnabled.forEachIndexed { idx, _ ->
+                        appendLine("    - table_translator@ext_dict_$idx")
+                    }
+                    extraEnabled.forEachIndexed { idx, extDict ->
+                        val tag = "ext_dict_$idx"
+                        appendLine("  \"$tag/dictionary\": \"\"")
+                        appendLine("  \"$tag/user_dict\": $extDict")
+                        appendLine("  \"$tag/db_class\": stabledb")
+                        appendLine("  \"$tag/enable_sentence\": false")
+                        appendLine("  \"$tag/enable_completion\": false")
+                        appendLine("  \"$tag/initial_quality\": -1")
+                    }
                 }
             }
         }
         customFile.writeText(content, StandardCharsets.UTF_8)
+        val targetUserDir = userDir
+        if (targetUserDir != null && targetUserDir.absolutePath != schemaRootDir.absolutePath) {
+            targetUserDir.mkdirs()
+            File(targetUserDir, "$schemaId.custom.yaml").writeText(content, StandardCharsets.UTF_8)
+        }
+        loadedCustomSignatures[schemaId] = computeCustomSignature(customFile)
     }
 
     private fun sanitizeFileStem(raw: String): String {
@@ -350,6 +691,121 @@ class SubDictToggleManager(
 
     companion object {
         private const val MAX_EXT_DICT_BYTES = 64L * 1024L * 1024L
+        private const val DEFAULT_FULL_CODE_TRANSLATOR_NAMESPACE = "custom_phraseQMZ"
+        private val NON_TRANSLATOR_TOP_SECTIONS = setOf(
+            "schema", "switches", "engine", "speller", "translator",
+            "reverse_lookup", "punctuator", "key_binder", "recognizer", "menu"
+        )
+        private val FULL_CODE_DISABLE_PATCH_REGEX = Regex(
+            """^\s*"[^"]+/enable_user_dict":\s*false\s*$""",
+            RegexOption.MULTILINE
+        )
+
+        private val VALID_MANDARIN_SYLLABLES: Set<String> = setOf(
+            "a", "ai", "an", "ang", "ao",
+            "ba", "bai", "ban", "bang", "bao", "bei", "ben", "beng", "bi", "bian", "biao", "bie", "bin", "bing", "bo", "bu",
+            "ca", "cai", "can", "cang", "cao", "ce", "cei", "cen", "ceng", "cha", "chai", "chan", "chang", "chao", "che", "chen", "cheng", "chi", "chong", "chou", "chu", "chua", "chuai", "chuan", "chuang", "chui", "chun", "chuo", "ci", "cong", "cou", "cu", "cuan", "cui", "cun", "cuo",
+            "da", "dai", "dan", "dang", "dao", "de", "dei", "den", "deng", "di", "dia", "dian", "diao", "die", "ding", "diu", "dong", "dou", "du", "duan", "dui", "dun", "duo",
+            "e", "ei", "en", "eng", "er",
+            "fa", "fan", "fang", "fei", "fen", "feng", "fiao", "fo", "fou", "fu",
+            "ga", "gai", "gan", "gang", "gao", "ge", "gei", "gen", "geng", "gong", "gou", "gu", "gua", "guai", "guan", "guang", "gui", "gun", "guo",
+            "ha", "hai", "han", "hang", "hao", "he", "hei", "hen", "heng", "hm", "hng", "hong", "hou", "hu", "hua", "huai", "huan", "huang", "hui", "hun", "huo",
+            "ji", "jia", "jian", "jiang", "jiao", "jie", "jin", "jing", "jiong", "jiu", "ju", "juan", "jue", "jun",
+            "ka", "kai", "kan", "kang", "kao", "ke", "kei", "ken", "keng", "kong", "kou", "ku", "kua", "kuai", "kuan", "kuang", "kui", "kun", "kuo",
+            "la", "lai", "lan", "lang", "lao", "le", "lei", "leng", "li", "lia", "lian", "liang", "liao", "lie", "lin", "ling", "liu", "lo", "long", "lou", "lu", "luan", "lue", "lun", "luo", "lv", "lve",
+            "m", "ma", "mai", "man", "mang", "mao", "me", "mei", "men", "meng", "mi", "mian", "miao", "mie", "min", "ming", "miu", "mo", "mou", "mu",
+            "n", "na", "nai", "nan", "nang", "nao", "ne", "nei", "nen", "neng", "ng", "ni", "nia", "nian", "niang", "niao", "nie", "nin", "ning", "niu", "nong", "nou", "nu", "nuan", "nue", "nun", "nuo", "nv", "nve",
+            "o", "ou",
+            "pa", "pai", "pan", "pang", "pao", "pei", "pen", "peng", "pi", "pian", "piao", "pie", "pin", "ping", "po", "pou", "pu",
+            "qi", "qia", "qian", "qiang", "qiao", "qie", "qin", "qing", "qiong", "qiu", "qu", "quan", "que", "qun",
+            "ran", "rang", "rao", "re", "ren", "reng", "ri", "rong", "rou", "ru", "rua", "ruan", "rui", "run", "ruo",
+            "sa", "sai", "san", "sang", "sao", "se", "sen", "seng", "sha", "shai", "shan", "shang", "shao", "she", "shei", "shen", "sheng", "shi", "shou", "shu", "shua", "shuai", "shuan", "shuang", "shui", "shun", "shuo", "si", "song", "sou", "su", "suan", "sui", "sun", "suo",
+            "ta", "tai", "tan", "tang", "tao", "te", "tei", "teng", "ti", "tian", "tiao", "tie", "ting", "tong", "tou", "tu", "tuan", "tui", "tun", "tuo",
+            "wa", "wai", "wan", "wang", "wei", "wen", "weng", "wo", "wu",
+            "xi", "xia", "xian", "xiang", "xiao", "xie", "xin", "xing", "xiong", "xiu", "xu", "xuan", "xue", "xun",
+            "ya", "yan", "yang", "yao", "ye", "yi", "yin", "ying", "yo", "yong", "you", "yu", "yuan", "yue", "yun",
+            "za", "zai", "zan", "zang", "zao", "ze", "zei", "zen", "zeng", "zha", "zhai", "zhan", "zhang", "zhao", "zhe", "zhei", "zhen", "zheng", "zhi", "zhong", "zhou", "zhu", "zhua", "zhuai", "zhuan", "zhuang", "zhui", "zhun", "zhuo", "zi", "zong", "zou", "zu", "zuan", "zui", "zun", "zuo"
+        )
+
+        /**
+         * Splits concatenated Mandarin pinyin such as `"siweilian"` or `"xi'an"` into space-separated
+         * syllables (`"si wei lian"`, `"xi an"`), preferring exact alignment with [expectedSyllableCount]
+         * when `word` is pure CJK so `"lian"` vs `"li an"` disambiguates deterministically.
+         */
+        internal fun normalizeOrSplitPinyinCode(rawCode: String, word: String): String {
+            val cleaned = rawCode.trim().lowercase().replace("ü", "v")
+            if (cleaned.isEmpty()) return ""
+            if (cleaned.contains(' ')) {
+                return cleaned.split(Regex("""\s+""")).filter { it.isNotEmpty() }.joinToString(" ")
+            }
+            val apostropheParts = cleaned.split('\'').map { it.trim() }.filter { it.isNotEmpty() }
+            val cjkCount = word.codePoints().filter { cp ->
+                (cp in 0x4E00..0x9FFF) || (cp in 0x3400..0x4DBF) || (cp in 0x20000..0x2A6DF)
+            }.count().toInt()
+            if (apostropheParts.size > 1 && apostropheParts.all { it in VALID_MANDARIN_SYLLABLES }) {
+                return apostropheParts.joinToString(" ")
+            }
+            if (cjkCount <= 1 && cleaned in VALID_MANDARIN_SYLLABLES) {
+                return cleaned
+            }
+
+            fun segmentPart(s: String, targetCount: Int?): List<String>? {
+                if (s.isEmpty()) return if (targetCount == null || targetCount == 0) emptyList() else null
+                val memo = HashMap<Pair<Int, Int>, List<String>?>()
+                fun dfs(pos: Int, used: Int): List<String>? {
+                    if (targetCount != null && used > targetCount) return null
+                    if (pos == s.length) {
+                        return if (targetCount == null || used == targetCount) emptyList() else null
+                    }
+                    if (targetCount != null) {
+                        val remSyllables = targetCount - used
+                        val remChars = s.length - pos
+                        if (remSyllables <= 0 || remChars < remSyllables || remChars > remSyllables * 6) {
+                            return null
+                        }
+                    }
+                    val key = pos to used
+                    if (memo.containsKey(key)) return memo[key]
+                    val maxLen = minOf(6, s.length - pos)
+                    for (len in maxLen downTo 1) {
+                        val sub = s.substring(pos, pos + len)
+                        if (sub in VALID_MANDARIN_SYLLABLES) {
+                            val rest = dfs(pos + len, used + 1)
+                            if (rest != null) {
+                                val ans = ArrayList<String>(1 + rest.size)
+                                ans.add(sub)
+                                ans.addAll(rest)
+                                memo[key] = ans
+                                return ans
+                            }
+                        }
+                    }
+                    memo[key] = null
+                    return null
+                }
+                return dfs(0, 0)
+            }
+
+            val stripped = cleaned.replace("'", "")
+            if (cjkCount >= 2) {
+                segmentPart(stripped, cjkCount)?.let { return it.joinToString(" ") }
+            }
+            segmentPart(stripped, null)?.let { return it.joinToString(" ") }
+            return cleaned
+        }
+
+        private fun isPureCjkPhrase(word: String): Boolean {
+            if (word.isEmpty()) return false
+            var count = 0
+            val iter = word.codePoints().iterator()
+            while (iter.hasNext()) {
+                val cp = iter.nextInt()
+                val isCjk = (cp in 0x4E00..0x9FFF) || (cp in 0x3400..0x4DBF) || (cp in 0x20000..0x2A6DF)
+                if (!isCjk) return false
+                count++
+            }
+            return count >= 1
+        }
 
         fun normalizeDictOrTsvToRimeYaml(
             sourceFileName: String,
@@ -380,11 +836,12 @@ class SubDictToggleManager(
                 .replace("\r\n", "\n")
                 .replace('\r', '\n')
 
+            val isPinyinMode = targetDictNamePrefix.startsWith("cn_dicts/")
             val dictName = "$targetDictNamePrefix$sanitizedStem"
-            val normalizedContent = if (isDictYaml) {
-                normalizeRimeDictYamlStatic(rawText, dictName, baseName)
+            val normalizedContent = if (isDictYaml || rawText.lineSequence().any { it.trim() == "..." }) {
+                normalizeRimeDictYamlStatic(rawText, dictName, baseName, isPinyinMode = isPinyinMode)
             } else {
-                convertTsvToRimeDictYamlStatic(rawText, dictName, baseName)
+                convertTsvToRimeDictYamlStatic(rawText, dictName, baseName, isPinyinMode = isPinyinMode)
             }
             return sanitizedStem to normalizedContent
         }
@@ -396,7 +853,88 @@ class SubDictToggleManager(
             return replaced.take(64)
         }
 
-        private fun normalizeRimeDictYamlStatic(rawText: String, dictName: String, fileName: String): String {
+        private fun normalizePinyinBodyLine(rawLine: String): String {
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) return rawLine
+            val cols = if (rawLine.contains('\t')) {
+                rawLine.split('\t').map { it.trim() }
+            } else {
+                parseSpaceSeparatedPinyinRow(trimmed)
+            }
+            if (cols.isEmpty() || cols[0].isEmpty()) return rawLine
+            if (cols.size == 1) {
+                return cols[0]
+            }
+            val rawC0 = cols[0]
+            val rawC1 = cols[1]
+            fun looksLikeAsciiCode(s: String): Boolean =
+                s.isNotEmpty() &&
+                    s.any { it in 'a'..'z' || it in 'A'..'Z' } &&
+                    s.all { it in 'a'..'z' || it in 'A'..'Z' || it == ' ' || it == '\'' || it == ';' }
+            val isCodeFirstTab = rawLine.contains('\t') &&
+                looksLikeAsciiCode(rawC0) &&
+                rawC1.any { it.code > 127 } &&
+                !looksLikeAsciiCode(rawC1)
+            val c0 = if (isCodeFirstTab) rawC1 else rawC0
+            val c1 = if (isCodeFirstTab) rawC0 else rawC1
+            // `思维链\t100` (word + weight, no pinyin) -> `思维链\t\t100` so Rime auto-encodes via `8105`!
+            if (c1.isNotEmpty() && c1.all { it.isDigit() }) {
+                return "$c0\t\t$c1"
+            }
+            if (c1.isEmpty()) {
+                val w = cols.getOrNull(2)?.takeIf { it.isNotEmpty() }
+                return if (w != null) "$c0\t\t$w" else c0
+            }
+            val splitCode = normalizeOrSplitPinyinCode(c1, c0)
+            val weight = cols.getOrNull(2)?.takeIf { it.isNotEmpty() }
+            // If `word` is pure CJK (length >= 2) and `splitCode` still has no spaces (unparseable code like a 4-letter Flypy code `swlm`!),
+            // drop the non-pinyin code so `librime` auto-encodes `思维链` cleanly via `8105`!
+            val syllables = splitCode.split(' ').filter { it.isNotEmpty() }
+            val validPinyinSyllables = syllables.isNotEmpty() && syllables.all { it in VALID_MANDARIN_SYLLABLES }
+            if (!validPinyinSyllables && isPureCjkPhrase(c0)) {
+                return if (weight != null && weight.all { it.isDigit() }) "$c0\t\t$weight" else c0
+            }
+            return if (weight != null) "$c0\t$splitCode\t$weight" else "$c0\t$splitCode"
+        }
+
+        private fun parseSpaceSeparatedPinyinRow(trimmed: String): List<String> {
+            val tokens = trimmed.split(Regex("""\s+""")).filter { it.isNotEmpty() }
+            if (tokens.size <= 1) return tokens
+            fun isAsciiToken(t: String) = t.any { it in 'a'..'z' || it in 'A'..'Z' } &&
+                t.all { it in 'a'..'z' || it in 'A'..'Z' || it == '\'' }
+            val firstNonCjk = tokens.indexOfFirst { isAsciiToken(it) || it.all(Char::isDigit) }
+            if (firstNonCjk <= 0) {
+                // Check code-first (`si wei lian 思维链 100`)
+                val firstWordIdx = tokens.indexOfFirst { !isAsciiToken(it) && !it.all(Char::isDigit) }
+                if (firstWordIdx > 0 && tokens.subList(0, firstWordIdx).all { isAsciiToken(it) }) {
+                    val code = tokens.subList(0, firstWordIdx).joinToString(" ")
+                    val word = tokens[firstWordIdx]
+                    val weight = tokens.getOrNull(firstWordIdx + 1)?.takeIf { it.all(Char::isDigit) }
+                    return if (weight != null) listOf(word, code, weight) else listOf(word, code)
+                }
+                return listOf(trimmed)
+            }
+            val word = tokens.subList(0, firstNonCjk).joinToString(" ")
+            val rest = tokens.subList(firstNonCjk, tokens.size)
+            if (rest.size == 1 && rest[0].all(Char::isDigit)) {
+                return listOf(word, rest[0])
+            }
+            val trailingWeight = rest.lastOrNull()?.takeIf { rest.size >= 2 && it.all(Char::isDigit) }
+            val codeTokens = if (trailingWeight != null) rest.dropLast(1) else rest
+            return if (codeTokens.all { isAsciiToken(it) }) {
+                val code = codeTokens.joinToString(" ")
+                if (trailingWeight != null) listOf(word, code, trailingWeight) else listOf(word, code)
+            } else {
+                listOf(trimmed)
+            }
+        }
+
+        private fun normalizeRimeDictYamlStatic(
+            rawText: String,
+            dictName: String,
+            fileName: String,
+            isPinyinMode: Boolean = false
+        ): String {
             val lines = rawText.lines()
             val ellipsisIndex = lines.indexOfFirst { it.trim() == "..." }
             if (ellipsisIndex < 0) {
@@ -423,13 +961,44 @@ class SubDictToggleManager(
                 appendLine("...")
                 bodyLines.forEachIndexed { idx, line ->
                     if (idx < bodyLines.lastIndex || line.isNotEmpty()) {
-                        appendLine(line)
+                        appendLine(if (isPinyinMode) normalizePinyinBodyLine(line) else line)
                     }
                 }
             }
         }
 
-        private fun convertTsvToRimeDictYamlStatic(rawText: String, dictName: String, fileName: String): String {
+        private fun convertTsvToRimeDictYamlStatic(
+            rawText: String,
+            dictName: String,
+            fileName: String,
+            isPinyinMode: Boolean = false
+        ): String {
+            if (isPinyinMode) {
+                val pinyinEntries = ArrayList<String>()
+                for (rawLine in rawText.lineSequence()) {
+                    val trimmed = rawLine.trim()
+                    if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+                    val normalized = normalizePinyinBodyLine(rawLine).trim()
+                    if (normalized.isNotEmpty()) {
+                        pinyinEntries.add(normalized)
+                    }
+                }
+                if (pinyinEntries.isEmpty()) {
+                    throw IllegalArgumentException("未检测到有效的词条: $fileName")
+                }
+                return buildString {
+                    appendLine("# Rime dictionary - Imported by TypeFree")
+                    appendLine("# encoding: utf-8")
+                    appendLine("---")
+                    appendLine("name: $dictName")
+                    appendLine("version: \"1.0\"")
+                    appendLine("sort: by_weight")
+                    appendLine("use_preset_vocabulary: false")
+                    appendLine("...")
+                    pinyinEntries.forEach { appendLine(it) }
+                }
+            }
+
             val parsedRows = ArrayList<List<String>>()
             for (rawLine in rawText.lineSequence()) {
                 val trimmed = rawLine.trim()
@@ -531,6 +1100,96 @@ class SubDictToggleManager(
             } catch (_: CharacterCodingException) {
                 String(bytes, Charset.forName("GB18030"))
             }
+        }
+
+        fun countDictFileEntries(file: File): Int {
+            if (!file.isFile) return 0
+            return previewDictFile(file, query = "", limit = 0).totalCount
+        }
+
+        fun previewDictFile(
+            file: File,
+            query: String = "",
+            limit: Int = 500
+        ): DictPreviewPage {
+            if (!file.isFile) return DictPreviewPage(0, 0, emptyList())
+            val q = query.trim().lowercase()
+            val entries = ArrayList<DictEntryPreview>(limit.coerceIn(0, 1000))
+            var totalCount = 0
+            var matchedCount = 0
+
+            fun emitEntry(word: String, code: String, weight: String?) {
+                if (word.isEmpty()) return
+                totalCount++
+                val matches = q.isEmpty() ||
+                    word.lowercase().contains(q) ||
+                    code.lowercase().contains(q)
+                if (matches) {
+                    matchedCount++
+                    if (entries.size < limit) {
+                        entries.add(DictEntryPreview(word = word, code = code, weight = weight))
+                    }
+                }
+            }
+
+            fun isAsciiCodeToken(token: String): Boolean {
+                return token.isNotEmpty() &&
+                    token.any { it in 'a'..'z' || it in 'A'..'Z' } &&
+                    token.all { it in 'a'..'z' || it in 'A'..'Z' || it == ';' || it == '\'' || it == ' ' }
+            }
+
+            runCatching {
+                file.bufferedReader(StandardCharsets.UTF_8).useLines { lines ->
+                    var inYamlHeader = false
+                    var isRimeDictYaml = false
+                    for (raw in lines) {
+                        val clean = raw.removePrefix("\uFEFF")
+                        val trimmed = clean.trim()
+                        if (trimmed == "---") {
+                            inYamlHeader = true
+                            isRimeDictYaml = true
+                            continue
+                        }
+                        if (inYamlHeader) {
+                            if (trimmed == "...") inYamlHeader = false
+                            continue
+                        }
+                        if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+                        val cols = clean.split('\t')
+                        if (cols.size == 1) {
+                            emitEntry(word = cols[0].trim(), code = "", weight = null)
+                            continue
+                        }
+                        val c0 = cols[0].trim()
+                        val c1 = cols[1].trim()
+                        if (isRimeDictYaml) {
+                            val weight = cols.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
+                            emitEntry(word = c0, code = c1, weight = weight)
+                        } else if (isAsciiCodeToken(c0) && !isAsciiCodeToken(c1)) {
+                            val c2 = cols.getOrNull(2)?.trim()
+                            if (cols.size == 3 && !c2.isNullOrEmpty() && c2.all(Char::isDigit)) {
+                                emitEntry(word = c1, code = c0.lowercase(), weight = c2)
+                            } else {
+                                for (w in cols.drop(1)) {
+                                    val wt = w.trim()
+                                    if (wt.isNotEmpty()) {
+                                        emitEntry(word = wt, code = c0.lowercase(), weight = null)
+                                    }
+                                }
+                            }
+                        } else {
+                            val weight = cols.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
+                            emitEntry(word = c0, code = c1, weight = weight)
+                        }
+                    }
+                }
+            }
+
+            return DictPreviewPage(
+                totalCount = totalCount,
+                matchedCount = matchedCount,
+                entries = entries
+            )
         }
     }
 }

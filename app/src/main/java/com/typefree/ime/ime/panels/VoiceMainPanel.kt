@@ -57,6 +57,7 @@ import com.typefree.ime.i18n.AppLang
 import com.typefree.ime.i18n.LocalAppLanguage
 import com.typefree.ime.i18n.tr
 import com.typefree.ime.ime.ImeLogic
+import com.typefree.ime.ime.ImeUiAction
 import com.typefree.ime.ime.ImeUiState
 import com.typefree.ime.ime.KeyboardTabMode
 import com.typefree.ime.ime.LiveWriteUiStatus
@@ -95,7 +96,8 @@ fun VoiceMainPanel(
     onEnterOrNewline: () -> Unit,
     onHideKeyboard: () -> Unit,
     onSwitchKeyboard: () -> Unit,
-    onShowImePicker: () -> Unit
+    onShowImePicker: () -> Unit,
+    onAction: (ImeUiAction) -> Unit = {}
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
     val appLang = LocalAppLanguage.current
@@ -500,10 +502,14 @@ fun VoiceMainPanel(
                 verticalArrangement = Arrangement.spacedBy((6f * s).dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Upper Circle: Repeating Backspace (`42.dp`)
+                // Upper Circle: Repeating Backspace (`42.dp`, swipe-up Clear/Undo + swipe-down Undo)
                 RepeatingCircleBackspaceKey(
                     size = (42f * s).dp,
-                    onBackspace = onBackspace
+                    onBackspace = onBackspace,
+                    onSwipeUpAction = {
+                        onAction(if (settings.backspaceSwipeUpClearEnabled) ImeUiAction.ClearInputBox else ImeUiAction.TriggerUndo)
+                    },
+                    onSwipeDownAction = { onAction(ImeUiAction.TriggerUndo) }
                 )
 
                 // Lower Circle: `@` Quick Punctuation Toggle (`42.dp`)

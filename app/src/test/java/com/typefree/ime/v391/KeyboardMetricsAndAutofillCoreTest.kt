@@ -13,6 +13,10 @@ import com.typefree.ime.data.OneHandedMode
 import com.typefree.ime.data.SecretVault
 import com.typefree.ime.data.SpaceLongPressAction
 import com.typefree.ime.ime.KeyboardMetrics
+import com.typefree.ime.ime.chrome.InlineClipBounds
+import com.typefree.ime.ime.chrome.computeInlineChipClipBounds
+import com.typefree.ime.ime.chrome.computeInlineChipClipRect
+import com.typefree.ime.ime.autofill.InflatedInlineChip
 import com.typefree.ime.ime.autofill.InlineAutofillController
 import com.typefree.ime.ime.autofill.InlineAutofillPlatformAdapter
 import com.typefree.ime.ime.autofill.InlineRequestPlan
@@ -20,6 +24,7 @@ import com.typefree.ime.ime.autofill.InlineSuggestionDescriptor
 import com.typefree.ime.ime.autofill.InlineSuggestionKind
 import com.typefree.ime.ime.autofill.InlineSuggestionSource
 import com.typefree.ime.ime.autofill.JetpackInlineStyleSpec
+import com.typefree.ime.ime.autofill.shouldPinInlineChip
 import com.typefree.ime.ui.screens.ApiConfigBackupHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -633,5 +638,161 @@ class KeyboardMetricsAndAutofillCoreTest {
         )
         assertEquals(0, hiddenNavBar.effectiveBottomInsetPx)
         assertEquals(0, hiddenNavBar.reservedBelowInputPx)
+    }
+
+    @Test
+    fun `Bitwarden inline autofill preserves remote chip width, guards request session, and clipboard bottom symbols roundtrip`() {
+        val controller = InlineAutofillController()
+        val pwdType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        controller.onStartInputSession(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, pwdType)
+        val desc = InlineSuggestionDescriptor(index = 0, kind = InlineSuggestionKind.SUGGESTION)
+        val sid = controller.beginResponseInflation(listOf(desc))
+        assertTrue(controller.onSuggestionInflated(sid, desc, widthPx = 412, heightPx = 87))
+        assertEquals(412, controller.state.value.regularChips.single().widthPx)
+
+        // Subsequent ensureRequestSession must NOT wipe already-inflated or pending suggestions!
+        val keptSid = controller.ensureRequestSession(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, pwdType)
+        assertEquals(sid, keptSid)
+        assertTrue(controller.state.value.hasVisibleSuggestions)
+        assertEquals(412, controller.state.value.regularChips.single().widthPx)
+
+        // Verify TopBar InlineChipAndroidView binds targetWidthPx (never unconditionally clobbering with WRAP_CONTENT)
+        val topBarFile = listOf(
+            java.io.File("src/main/java/com/typefree/ime/ime/chrome/TypeFreeTopBar.kt"),
+            java.io.File("app/src/main/java/com/typefree/ime/ime/chrome/TypeFreeTopBar.kt")
+        ).first { it.exists() }
+        val topBarSrc = topBarFile.readText()
+        assertTrue(
+            "InlineChipAndroidView must preserve remote rendered targetWidthPx",
+            topBarSrc.contains("targetWidthPx: Int") &&
+                topBarSrc.contains("inlineView.layoutParams?.width")
+        )
+
+        // ClipboardBottomSymbols default 18 items + custom editable roundtrip (including newline)
+        assertEquals(18, com.typefree.ime.data.ClipboardBottomSymbols.DEFAULT_SYMBOLS.size)
+        val edited = com.typefree.ime.data.ClipboardBottomSymbols.fromEditableText("， 。 -> \\n @ #")
+        assertEquals(listOf("，", "。", "->", "\n", "@", "#"), edited)
+        assertEquals("↵", com.typefree.ime.data.ClipboardBottomSymbols.displayLabel("\n"))
+        assertEquals("， 。 -> \\n @ #", com.typefree.ime.data.ClipboardBottomSymbols.toEditableText(edited))
+        val settingsWithCustom = AppSettings(clipboardBottomSymbols = edited)
+        assertEquals(edited, settingsWithCustom.resolvedClipboardBottomSymbols())
+        assertEquals(
+            com.typefree.ime.data.ClipboardBottomSymbols.DEFAULT_SYMBOLS,
+            AppSettings(clipboardBottomSymbols = null).resolvedClipboardBottomSymbols()
+        )
+    }
+
+    @Test
+    fun `computeInlineChipClipBounds handles full visibility, edge clipping, offscreen hide, and unmeasured guards`() {
+        // 1. Unmeasured / invalid dimensions -> null (clear clip)
+        assertNull(computeInlineChipClipBounds(scrollX = 0, viewportWidth = 0, childLeft = 0, childWidth = 120, childHeight = 40))
+        assertNull(computeInlineChipClipBounds(scrollX = 0, viewportWidth = 300, childLeft = 0, childWidth = 0, childHeight = 40))
+        assertNull(computeInlineChipClipBounds(scrollX = 0, viewportWidth = 300, childLeft = 0, childWidth = 120, childHeight = 0))
+
+        // 2. Completely inside viewport -> null (no clipping needed)
+        assertNull(computeInlineChipClipBounds(scrollX = 0, viewportWidth = 300, childLeft = 0, childWidth = 120, childHeight = 40))
+        assertNull(computeInlineChipClipBounds(scrollX = 0, viewportWidth = 300, childLeft = 180, childWidth = 120, childHeight = 40))
+        assertNull(computeInlineChipClipBounds(scrollX = 50, viewportWidth = 300, childLeft = 80, childWidth = 100, childHeight = 40))
+        assertNull(computeInlineChipClipRect(scrollX = 50, viewportWidth = 300, childLeft = 80, childWidth = 100, childHeight = 40))
+
+        // 3. Left edge partially clipped
+        assertEquals(
+            InlineClipBounds(left = 30, top = 0, right = 100, bottom = 40),
+            computeInlineChipClipBounds(scrollX = 50, viewportWidth = 300, childLeft = 20, childWidth = 100, childHeight = 40)
+        )
+
+        // 4. Right edge partially clipped
+        assertEquals(
+            InlineClipBounds(left = 0, top = 0, right = 40, bottom = 40),
+            computeInlineChipClipBounds(scrollX = 0, viewportWidth = 300, childLeft = 260, childWidth = 100, childHeight = 40)
+        )
+
+        // 5. Both left & right edges clipped (chip wider than viewport)
+        assertEquals(
+            InlineClipBounds(left = 30, top = 0, right = 110, bottom = 40),
+            computeInlineChipClipBounds(scrollX = 50, viewportWidth = 80, childLeft = 20, childWidth = 200, childHeight = 40)
+        )
+
+        // 6. Completely scrolled out to the left (touching boundary & past boundary) -> empty (0,0,0,0)
+        assertEquals(
+            InlineClipBounds(0, 0, 0, 0),
+            computeInlineChipClipBounds(scrollX = 120, viewportWidth = 300, childLeft = 20, childWidth = 100, childHeight = 40)
+        )
+        assertEquals(
+            InlineClipBounds(0, 0, 0, 0),
+            computeInlineChipClipBounds(scrollX = 200, viewportWidth = 300, childLeft = 20, childWidth = 100, childHeight = 40)
+        )
+
+        // 7. Completely scrolled out to the right (touching boundary & past boundary) -> empty (0,0,0,0)
+        assertEquals(
+            InlineClipBounds(0, 0, 0, 0),
+            computeInlineChipClipBounds(scrollX = 0, viewportWidth = 300, childLeft = 300, childWidth = 100, childHeight = 40)
+        )
+        assertEquals(
+            InlineClipBounds(0, 0, 0, 0),
+            computeInlineChipClipBounds(scrollX = 0, viewportWidth = 300, childLeft = 360, childWidth = 100, childHeight = 40)
+        )
+        assertNotNull(
+            computeInlineChipClipRect(scrollX = 0, viewportWidth = 300, childLeft = 360, childWidth = 100, childHeight = 40)
+        )
+    }
+
+    @Test
+    fun `shouldPinInlineChip routes unpinned Bitwarden vault action and oversized pinned banners into regularChips`() {
+        // 1. Unpinned ACTION chip (e.g. Bitwarden "My Vault" ~200dp wide, isPinned = false) -> regularChips
+        val unpinnedVaultDesc = InlineSuggestionDescriptor(
+            index = 2,
+            kind = InlineSuggestionKind.ACTION,
+            source = InlineSuggestionSource.AUTOFILL,
+            isPinned = false
+        )
+        assertFalse(
+            shouldPinInlineChip(InflatedInlineChip(descriptor = unpinnedVaultDesc, widthPx = 600, heightPx = 87))
+        )
+
+        // 2. Oversized mis-pinned banner (isPinned = true, widthPx = 600 > 87 * 2.2 = 191) -> downgraded to regularChips
+        val widePinnedDesc = InlineSuggestionDescriptor(
+            index = 3,
+            kind = InlineSuggestionKind.ACTION,
+            source = InlineSuggestionSource.AUTOFILL,
+            isPinned = true
+        )
+        assertFalse(
+            shouldPinInlineChip(InflatedInlineChip(descriptor = widePinnedDesc, widthPx = 600, heightPx = 87))
+        )
+
+        // 3. Compact pinned icon (isPinned = true, widthPx = 99 <= 191) -> pinnedActionChips
+        val compactPinnedDesc = InlineSuggestionDescriptor(
+            index = 4,
+            kind = InlineSuggestionKind.ACTION,
+            source = InlineSuggestionSource.AUTOFILL,
+            isPinned = true
+        )
+        assertTrue(
+            shouldPinInlineChip(InflatedInlineChip(descriptor = compactPinnedDesc, widthPx = 99, heightPx = 87))
+        )
+
+        // 4. End-to-end controller partitioning: 2 accounts + unpinned wide Bitwarden Vault + wide mis-pinned + compact pinned icon
+        val controller = InlineAutofillController()
+        val pwdType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        controller.onStartInputSession(Build.VERSION_CODES.UPSIDE_DOWN_CAKE, pwdType)
+        val acct0 = InlineSuggestionDescriptor(index = 0, kind = InlineSuggestionKind.SUGGESTION, isPinned = false)
+        val acct1 = InlineSuggestionDescriptor(index = 1, kind = InlineSuggestionKind.SUGGESTION, isPinned = false)
+        val sid = controller.beginResponseInflation(listOf(acct0, acct1, unpinnedVaultDesc, widePinnedDesc, compactPinnedDesc))
+
+        assertTrue(controller.onSuggestionInflated(sid, acct0, widthPx = 380, heightPx = 87))
+        assertTrue(controller.onSuggestionInflated(sid, acct1, widthPx = 410, heightPx = 87))
+        assertTrue(controller.onSuggestionInflated(sid, unpinnedVaultDesc, widthPx = 600, heightPx = 87))
+        assertTrue(controller.onSuggestionInflated(sid, widePinnedDesc, widthPx = 600, heightPx = 87))
+        assertTrue(controller.onSuggestionInflated(sid, compactPinnedDesc, widthPx = 99, heightPx = 87))
+
+        assertEquals(listOf(0, 1, 2, 3), controller.state.value.regularChips.map { it.descriptor.index })
+        assertEquals(listOf(4), controller.state.value.pinnedActionChips.map { it.descriptor.index })
+
+        // 5. No-match site (only Bitwarden unpinned vault action): enters regularChips so it sits left-aligned cleanly
+        val sid2 = controller.beginResponseInflation(listOf(unpinnedVaultDesc))
+        assertTrue(controller.onSuggestionInflated(sid2, unpinnedVaultDesc, widthPx = 600, heightPx = 87))
+        assertEquals(listOf(2), controller.state.value.regularChips.map { it.descriptor.index })
+        assertTrue(controller.state.value.pinnedActionChips.isEmpty())
     }
 }

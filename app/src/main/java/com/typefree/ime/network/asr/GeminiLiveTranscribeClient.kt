@@ -20,19 +20,17 @@ import okhttp3.WebSocketListener
 import okio.ByteString
 import java.io.IOException
 import java.util.Base64
-import java.util.concurrent.Executors
-import java.util.concurrent.ScheduledExecutorService
-import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
  * Google Gemini Live API real-time streaming transcription client (`BidiGenerateContent` WebSocket).
  *
- * Key low-latency guarantees (`v2.6.1`):
- * 1. **Hot Pre-Handshaked Session Pool (`prewarmSession`)**: Completes TLS 1.3 + WebSocket Upgrade +
- *    `setup -> setupComplete` when the IME keyboard / Playground opens, eliminating ~800-1100ms cold
- *    setup wait on 1-2s short words (auto-evicts after 45s idle).
+ * Key low-latency guarantees:
+ * 1. **On-Demand Cold Handshake with Ordered Setup Buffering**: The WebSocket is opened only when the
+ *    user actually presses the mic (no idle pre-warmed sessions carrying the API key). Audio captured
+ *    before `setupComplete` is buffered in `pendingFrames` and flushed strictly in order under a
+ *    dedicated `sendLock`, so concurrent live frames can never overtake buffered ones.
  * 2. **Voiced-Energy-Aware Tail Tracking (`isVoicedPcmChunk`)**: Trailing 100-300ms ambient silence
  *    frames before finger release never invalidate an already-received `inputTranscription`, allowing
  *    `finishAndAwaitFinal()` to return in `0 ms`.
@@ -51,7 +49,6 @@ class GeminiLiveTranscribeClient(
     internal val postFinalCoalesceMs: Long = DEFAULT_POST_FINAL_COALESCE_MS,
     internal val warmStreamFinishCapMs: Long = DEFAULT_WARM_FINISH_CAP_MS,
     internal val coldStreamFinishCapMs: Long = DEFAULT_COLD_FINISH_CAP_MS,
-    internal val maxPrewarmIdleMs: Long = DEFAULT_MAX_PREWARM_IDLE_MS,
     internal val clockMs: () -> Long = System::currentTimeMillis
 ) : StreamingAsrClient {
 
@@ -62,78 +59,9 @@ class GeminiLiveTranscribeClient(
         val hotwordsCleaned: List<String>
     )
 
-    private data class PrewarmedEntry(
-        val key: SessionSpecKey,
-        val session: GeminiLiveWsSession,
-        val createdAtMs: Long
-    )
-
-    private val poolLock = Any()
-    private var prewarmedEntry: PrewarmedEntry? = null
-
-    override fun prewarmSession(config: SttConfig, hotwords: List<String>) {
-        val apiKey = config.apiKey.trim()
-        if (apiKey.isEmpty() || maxPrewarmIdleMs <= 0L) return
-
-        val key = buildSpecKey(config, apiKey, hotwords)
-        var staleToCancel: GeminiLiveWsSession? = null
-        val createdEntry: PrewarmedEntry
-
-        synchronized(poolLock) {
-            val now = clockMs()
-            val current = prewarmedEntry
-            if (current != null) {
-                val age = now - current.createdAtMs
-                if (current.key == key &&
-                    age in 0 until maxPrewarmIdleMs &&
-                    current.session.isReusableForPrewarm()
-                ) {
-                    return
-                }
-                staleToCancel = current.session
-                prewarmedEntry = null
-            }
-
-            val fresh = createRawWsSession(apiKey, key)
-            createdEntry = PrewarmedEntry(
-                key = key,
-                session = fresh,
-                createdAtMs = now
-            )
-            prewarmedEntry = createdEntry
-        }
-
-        staleToCancel?.cancel()
-
-        if (maxPrewarmIdleMs >= 250L) {
-            idleEvictor.schedule(
-                { evictIfStillSameEntry(createdEntry) },
-                maxPrewarmIdleMs,
-                TimeUnit.MILLISECONDS
-            )
-        }
-    }
-
-    override fun evictPrewarmSession() {
-        val victim = synchronized(poolLock) {
-            prewarmedEntry.also { prewarmedEntry = null }
-        }
-        victim?.session?.cancel()
-    }
-
-    private fun evictIfStillSameEntry(target: PrewarmedEntry) {
-        val shouldCancel = synchronized(poolLock) {
-            if (prewarmedEntry === target) {
-                prewarmedEntry = null
-                true
-            } else {
-                false
-            }
-        }
-        if (shouldCancel) {
-            target.session.cancel()
-        }
-    }
+    // Idle pre-warmed WebSocket sessions were intentionally removed: `prewarmSession` /
+    // `evictPrewarmSession` inherit the no-op defaults from [StreamingAsrClient], so no
+    // API-key-bearing connection is ever opened before the user actually presses the mic.
 
     override fun openSession(
         config: SttConfig,
@@ -145,31 +73,7 @@ class GeminiLiveTranscribeClient(
         }
 
         val key = buildSpecKey(config, apiKey, hotwords)
-        var staleToCancel: GeminiLiveWsSession? = null
-        var claimedWarm: GeminiLiveWsSession? = null
-
-        synchronized(poolLock) {
-            val current = prewarmedEntry
-            prewarmedEntry = null
-            if (current != null) {
-                val age = clockMs() - current.createdAtMs
-                if (current.key == key &&
-                    age in 0 until maxPrewarmIdleMs &&
-                    current.session.tryClaimForRecording()
-                ) {
-                    claimedWarm = current.session
-                } else {
-                    staleToCancel = current.session
-                }
-            }
-        }
-
-        staleToCancel?.cancel()
-        if (claimedWarm != null) {
-            return claimedWarm!!
-        }
-
-        return createRawWsSession(apiKey, key).also { it.tryClaimForRecording() }
+        return createRawWsSession(apiKey, key)
     }
 
     private fun buildSpecKey(
@@ -240,6 +144,13 @@ class GeminiLiveTranscribeClient(
     ) : StreamingAsrSession {
 
         private val lock = Any()
+
+        /**
+         * Serializes every outbound audio / `audioStreamEnd` frame so buffered pre-setup frames are
+         * always flushed before any live frame. Lock order is strictly `sendLock -> lock`; never
+         * acquire [sendLock] while holding [lock].
+         */
+        private val sendLock = Any()
         private val _partialText = MutableStateFlow("")
         override val partialText: StateFlow<String> = _partialText.asStateFlow()
         private val _transcript = MutableStateFlow(LiveTranscript())
@@ -249,7 +160,6 @@ class GeminiLiveTranscribeClient(
         private val pendingFrames = ArrayDeque<ByteArray>()
         private val committedSegments = mutableListOf<String>()
 
-        private var claimed = false
         private var currentInterim: String = ""
         private var silentFramesAfterTranscript: Int = 0
         private var hasUnfinalizedSpeechSinceLastFinal = false
@@ -304,19 +214,6 @@ class GeminiLiveTranscribeClient(
             }
         )
 
-        fun isReusableForPrewarm(): Boolean = synchronized(lock) {
-            !closed && !claimed && !finishRequested && failureError == null
-        }
-
-        fun tryClaimForRecording(): Boolean = synchronized(lock) {
-            if (closed || claimed || finishRequested || failureError != null) {
-                false
-            } else {
-                claimed = true
-                true
-            }
-        }
-
         private fun handleServerJson(ws: WebSocket, rawJson: String) {
             val event = try {
                 parseServerMessage(rawJson)
@@ -326,26 +223,28 @@ class GeminiLiveTranscribeClient(
 
             when (event) {
                 is LiveServerEvent.SetupComplete -> {
-                    val toFlush = mutableListOf<ByteArray>()
-                    var sendEnd = false
-                    synchronized(lock) {
-                        if (closed) return
-                        setupCompleted = true
-                        while (pendingFrames.isNotEmpty()) {
-                            toFlush.add(pendingFrames.removeFirst())
-                        }
-                        if (finishRequested && !streamEndSent) {
-                            streamEndSent = true
-                            sendEnd = true
-                        }
-                    }
-                    for (pcm in toFlush) {
-                        ws.send(buildAudioChunkJson(pcm))
-                    }
-                    if (sendEnd) {
-                        ws.send(buildAudioStreamEndJson())
+                    synchronized(sendLock) {
+                        val toFlush = mutableListOf<ByteArray>()
+                        var sendEnd = false
                         synchronized(lock) {
-                            streamEndSentAtMs = clockMs()
+                            if (closed) return
+                            setupCompleted = true
+                            while (pendingFrames.isNotEmpty()) {
+                                toFlush.add(pendingFrames.removeFirst())
+                            }
+                            if (finishRequested && !streamEndSent) {
+                                streamEndSent = true
+                                sendEnd = true
+                            }
+                        }
+                        for (pcm in toFlush) {
+                            ws.send(buildAudioChunkJson(pcm))
+                        }
+                        if (sendEnd) {
+                            ws.send(buildAudioStreamEndJson())
+                            synchronized(lock) {
+                                streamEndSentAtMs = clockMs()
+                            }
                         }
                     }
                     wakeupChannel.trySend(Unit)
@@ -413,25 +312,27 @@ class GeminiLiveTranscribeClient(
         override fun sendPcmFrame(pcm16Le: ByteArray) {
             if (pcm16Le.isEmpty()) return
             val voiced = isVoicedPcmChunk(pcm16Le)
-            var sendNow = false
-            synchronized(lock) {
-                if (closed || finishRequested) return
-                if (voiced) {
-                    hasUnfinalizedSpeechSinceLastFinal = true
-                    sawExplicitFinalOrCompleteAfterFinish = false
-                    totalVoicedFramesSent += 1
-                    silentFramesAfterTranscript = 0
-                } else if (!hasUnfinalizedSpeechSinceLastFinal && _transcript.value.interim.isNotEmpty()) {
-                    silentFramesAfterTranscript += 1
+            synchronized(sendLock) {
+                var sendNow = false
+                synchronized(lock) {
+                    if (closed || finishRequested) return
+                    if (voiced) {
+                        hasUnfinalizedSpeechSinceLastFinal = true
+                        sawExplicitFinalOrCompleteAfterFinish = false
+                        totalVoicedFramesSent += 1
+                        silentFramesAfterTranscript = 0
+                    } else if (!hasUnfinalizedSpeechSinceLastFinal && _transcript.value.interim.isNotEmpty()) {
+                        silentFramesAfterTranscript += 1
+                    }
+                    if (setupCompleted) {
+                        sendNow = true
+                    } else if (pendingFrames.size < MAX_BUFFERED_SETUP_FRAMES) {
+                        pendingFrames.addLast(pcm16Le)
+                    }
                 }
-                if (setupCompleted) {
-                    sendNow = true
-                } else if (pendingFrames.size < MAX_BUFFERED_SETUP_FRAMES) {
-                    pendingFrames.addLast(pcm16Le)
+                if (sendNow) {
+                    webSocket.send(buildAudioChunkJson(pcm16Le))
                 }
-            }
-            if (sendNow) {
-                webSocket.send(buildAudioChunkJson(pcm16Le))
             }
         }
 
@@ -454,58 +355,65 @@ class GeminiLiveTranscribeClient(
             var sendEndImmediately = false
             var immediateReadyText: String? = null
             var immediateFailure: Throwable? = null
-            val wasSetupDone: Boolean
+            var wasSetupDone = false
 
-            synchronized(lock) {
-                failureError?.let { err ->
-                    immediateFailure = err
-                    wasSetupDone = setupCompleted
-                    return@synchronized
-                }
-                if (closed) {
-                    val salvaged = buildCombinedTranscript()
-                    if (salvaged.isNotBlank()) {
-                        immediateReadyText = salvaged
-                    } else {
-                        immediateFailure = IOException("流式语音会话已取消")
+            synchronized(sendLock) {
+                synchronized(lock) {
+                    failureError?.let { err ->
+                        immediateFailure = err
+                        wasSetupDone = setupCompleted
+                        return@synchronized
                     }
+                    if (closed) {
+                        val salvaged = buildCombinedTranscript()
+                        if (salvaged.isNotBlank()) {
+                            immediateReadyText = salvaged
+                        } else {
+                            immediateFailure = IOException("流式语音会话已取消")
+                        }
+                        wasSetupDone = setupCompleted
+                        return@synchronized
+                    }
+
+                    finishRequested = true
                     wasSetupDone = setupCompleted
-                    return@synchronized
+                    if (setupCompleted && !streamEndSent) {
+                        streamEndSent = true
+                        streamEndSentAtMs = clockMs()
+                        sendEndImmediately = true
+                    }
+
+                    // Fast Path 1: Server already delivered `inputTranscription` final segment and
+                    // subsequent mic slices before finger lift were pure trailing silence -> 0 ms return!
+                    if (setupCompleted &&
+                        !hasUnfinalizedSpeechSinceLastFinal &&
+                        currentInterim.isBlank() &&
+                        committedSegments.isNotEmpty()
+                    ) {
+                        immediateReadyText = buildCombinedTranscript()
+                    } else if (totalVoicedFramesSent == 0 &&
+                        committedSegments.isEmpty() &&
+                        currentInterim.isBlank()
+                    ) {
+                        // Fast Path 2: Zero voiced energy was ever captured (counted for buffered
+                        // pre-setup frames too) -> 0 ms return empty so local VAD handles immediately,
+                        // even when the cold handshake has not reached `setupComplete` yet.
+                        immediateReadyText = ""
+                        if (!setupCompleted) {
+                            closed = true
+                            pendingFrames.clear()
+                        }
+                    }
                 }
 
-                finishRequested = true
-                wasSetupDone = setupCompleted
-                if (setupCompleted && !streamEndSent) {
-                    streamEndSent = true
-                    streamEndSentAtMs = clockMs()
-                    sendEndImmediately = true
-                }
-
-                // Fast Path 1: Server already delivered `inputTranscription` final segment and
-                // subsequent mic slices before finger lift were pure trailing silence -> 0 ms return!
-                if (setupCompleted &&
-                    !hasUnfinalizedSpeechSinceLastFinal &&
-                    currentInterim.isBlank() &&
-                    committedSegments.isNotEmpty()
-                ) {
-                    immediateReadyText = buildCombinedTranscript()
-                } else if (setupCompleted &&
-                    totalVoicedFramesSent == 0 &&
-                    committedSegments.isEmpty() &&
-                    currentInterim.isBlank()
-                ) {
-                    // Fast Path 2: Zero voiced energy was ever sent -> 0 ms return empty so local VAD handles immediately
-                    immediateReadyText = ""
+                if (sendEndImmediately) {
+                    webSocket.send(buildAudioStreamEndJson())
                 }
             }
 
             immediateFailure?.let { err ->
                 closeSocketGracefully()
                 return Result.failure(err)
-            }
-
-            if (sendEndImmediately) {
-                webSocket.send(buildAudioStreamEndJson())
             }
 
             immediateReadyText?.let { ready ->
@@ -629,13 +537,21 @@ class GeminiLiveTranscribeClient(
         }
 
         private fun closeSocketGracefully() {
+            var handshakeCompleted = false
             val flushed = synchronized(lock) {
                 closed = true
                 pendingFrames.clear()
+                handshakeCompleted = setupCompleted
                 flushInterimOnSilence(_transcript.value)
             }
             _transcript.value = flushed
-            runCatching { webSocket.close(1000, "done") }
+            if (handshakeCompleted) {
+                runCatching { webSocket.close(1000, "done") }
+            } else {
+                // Cold handshake still in flight (no `setupComplete` yet): abort the half-open
+                // TLS / Upgrade immediately instead of letting it finish just to send a close frame.
+                runCatching { webSocket.cancel() }
+            }
         }
 
         private fun failSession(error: Throwable) {
@@ -683,12 +599,6 @@ class GeminiLiveTranscribeClient(
         const val DEFAULT_POST_FINAL_COALESCE_MS = 45L
         const val DEFAULT_WARM_FINISH_CAP_MS = 1_500L
         const val DEFAULT_COLD_FINISH_CAP_MS = 2_400L
-        const val DEFAULT_MAX_PREWARM_IDLE_MS = 45_000L
-
-        private val idleEvictor: ScheduledExecutorService =
-            Executors.newSingleThreadScheduledExecutor { runnable ->
-                Thread(runnable, "gemini-live-prewarm-evictor").apply { isDaemon = true }
-            }
 
         private fun sanitizeHotwords(hotwords: List<String>): List<String> =
             hotwords.asSequence()

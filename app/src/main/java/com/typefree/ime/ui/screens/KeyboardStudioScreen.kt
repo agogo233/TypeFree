@@ -1216,7 +1216,11 @@ private fun KeyboardSchemeAndLayoutPane(
                     }
 
                     SchemeIsolationKind.PINYIN_OR_DOUBLE_PINYIN -> {
-                        val pinyinLabel = AppStrings.inputSchemeLabel(settings.inputScheme, appLang)
+                        val pinyinLabel = AppStrings.inputSchemeLabel(
+                            settings.inputScheme,
+                            appLang,
+                            settings.doublePinyinLayout
+                        )
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp),
@@ -1358,9 +1362,9 @@ private fun KeyboardSchemeAndLayoutPane(
                 PreferenceSwitchRow(
                     title = tr("顶部独立数字行 (1–0)", "Dedicated Top Number Row (1–0)", "頂部獨立數字列 (1–0)"),
                     subtitle = tr(
-                        "默认关闭（Q–P 长按直输 1–0）；开启后在字母区上方显示独立数字行",
-                        "Show a 5th row of number keys above Q–P (when off, swipe up or hold Q–P for 1–0)",
-                        "預設關閉（Q–P 長按直輸 1–0）；開啟後在字母區上方顯示獨立數字列"
+                        "默认关闭（26 键 Q–P / 九键上滑或长按输数字）；开启后在 26 键与九键上方显示独立 1–0 数字行",
+                        "Show a dedicated 1–0 number row above 26-key and 9-key pads",
+                        "預設關閉；開啟後在 26 鍵與九鍵上方顯示獨立 1–0 數字列"
                     ),
                     checked = settings.qwertyShowNumberRow,
                     onCheckedChange = { enabled ->
@@ -1465,9 +1469,9 @@ private fun KeyboardSchemeAndLayoutPane(
                 PreferenceSwitchRow(
                     title = tr("上滑回退键清空输入框", "Swipe Up on Backspace to Clear All", "上滑退格鍵清空輸入框"),
                     subtitle = tr(
-                        "默认关闭（上滑回退键为撤回上屏）；开启后在 26 键与九键回退键上滑直接清空当前输入框，清空后仍可撤回",
-                        "When off, swiping up on Backspace undoes last commit; when on, clears the input box (still undoable)",
-                        "預設關閉（上滑退格鍵為復原上屏）；開啟後在退格鍵上滑直接清空輸入框"
+                        "默认关闭（上下滑回退键均为撤回上屏）；开启后在 26 键、九键与语音面板上滑回退键直接清空当前输入框，下滑回退键一键撤销恢复",
+                        "When off, swiping up/down on Backspace undoes last commit; when on, swipe up clears the input box and swipe down restores it",
+                        "預設關閉（上下滑退格鍵皆為復原上屏）；開啟後上滑退格鍵直接清空輸入框，下滑退格鍵一鍵復原"
                     ),
                     checked = settings.backspaceSwipeUpClearEnabled,
                     onCheckedChange = { enabled ->
@@ -1860,7 +1864,11 @@ private fun KeyboardSchemeAndLayoutPane(
             rawDisplayName = customSchemaName ?: activeProfile.displayName,
             lang = appLang
         )
-        val pinyinLabel = AppStrings.inputSchemeLabel(settings.inputScheme, appLang)
+        val pinyinLabel = AppStrings.inputSchemeLabel(
+            settings.inputScheme,
+            appLang,
+            settings.doublePinyinLayout
+        )
         val (dialogTitle, tips) = when (isolationKind) {
             SchemeIsolationKind.XIAOHE_YINXING -> tr(
                 "小鹤音形手势速查",
@@ -2003,8 +2011,8 @@ private fun KeyboardGestureAndSnippetsPane(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // 区块 1：26 键上滑 / 长按自定义
-        LocalizedKeyGestureCustomizerCard(
+        // 区块 1：26 键 / 9 键三向手势自定义
+        KeyGestureCustomizerCard(
             repository = repository,
             settings = settings
         )
@@ -2019,916 +2027,61 @@ private fun KeyboardGestureAndSnippetsPane(
     }
 }
 
-private fun localizedActionKindTitle(kind: KeyGestureActionKind, lang: AppLang): String {
-    return when (kind) {
-        KeyGestureActionKind.COMMIT_TEXT -> AppStrings.pick(lang, "单符号 / 文本", "Symbol / Text", "單符號 / 文字")
-        KeyGestureActionKind.COMMIT_PAIRED -> AppStrings.pick(lang, "成对居中符号", "Paired Brackets", "成對置中符號")
-        KeyGestureActionKind.UNDO_LAST -> AppStrings.pick(lang, "撤回上屏", "Undo Commit", "復原上屏")
-        KeyGestureActionKind.REPEAT_LAST -> AppStrings.pick(lang, "重复上屏", "Repeat Last", "重複上屏")
-        KeyGestureActionKind.EDITOR_SHORTCUT -> AppStrings.pick(lang, "编辑快捷操作", "Edit Shortcut", "編輯快捷操作")
-        KeyGestureActionKind.NONE -> AppStrings.pick(lang, "禁用", "Disabled", "停用")
-    }
-}
-
-private fun localizedEditorShortcutLabel(opt: EditorShortcutOption, lang: AppLang): String {
-    return when (opt) {
-        EditorShortcutOption.SELECT_ALL -> AppStrings.pick(lang, "全选", "Select All", "全選")
-        EditorShortcutOption.CUT -> AppStrings.pick(lang, "剪切", "Cut", "剪下")
-        EditorShortcutOption.COPY -> AppStrings.pick(lang, "复制", "Copy", "複製")
-        EditorShortcutOption.PASTE -> AppStrings.pick(lang, "粘贴", "Paste", "貼上")
-    }
-}
-
-private fun localizedCompactKeycapBadge(spec: KeyGestureBindingSpec, lang: AppLang): String {
-    if (spec.type == KeyGestureActionKind.NONE) return "—"
-    if (spec.type == KeyGestureActionKind.EDITOR_SHORTCUT) {
-        return when (spec.editorShortcut?.uppercase()) {
-            "SELECT_ALL" -> AppStrings.pick(lang, "全", "All", "全")
-            "CUT" -> AppStrings.pick(lang, "剪", "Cut", "剪")
-            "COPY" -> AppStrings.pick(lang, "复", "Cpy", "複")
-            "PASTE" -> AppStrings.pick(lang, "粘", "Pst", "貼")
-            else -> spec.compactKeycapBadge()
-        }
-    }
-    if (spec.type == KeyGestureActionKind.UNDO_LAST && (spec.label.isBlank() || spec.label == "撤回")) {
-        return AppStrings.pick(lang, "撤回", "Undo", "復原")
-    }
-    if (spec.type == KeyGestureActionKind.REPEAT_LAST && (spec.label.isBlank() || spec.label == "重复")) {
-        return AppStrings.pick(lang, "重复", "Redo", "重複")
-    }
-    return when (val raw = spec.compactKeycapBadge()) {
-        "全" -> AppStrings.pick(lang, "全", "All", "全")
-        "剪" -> AppStrings.pick(lang, "剪", "Cut", "剪")
-        "复" -> AppStrings.pick(lang, "复", "Cpy", "複")
-        "粘" -> AppStrings.pick(lang, "粘", "Pst", "貼")
-        "撤回" -> AppStrings.pick(lang, "撤回", "Undo", "復原")
-        "重复" -> AppStrings.pick(lang, "重复", "Redo", "重複")
-        "全角" -> AppStrings.pick(lang, "全角", "FW", "全形")
-        else -> raw
-    }
-}
-
-@Composable
-private fun LocalizedKeyGestureCustomizerCard(
-    repository: AppRepository,
-    settings: AppSettings,
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-    val appLang = LocalAppLanguage.current
-    val profile = remember(settings.customKeyGesturesJson) {
-        KeyGestureConfigCodec.fromJsonOrDefault(settings.customKeyGesturesJson)
-    }
-    val defaults = remember { KeyGestureConfigCodec.defaultProfile() }
-    val hasCustomChanges = remember(profile) {
-        KeyGestureConfigCodec.isCustomized(profile)
-    }
-    var editingKey by remember { mutableStateOf<Char?>(null) }
-
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = tr("26 键上滑 / 长按自定义", "26-Key Swipe & Long-Press", "26 鍵上滑 / 長按自訂"),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (hasCustomChanges) {
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = TypeFreeEmerald.copy(alpha = 0.14f)
-                            ) {
-                                Text(
-                                    text = tr("已自定义", "Customized", "已自訂"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TypeFreeEmerald,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = tr(
-                            "点击下方任意键帽可分别设置「上滑动作（默认快符）」与「长按动作（默认数字/副功能/编辑）」",
-                            "Tap any keycap below to customize its Swipe-Up symbol and Long-Press number or edit shortcut",
-                            "點擊下方任意鍵帽可分別設定「上滑動作（預設快符）」與「長按動作（預設數字/副功能/編輯）」"
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                if (hasCustomChanges) {
-                    TextButton(
-                        onClick = {
-                            repository.updateSettings { it.copy(customKeyGesturesJson = "") }
-                            Toast.makeText(
-                                context,
-                                AppStrings.pick(appLang, "已恢复 26 键默认上滑与长按手势", "Restored default 26-key gestures", "已恢復 26 鍵預設上滑與長按手勢"),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(tr("恢复默认", "Reset", "恢復預設"), style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = tr("键盘键帽顶部角标", "Keycap Top Badges", "鍵盤鍵帽頂部角標"),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    KeycapBadgeMode.entries.forEach { mode ->
-                        val selected = settings.keycapBadgeMode == mode
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                repository.updateSettings { it.copy(keycapBadgeMode = mode) }
-                            },
-                            label = {
-                                Text(
-                                    text = compactKeycapBadgeModeLabel(mode, appLang),
-                                    fontSize = 11.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            modifier = Modifier.weight(1f),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            )
-                        )
-                    }
-                }
-                Text(
-                    text = tr(
-                        "选择「隐藏角标」可切换极简纯字母键帽（字母自动居中复原），所有上滑与长按手势仍可正常触发",
-                        "Choose 'Hidden' for clean centered letters — all swipe-up and long-press gestures remain active",
-                        "選擇「隱藏角標」可切換極簡純字母鍵帽（字母自動置中復原），所有上滑與長按手勢仍可正常觸發"
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = tr("顶部：↑ 上滑", "Top: ↑ Swipe Up", "頂部：↑ 上滑"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = tr("底部：⏱ 长按", "Bottom: ⏱ Hold", "底部：⏱ 長按"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            val baseDensity = LocalDensity.current
-            val lockedMiniPreviewDensity = remember(baseDensity.density) {
-                Density(density = baseDensity.density, fontScale = 1.0f)
-            }
-            CompositionLocalProvider(LocalDensity provides lockedMiniPreviewDensity) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        KeyGestureConfigCodec.QWERTY_ROWS.forEachIndexed { rowIdx, rowKeys ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(
-                                        horizontal = when (rowIdx) {
-                                            1 -> 10.dp
-                                            2 -> 24.dp
-                                            else -> 0.dp
-                                        }
-                                    ),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                rowKeys.forEach { ch ->
-                                    val swipeSpec = profile.swipeUp[ch] ?: KeyGestureBindingSpec(KeyGestureActionKind.NONE)
-                                    val longSpec = profile.longPress[ch] ?: KeyGestureBindingSpec(KeyGestureActionKind.NONE)
-                                    val isKeyModified = swipeSpec != defaults.swipeUp[ch] || longSpec != defaults.longPress[ch]
-
-                                    Surface(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(52.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .clickable { editingKey = ch },
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = if (isKeyModified) {
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
-                                        } else {
-                                            MaterialTheme.colorScheme.surface
-                                        },
-                                        border = BorderStroke(
-                                            width = if (isKeyModified) 1.2.dp else 0.8.dp,
-                                            color = if (isKeyModified) {
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
-                                            } else {
-                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                                            }
-                                        )
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 2.dp, vertical = 3.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = localizedCompactKeycapBadge(swipeSpec, appLang),
-                                                fontSize = 7.5.sp,
-                                                lineHeight = 9.sp,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Clip
-                                            )
-                                            Text(
-                                                text = ch.uppercaseChar().toString(),
-                                                fontSize = 13.sp,
-                                                lineHeight = 14.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                text = localizedCompactKeycapBadge(longSpec, appLang),
-                                                fontSize = 7.5.sp,
-                                                lineHeight = 9.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Clip
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    editingKey?.let { keyChar ->
-        val currentSwipe = profile.swipeUp[keyChar] ?: KeyGestureBindingSpec(KeyGestureActionKind.NONE)
-        val currentLong = profile.longPress[keyChar] ?: KeyGestureBindingSpec(KeyGestureActionKind.NONE)
-        val defaultSwipe = defaults.swipeUp[keyChar] ?: KeyGestureBindingSpec(KeyGestureActionKind.NONE)
-        val defaultLong = defaults.longPress[keyChar] ?: KeyGestureBindingSpec(KeyGestureActionKind.NONE)
-
-        LocalizedKeyGestureBindingDialog(
-            keyChar = keyChar,
-            initialSwipe = currentSwipe,
-            initialLong = currentLong,
-            defaultSwipe = defaultSwipe,
-            defaultLong = defaultLong,
-            onDismiss = { editingKey = null },
-            onSave = { newSwipe, newLong ->
-                val updatedSwipeMap = profile.swipeUp.toMutableMap().apply { put(keyChar, newSwipe) }
-                val updatedLongMap = profile.longPress.toMutableMap().apply { put(keyChar, newLong) }
-                val updatedProfile = KeyGestureProfileSpec(
-                    swipeUp = updatedSwipeMap,
-                    longPress = updatedLongMap
-                )
-                val newJson = if (KeyGestureConfigCodec.isCustomized(updatedProfile)) {
-                    KeyGestureConfigCodec.toDeltaJson(updatedProfile)
-                } else {
-                    ""
-                }
-                repository.updateSettings { it.copy(customKeyGesturesJson = newJson) }
-                editingKey = null
-                Toast.makeText(
-                    context,
-                    AppStrings.pick(
-                        appLang,
-                        "已保存 ${keyChar.uppercaseChar()} 键手势设置",
-                        "Saved gesture for key ${keyChar.uppercaseChar()}",
-                        "已儲存 ${keyChar.uppercaseChar()} 鍵手勢設定"
-                    ),
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LocalizedKeyGestureBindingDialog(
-    keyChar: Char,
-    initialSwipe: KeyGestureBindingSpec,
-    initialLong: KeyGestureBindingSpec,
-    defaultSwipe: KeyGestureBindingSpec,
-    defaultLong: KeyGestureBindingSpec,
-    onDismiss: () -> Unit,
-    onSave: (KeyGestureBindingSpec, KeyGestureBindingSpec) -> Unit
-) {
-    val appLang = LocalAppLanguage.current
-    var gestureTab by rememberSaveable(keyChar) { mutableIntStateOf(0) }
-
-    var swipeKind by rememberSaveable(keyChar) { mutableStateOf(initialSwipe.type) }
-    var swipeText by rememberSaveable(keyChar) { mutableStateOf(initialSwipe.text) }
-    var swipeRightText by rememberSaveable(keyChar) { mutableStateOf(initialSwipe.rightText) }
-    var swipeLabel by rememberSaveable(keyChar) { mutableStateOf(initialSwipe.label) }
-    var swipeShortcut by rememberSaveable(keyChar) { mutableStateOf(initialSwipe.editorShortcut ?: EditorShortcutOption.SELECT_ALL.wireName) }
-
-    var longKind by rememberSaveable(keyChar) { mutableStateOf(initialLong.type) }
-    var longText by rememberSaveable(keyChar) { mutableStateOf(initialLong.text) }
-    var longRightText by rememberSaveable(keyChar) { mutableStateOf(initialLong.rightText) }
-    var longLabel by rememberSaveable(keyChar) { mutableStateOf(initialLong.label) }
-    var longShortcut by rememberSaveable(keyChar) { mutableStateOf(initialLong.editorShortcut ?: EditorShortcutOption.SELECT_ALL.wireName) }
-
-    fun buildSpec(
-        kind: KeyGestureActionKind,
-        text: String,
-        rightText: String,
-        label: String,
-        shortcut: String
-    ): KeyGestureBindingSpec {
-        return when (kind) {
-            KeyGestureActionKind.NONE -> KeyGestureBindingSpec(KeyGestureActionKind.NONE, label = "")
-            KeyGestureActionKind.COMMIT_TEXT -> KeyGestureBindingSpec(
-                type = KeyGestureActionKind.COMMIT_TEXT,
-                text = text,
-                rightText = "",
-                label = label.trim().ifEmpty {
-                    when (text) {
-                        "\t" -> "Tab"
-                        "\u3000" -> "全角"
-                        else -> text.take(4)
-                    }
-                }
-            )
-            KeyGestureActionKind.COMMIT_PAIRED -> KeyGestureBindingSpec(
-                type = KeyGestureActionKind.COMMIT_PAIRED,
-                text = text,
-                rightText = rightText,
-                label = label.trim().ifEmpty { "${text}${rightText}".take(4) }
-            )
-            KeyGestureActionKind.UNDO_LAST -> KeyGestureBindingSpec(
-                type = KeyGestureActionKind.UNDO_LAST,
-                label = label.trim().ifEmpty { "撤回" }
-            )
-            KeyGestureActionKind.REPEAT_LAST -> KeyGestureBindingSpec(
-                type = KeyGestureActionKind.REPEAT_LAST,
-                label = label.trim().ifEmpty { "重复" }
-            )
-            KeyGestureActionKind.EDITOR_SHORTCUT -> {
-                val opt = EditorShortcutOption.entries.firstOrNull { it.wireName == shortcut }
-                    ?: EditorShortcutOption.SELECT_ALL
-                KeyGestureBindingSpec(
-                    type = KeyGestureActionKind.EDITOR_SHORTCUT,
-                    label = label.trim().ifEmpty { opt.label.take(1) },
-                    editorShortcut = opt.wireName
-                )
-            }
-        }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = tr(
-                        "自定义 ${keyChar.uppercaseChar()} 键手势",
-                        "Key ${keyChar.uppercaseChar()} Gestures",
-                        "自訂 ${keyChar.uppercaseChar()} 鍵手勢"
-                    )
-                )
-                TextButton(
-                    onClick = {
-                        swipeKind = defaultSwipe.type
-                        swipeText = defaultSwipe.text
-                        swipeRightText = defaultSwipe.rightText
-                        swipeLabel = defaultSwipe.label
-                        swipeShortcut = defaultSwipe.editorShortcut ?: EditorShortcutOption.SELECT_ALL.wireName
-
-                        longKind = defaultLong.type
-                        longText = defaultLong.text
-                        longRightText = defaultLong.rightText
-                        longLabel = defaultLong.label
-                        longShortcut = defaultLong.editorShortcut ?: EditorShortcutOption.SELECT_ALL.wireName
-                    }
-                ) {
-                    Text(tr("恢复该键默认", "Reset Key", "恢復該鍵預設"), style = MaterialTheme.typography.labelMedium)
-                }
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        StudioSubTabPill(
-                            title = tr("↑ 上滑动作", "↑ Swipe Up", "↑ 上滑動作"),
-                            selected = gestureTab == 0,
-                            onClick = { gestureTab = 0 },
-                            modifier = Modifier.weight(1f)
-                        )
-                        StudioSubTabPill(
-                            title = tr("⏱ 长按动作", "⏱ Long Press", "⏱ 長按動作"),
-                            selected = gestureTab == 1,
-                            onClick = { gestureTab = 1 },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                val activeKind = if (gestureTab == 0) swipeKind else longKind
-                val activeText = if (gestureTab == 0) swipeText else longText
-                val activeRight = if (gestureTab == 0) swipeRightText else longRightText
-                val activeLabel = if (gestureTab == 0) swipeLabel else longLabel
-                val activeShortcut = if (gestureTab == 0) swipeShortcut else longShortcut
-
-                fun setKind(k: KeyGestureActionKind) {
-                    if (gestureTab == 0) swipeKind = k else longKind = k
-                }
-                fun setText(v: String) {
-                    if (gestureTab == 0) swipeText = v else longText = v
-                }
-                fun setRight(v: String) {
-                    if (gestureTab == 0) swipeRightText = v else longRightText = v
-                }
-                fun setLabel(v: String) {
-                    if (gestureTab == 0) swipeLabel = v else longLabel = v
-                }
-                fun setShortcut(v: String) {
-                    if (gestureTab == 0) swipeShortcut = v else longShortcut = v
-                }
-
-                Text(
-                    text = tr("动作类型", "Action Type", "動作類型"),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    KeyGestureActionKind.entries.forEach { kind ->
-                        FilterChip(
-                            selected = activeKind == kind,
-                            onClick = { setKind(kind) },
-                            label = { Text(localizedActionKindTitle(kind, appLang), fontSize = 12.sp) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-
-                when (activeKind) {
-                    KeyGestureActionKind.COMMIT_TEXT -> {
-                        OutlinedTextField(
-                            value = activeText,
-                            onValueChange = { setText(it) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
-                            label = { Text(tr("输出符号或文本", "Output Symbol or Text", "輸出符號或文字")) },
-                            placeholder = { Text(tr("如：：“、→、#、@", "e.g. ->, #, @, ...", "如：：「、→、#、@")) }
-                        )
-                        val presets = listOf(
-                            "Tab" to "\t",
-                            tr("全角空格", "Full Space", "全形空白") to "\u3000",
-                            "……" to "……",
-                            "——" to "——",
-                            "→" to "→"
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            presets.forEach { (presetLbl, presetVal) ->
-                                OutlinedButton(
-                                    onClick = {
-                                        setText(presetVal)
-                                        setLabel(if (presetVal == "\u3000") AppStrings.pick(appLang, "全角", "FW", "全形") else presetLbl.take(3))
-                                    },
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                ) {
-                                    Text(presetLbl, fontSize = 11.sp)
-                                }
-                            }
-                        }
-                        OutlinedTextField(
-                            value = activeLabel,
-                            onValueChange = { setLabel(it.take(4)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
-                            label = { Text(tr("键帽角标（选填，最多 4 字）", "Keycap Badge (optional, max 4 chars)", "鍵帽角標（選填，最多 4 字）")) }
-                        )
-                    }
-                    KeyGestureActionKind.COMMIT_PAIRED -> {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = activeText,
-                                onValueChange = { setText(it) },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true,
-                                shape = RoundedCornerShape(10.dp),
-                                label = { Text(tr("左符号", "Left", "左符號")) },
-                                placeholder = { Text(tr("如 「", "e.g. [", "如 「")) }
-                            )
-                            OutlinedTextField(
-                                value = activeRight,
-                                onValueChange = { setRight(it) },
-                                modifier = Modifier.weight(1f),
-                                singleLine = true,
-                                shape = RoundedCornerShape(10.dp),
-                                label = { Text(tr("右符号", "Right", "右符號")) },
-                                placeholder = { Text(tr("如 」", "e.g. ]", "如 」")) }
-                            )
-                        }
-                        OutlinedTextField(
-                            value = activeLabel,
-                            onValueChange = { setLabel(it.take(4)) },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
-                            label = { Text(tr("键帽角标（选填）", "Keycap Badge (optional)", "鍵帽角標（選填）")) }
-                        )
-                    }
-                    KeyGestureActionKind.EDITOR_SHORTCUT -> {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            EditorShortcutOption.entries.forEach { opt ->
-                                FilterChip(
-                                    selected = activeShortcut == opt.wireName,
-                                    onClick = {
-                                        setShortcut(opt.wireName)
-                                        setLabel("")
-                                    },
-                                    label = { Text(localizedEditorShortcutLabel(opt, appLang)) }
-                                )
-                            }
-                        }
-                    }
-                    KeyGestureActionKind.UNDO_LAST -> {
-                        Text(
-                            text = tr("触发后撤回最近一次上屏内容。", "Undoes the most recently committed text.", "觸發後復原最近一次上屏內容。"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    KeyGestureActionKind.REPEAT_LAST -> {
-                        Text(
-                            text = tr("触发后重复输入上一次已上屏的文字。", "Inserts the last committed text again.", "觸發後重複輸入上一次已上屏的文字。"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    KeyGestureActionKind.NONE -> {
-                        Text(
-                            text = tr("已禁用该按键的此手势触发。", "This gesture is disabled for this key.", "已停用該按鍵的此手勢觸發。"),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val finalSwipe = buildSpec(swipeKind, swipeText, swipeRightText, swipeLabel, swipeShortcut)
-                    val finalLong = buildSpec(longKind, longText, longRightText, longLabel, longShortcut)
-                    onSave(finalSwipe, finalLong)
-                }
-            ) {
-                Text(tr("保存", "Save", "儲存"))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(tr("取消", "Cancel", "取消"))
-            }
-        }
-    )
-}
-
 @Composable
 private fun LocalizedSlashSnippetsManagementSection(
-    repository: AppRepository,
+    @Suppress("UNUSED_PARAMETER") repository: AppRepository,
     snippets: List<SnippetEntry>
 ) {
     val context = LocalContext.current
-    val appLang = LocalAppLanguage.current
-    var showSnippetDialog by remember { mutableStateOf(false) }
-    var editingSnippet by remember { mutableStateOf<SnippetEntry?>(null) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    var expandedAll by rememberSaveable { mutableStateOf(false) }
+    val enabledCount = snippets.count { it.enabled }
+    val codedCount = snippets.count { SnippetMatcher.normalizeFlypyCode(it.flypyCode).isNotEmpty() }
 
-    val filteredSnippets = remember(snippets, searchQuery) {
-        val q = searchQuery.trim()
-        if (q.isEmpty()) {
-            snippets
-        } else {
-            snippets.filter { s ->
-                s.title.contains(q, ignoreCase = true) ||
-                    s.flypyCode.contains(q, ignoreCase = true) ||
-                    s.content.contains(q, ignoreCase = true) ||
-                    s.voiceTriggers.contains(q, ignoreCase = true)
-            }
-        }
-    }
-    val visibleSnippets = if (expandedAll || searchQuery.isNotBlank() || filteredSnippets.size <= 6) {
-        filteredSnippets
-    } else {
-        filteredSnippets.take(6)
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.52f))
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable { ClipboardAndPhrasesNavigator.openInHostApp(context) },
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.52f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier.weight(1f).padding(end = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "${tr("/ 编码短语", "/ Slash Snippets", "/ 編碼短語")} (${snippets.count { it.enabled }}/${snippets.size})",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    FilledTonalButton(
-                        onClick = {
-                            editingSnippet = null
-                            showSnippetDialog = true
-                        },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(tr("新建", "New", "新增"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
                 Text(
                     text = tr(
-                        "空闲态上滑句号（.）出 / 触发短码（如 /sd、/yx），亦可语音口令展开；点击下方卡片可编辑或删除",
-                        "Swipe up on '.' when idle to expand '/code' snippets (e.g. /sd, /yx) or trigger by voice; tap any card to edit",
-                        "空閒態上滑句號（.）出 / 觸發短碼（如 /sd、/yx），亦可語音口令展開；點擊下方卡片可編輯或刪除"
+                        "📌 常用语与 `/` 快捷码 ($enabledCount/${snippets.size})",
+                        "📌 Common Phrases & `/` Codes ($enabledCount/${snippets.size})",
+                        "📌 常用語與 `/` 快捷碼 ($enabledCount/${snippets.size})"
+                    ),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = tr(
+                        "已绑码 $codedCount 条 · 26 键与九键均支持 `/` 引导展开，统一在「剪贴板与常用语」管理",
+                        "$codedCount coded · Works on 26-key & 9-key `/`, managed in Clipboard & Phrases",
+                        "已綁碼 $codedCount 筆 · 26 鍵與九鍵皆支援 `/` 引導展開"
                     ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 17.sp
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-
-                if (snippets.size > 4) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        singleLine = true,
-                        placeholder = {
-                            Text(
-                                tr("搜索短码、标题或内容…", "Search code, title, or text…", "搜尋短碼、標題或內容…"),
-                                fontSize = 12.sp
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        trailingIcon = if (searchQuery.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = tr("清除", "Clear", "清除"),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        } else null,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                if (snippets.isEmpty()) {
-                    OutlinedButton(
-                        onClick = {
-                            repository.updateSettings {
-                                it.copy(snippets = DefaultPresets.defaultSnippets())
-                            }
-                            Toast.makeText(
-                                context,
-                                AppStrings.pick(appLang, "已载入示例短语模板", "Loaded starter snippet templates", "已載入範例短語範本"),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(tr("载入示例短语模板", "Load Sample Snippets", "載入範例短語範本"))
-                    }
-                } else if (visibleSnippets.isEmpty()) {
-                    Text(
-                        text = tr(
-                            "未找到匹配「$searchQuery」的编码短语",
-                            "No snippets matching \"$searchQuery\"",
-                            "找不到符合「$searchQuery」的編碼短語"
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 6.dp)
-                    )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        visibleSnippets.chunked(2).forEach { pair ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                pair.forEach { snip ->
-                                    LocalizedCompactSnippetTile(
-                                        snippet = snip,
-                                        onToggleEnabled = { enabled ->
-                                            repository.updateSettings { curr ->
-                                                curr.copy(
-                                                    snippets = curr.snippets.map {
-                                                        if (it.id == snip.id) it.copy(enabled = enabled) else it
-                                                    }
-                                                )
-                                            }
-                                        },
-                                        onEdit = {
-                                            editingSnippet = snip
-                                            showSnippetDialog = true
-                                        },
-                                        onDelete = {
-                                            repository.updateSettings { curr ->
-                                                curr.copy(snippets = curr.snippets.filterNot { it.id == snip.id })
-                                            }
-                                            Toast.makeText(
-                                                context,
-                                                AppStrings.pick(appLang, "已删除短语「${snip.title}」", "Deleted snippet \"${snip.title}\"", "已刪除短語「${snip.title}」"),
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                if (pair.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-
-                        if (searchQuery.isBlank() && filteredSnippets.size > 6) {
-                            TextButton(
-                                onClick = { expandedAll = !expandedAll },
-                                modifier = Modifier.align(Alignment.CenterHorizontally)
-                            ) {
-                                Text(
-                                    text = if (expandedAll) {
-                                        tr("收起列表", "Show Less", "收起清單")
-                                    } else {
-                                        tr(
-                                            "展开全部 ${filteredSnippets.size} 条短语",
-                                            "Show All ${filteredSnippets.size} Snippets",
-                                            "展開全部 ${filteredSnippets.size} 條短語"
-                                        )
-                                    },
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                    }
-                }
             }
+            Text(
+                text = tr("前往管理 ›", "Manage ›", "前往管理 ›"),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
-    }
-
-    if (showSnippetDialog) {
-        LocalizedSnippetEditorDialog(
-            initialSnippet = editingSnippet,
-            onDismiss = { showSnippetDialog = false },
-            onSave = { saved ->
-                repository.updateSettings { curr ->
-                    val exists = curr.snippets.any { it.id == saved.id }
-                    val updated = if (exists) {
-                        curr.snippets.map { if (it.id == saved.id) saved else it }
-                    } else {
-                        listOf(saved) + curr.snippets
-                    }
-                    curr.copy(snippets = updated)
-                }
-                showSnippetDialog = false
-                Toast.makeText(
-                    context,
-                    if (editingSnippet == null) {
-                        AppStrings.pick(appLang, "已新建短语「${saved.title}」", "Created snippet \"${saved.title}\"", "已新增短語「${saved.title}」")
-                    } else {
-                        AppStrings.pick(appLang, "已更新短语「${saved.title}」", "Updated snippet \"${saved.title}\"", "已更新短語「${saved.title}」")
-                    },
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        )
     }
 }
 
@@ -3194,6 +2347,20 @@ private fun KeyboardDictionaryPane(
 
     var showRimeImportDialog by remember { mutableStateOf(false) }
     var showRestoreConfirmDialog by remember { mutableStateOf(false) }
+    var mountedPinyinDicts by remember { mutableStateOf<List<RimeDataManager.PinyinUserDictDescriptor>>(emptyList()) }
+    var pinyinDictPreviewSpec by remember { mutableStateOf<CustomDictPreviewSpec?>(null) }
+
+    fun refreshMountedPinyinDicts() {
+        scope.launch {
+            mountedPinyinDicts = withContext(Dispatchers.IO) {
+                runCatching { rimeDataManager.listPinyinUserDictDescriptors() }.getOrDefault(emptyList())
+            }
+        }
+    }
+
+    LaunchedEffect(rimeDeployState, metadataVersion) {
+        refreshMountedPinyinDicts()
+    }
 
     val pinyinUserDictPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -3215,6 +2382,7 @@ private fun KeyboardDictionaryPane(
                             AppStrings.pick(appLang, "无法读取所选词库文件", "Cannot read selected file", "無法讀取所選詞庫檔案")
                         )
                     }
+                    refreshMountedPinyinDicts()
                     val count = (deployed as? RimeDeploymentState.Ready)?.wordCount ?: 0
                     Toast.makeText(
                         context,
@@ -3738,6 +2906,164 @@ private fun KeyboardDictionaryPane(
                         )
                     }
 
+                    if (mountedPinyinDicts.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = tr(
+                                    "已挂载自定义拼音词库（点击可浏览与搜索词条）",
+                                    "Mounted Custom Pinyin Dicts (Tap to inspect words)",
+                                    "已掛載自訂拼音詞庫（點擊可瀏覽與搜尋詞條）"
+                                ),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            mountedPinyinDicts.forEach { dictDesc ->
+                                val openPreview = {
+                                    pinyinDictPreviewSpec = CustomDictPreviewSpec(
+                                        title = dictDesc.stem,
+                                        relativePath = dictDesc.relativePath,
+                                        isPinyin = true,
+                                        canDelete = true,
+                                        loadPage = { query, limit ->
+                                            rimeDataManager.previewPinyinUserDict(dictDesc.stem, query, limit)
+                                        },
+                                        onDelete = {
+                                            rimeDataManager.removePinyinUserDict(dictDesc.stem, settings.inputScheme)
+                                            refreshMountedPinyinDicts()
+                                            Toast.makeText(
+                                                context,
+                                                AppStrings.pick(
+                                                    appLang,
+                                                    "已移除拼音词库「${dictDesc.stem}」",
+                                                    "Removed custom Pinyin dict \"${dictDesc.stem}\"",
+                                                    "已移除拼音詞庫「${dictDesc.stem}」"
+                                                ),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    )
+                                }
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable(enabled = !isDeployingRime) { openPreview() },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(end = 6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = dictDesc.stem,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Surface(
+                                                    shape = RoundedCornerShape(999.dp),
+                                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                                ) {
+                                                    Text(
+                                                        text = tr(
+                                                            "${dictDesc.entryCount} 词",
+                                                            "${dictDesc.entryCount} words",
+                                                            "${dictDesc.entryCount} 詞"
+                                                        ),
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = tr(
+                                                    "${dictDesc.relativePath} · 点击查看词条",
+                                                    "${dictDesc.relativePath} · Tap to view entries",
+                                                    "${dictDesc.relativePath} · 點擊查看詞條"
+                                                ),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            TextButton(
+                                                onClick = { openPreview() },
+                                                enabled = !isDeployingRime,
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                            ) {
+                                                Text(tr("查看", "View", "查看"), fontSize = 12.sp)
+                                            }
+                                            TextButton(
+                                                onClick = {
+                                                    scope.launch {
+                                                        runCatching {
+                                                            rimeDataManager.removePinyinUserDict(dictDesc.stem, settings.inputScheme)
+                                                        }.onSuccess {
+                                                            refreshMountedPinyinDicts()
+                                                            Toast.makeText(
+                                                                context,
+                                                                AppStrings.pick(
+                                                                    appLang,
+                                                                    "已移除拼音词库「${dictDesc.stem}」",
+                                                                    "Removed custom Pinyin dict \"${dictDesc.stem}\"",
+                                                                    "已移除拼音詞庫「${dictDesc.stem}」"
+                                                                ),
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }.onFailure {
+                                                            Toast.makeText(
+                                                                context,
+                                                                AppStrings.pick(
+                                                                    appLang,
+                                                                    "移除失败: ${it.message}",
+                                                                    "Remove failed: ${it.message}",
+                                                                    "移除失敗: ${it.message}"
+                                                                ),
+                                                                Toast.LENGTH_SHORT
+                                                            ).show()
+                                                        }
+                                                    }
+                                                },
+                                                enabled = !isDeployingRime,
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                                            ) {
+                                                Text(
+                                                    text = tr("移除", "Remove", "移除"),
+                                                    fontSize = 12.sp,
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     OutlinedButton(
                         onClick = {
                             pinyinUserDictPickerLauncher.launch(arrayOf("*/*"))
@@ -3756,6 +3082,15 @@ private fun KeyboardDictionaryPane(
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    PinyinCustomDictSampleHelper(context = context)
+
+                    pinyinDictPreviewSpec?.let { spec ->
+                        CustomDictEntriesPreviewDialog(
+                            spec = spec,
+                            onDismiss = { pinyinDictPreviewSpec = null }
                         )
                     }
 
@@ -3783,6 +3118,7 @@ private fun KeyboardDictionaryPane(
                                 scope.launch {
                                     runCatching { rimeDataManager.restoreDefaultRimeData(settings.inputScheme) }
                                         .onSuccess {
+                                            refreshMountedPinyinDicts()
                                             Toast.makeText(
                                                 context,
                                                 AppStrings.pick(appLang, "已恢复默认雾凇词库", "Restored default Rime-Ice lexicon", "已恢復預設霧凇詞庫"),
@@ -5119,6 +4455,7 @@ private fun LocalizedSubDictManagerSection(
     var subDicts by remember { mutableStateOf<List<SubDictToggleManager.SubDictDescriptor>>(emptyList()) }
     var isImportingExt by remember { mutableStateOf(false) }
     var isReloading by remember { mutableStateOf(false) }
+    var previewSpec by remember { mutableStateOf<CustomDictPreviewSpec?>(null) }
 
     fun refreshSubDicts() {
         scope.launch {
@@ -5153,9 +4490,9 @@ private fun LocalizedSubDictManagerSection(
                     refreshSubDicts()
                     val okMsg = AppStrings.pick(
                         appLang,
-                        "✓ 已导入扩展词库「${descriptor.displayName}」，点击重新部署生效",
-                        "✓ Imported \"${descriptor.displayName}\" · Tap Redeploy to apply",
-                        "✓ 已匯入擴充詞庫「${descriptor.displayName}」，點擊重新部署生效"
+                        "✓ 已导入并生效扩展词库「${descriptor.displayName}」（共 ${descriptor.entryCount} 词，点击词库可查看词条）",
+                        "✓ Imported & activated \"${descriptor.displayName}\" (${descriptor.entryCount} words)",
+                        "✓ 已匯入並生效擴充詞庫「${descriptor.displayName}」（共 ${descriptor.entryCount} 詞）"
                     )
                     onFeedback(true, okMsg)
                     Toast.makeText(context, okMsg, Toast.LENGTH_SHORT).show()
@@ -5180,17 +4517,47 @@ private fun LocalizedSubDictManagerSection(
         if (subDicts.isEmpty()) {
             Text(
                 text = tr(
-                    "未发现可用子词库或 ext/ 扩展词库，可点击下方导入 .dict.yaml / .tsv 词库。",
-                    "No sub-dictionaries or ext/ files yet. Import a .dict.yaml or .tsv lexicon below.",
-                    "未發現可用子詞庫或 ext/ 擴充詞庫，可點擊下方匯入 .dict.yaml / .tsv 詞庫。"
+                    "未发现可用子词库或 ext/ 扩展词库，可点击下方导入 .dict.yaml / .tsv / .txt 词库。",
+                    "No sub-dictionaries or ext/ files yet. Import a .dict.yaml / .tsv / .txt lexicon below.",
+                    "未發現可用子詞庫或 ext/ 擴充詞庫，可點擊下方匯入 .dict.yaml / .tsv / .txt 詞庫。"
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         } else {
             subDicts.forEach { desc ->
+                val openPreview = {
+                    previewSpec = CustomDictPreviewSpec(
+                        title = desc.displayName,
+                        relativePath = desc.relativePath,
+                        isPinyin = false,
+                        canDelete = !desc.isBuiltIn,
+                        loadPage = { query, limit ->
+                            rimeDataManager.getSubDictToggleManager().previewSubDict(desc.name, query, limit)
+                        },
+                        onDelete = if (!desc.isBuiltIn) {
+                            {
+                                rimeDataManager.removeExtSubDictionary(desc.name, schemaId)
+                                refreshSubDicts()
+                                val msg = AppStrings.pick(
+                                    appLang,
+                                    "已移除扩展词库「${desc.displayName}」",
+                                    "Removed ext dict \"${desc.displayName}\"",
+                                    "已移除擴充詞庫「${desc.displayName}」"
+                                )
+                                onFeedback(true, msg)
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            null
+                        }
+                    )
+                }
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { openPreview() },
                     shape = RoundedCornerShape(10.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
@@ -5215,17 +4582,31 @@ private fun LocalizedSubDictManagerSection(
                                 Text(
                                     text = desc.displayName,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 LocalizedCodetableBadgePill(
                                     text = if (desc.isBuiltIn) tr("内置", "Built-in", "內建") else tr("扩展", "Ext", "擴充"),
                                     highlight = !desc.isBuiltIn
                                 )
+                                if (desc.entryCount > 0) {
+                                    LocalizedCodetableBadgePill(
+                                        text = tr("${desc.entryCount} 词", "${desc.entryCount} words", "${desc.entryCount} 詞"),
+                                        highlight = false
+                                    )
+                                }
                             }
                             Text(
-                                text = desc.relativePath,
+                                text = tr(
+                                    "${desc.relativePath} · 点击查看词条",
+                                    "${desc.relativePath} · Tap to view entries",
+                                    "${desc.relativePath} · 點擊查看詞條"
+                                ),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         Switch(
@@ -5235,15 +4616,16 @@ private fun LocalizedSubDictManagerSection(
                                     withContext(Dispatchers.IO) {
                                         rimeDataManager.getSubDictToggleManager()
                                             .setSubDictEnabled(schemaId, desc.name, checked)
+                                        rimeDataManager.reloadActiveEnhancedSchema(schemaId)
                                     }
                                     refreshSubDicts()
                                     onFeedback(
                                         true,
                                         AppStrings.pick(
                                             appLang,
-                                            "${desc.displayName} 已${if (checked) "启用" else "停用"}，重新部署后生效",
-                                            "${desc.displayName} ${if (checked) "enabled" else "disabled"} · Redeploy to apply",
-                                            "${desc.displayName} 已${if (checked) "啟用" else "停用"}，重新部署後生效"
+                                            "✓ ${desc.displayName} 已${if (checked) "启用" else "停用"}并生效",
+                                            "✓ ${desc.displayName} ${if (checked) "enabled" else "disabled"}",
+                                            "✓ ${desc.displayName} 已${if (checked) "啟用" else "停用"}並生效"
                                         )
                                     )
                                 }
@@ -5252,6 +4634,13 @@ private fun LocalizedSubDictManagerSection(
                     }
                 }
             }
+        }
+
+        previewSpec?.let { spec ->
+            CustomDictEntriesPreviewDialog(
+                spec = spec,
+                onDismiss = { previewSpec = null }
+            )
         }
 
         Row(
@@ -5271,7 +4660,7 @@ private fun LocalizedSubDictManagerSection(
                     text = if (isImportingExt) {
                         tr("导入中...", "Importing...", "匯入中...")
                     } else {
-                        tr("导入扩展词库 (.dict.yaml / .tsv)", "Import Ext (.dict.yaml / .tsv)", "匯入擴充詞庫 (.dict.yaml / .tsv)")
+                        tr("导入扩展词库 (.dict.yaml / .tsv / .txt)", "Import Ext (.dict.yaml / .tsv / .txt)", "匯入擴充詞庫 (.dict.yaml / .tsv / .txt)")
                     },
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
@@ -5498,6 +4887,8 @@ private fun LocalizedShadowRuleRow(
                 )
             }
         }
+
+        CodetableExtDictSampleHelper(context = androidx.compose.ui.platform.LocalContext.current)
     }
 }
 

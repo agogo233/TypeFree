@@ -334,8 +334,8 @@ data class ProviderCredential(
 
 data class SnippetEntry(
     val id: String = UUID.randomUUID().toString(),
-    val title: String,
-    val voiceTriggers: String, // 逗号分隔的语音触发口令（如：发我的邮箱,插入邮箱）
+    val title: String = "",
+    val voiceTriggers: String = "", // 逗号分隔的语音触发口令（如：发我的邮箱,插入邮箱）
     val flypyCode: String = "", // 键盘短语快捷码（如：/yx）
     val content: String,
     val enabled: Boolean = true
@@ -583,12 +583,16 @@ data class VoiceLatencyTrace(
     val summaryBadgeEn: String = "",
     val summaryBadgeTw: String = "",
     val isSlowWarning: Boolean = false,
-    val stages: List<VoiceTraceStage> = emptyList()
+    val stages: List<VoiceTraceStage> = emptyList(),
+    val lexiconDiagnostic: String? = null
 ) {
     fun formatClipboardDiagnostic(
         clockTime: String,
         hostApp: String,
-        routeSummary: String
+        routeSummary: String,
+        rawTranscript: String = "",
+        polishedText: String = "",
+        includeRawText: Boolean = false
     ): String {
         val stagePart = stages.joinToString(" + ") { "${it.key}:${it.durationMs}ms" }
         return buildString {
@@ -600,6 +604,44 @@ data class VoiceLatencyTrace(
                     (if (streamHintEn.isNotBlank()) " ($streamHintEn)" else "")
             )
             append("Post-Release: E2E=${postReleaseTotalMs}ms = $stagePart")
+            if (rawTranscript.isNotBlank() || polishedText.isNotBlank()) {
+                appendLine()
+                if (includeRawText) {
+                    appendLine("Raw-ASR     : ${rawTranscript.replace('\n', ' ')}")
+                    append("Final-Text  : ${polishedText.replace('\n', ' ')}")
+                } else {
+                    append("Text-Stats  : Raw-Len: ${rawTranscript.length} chars | Final-Len: ${polishedText.length} chars (redacted)")
+                }
+            }
+            if (!lexiconDiagnostic.isNullOrBlank()) {
+                appendLine()
+                appendLine("[Lexicon & Recall Trace]")
+                if (includeRawText) {
+                    append(lexiconDiagnostic.trim())
+                } else {
+                    append(redactLexiconDiagnostic(lexiconDiagnostic))
+                }
+            }
+        }
+    }
+
+    companion object {
+        private val BRACKET_SAMPLE_REGEX = Regex("\\[[^\\]]*]")
+        private val QUOTED_TERM_REGEX = Regex("「[^」]*」")
+        private val LITERAL_TERM_LIST_REGEX = Regex("字面已命中\\s*(\\d+)\\s*词\\([^)]*\\)")
+
+        internal fun redactLexiconDiagnostic(raw: String): String {
+            return raw.trim()
+                .lineSequence()
+                .map { line ->
+                    var safe = LITERAL_TERM_LIST_REGEX.replace(line, "字面已命中 $1 词([redacted])")
+                    safe = QUOTED_TERM_REGEX.replace(safe, "[redacted]")
+                    if (safe.contains("Stage 1")) {
+                        safe = BRACKET_SAMPLE_REGEX.replace(safe, "[redacted]")
+                    }
+                    safe
+                }
+                .joinToString("\n")
         }
     }
 }
@@ -628,8 +670,57 @@ data class ClipboardEntry(
     val id: String = UUID.randomUUID().toString(),
     val text: String,
     val timestamp: Long = System.currentTimeMillis(),
-    val isPinned: Boolean = false
+    val isPinned: Boolean = false,
+    val pinOrder: Int = 0
 )
+
+object ClipboardBottomSymbols {
+    const val MAX_SYMBOLS = 36
+    const val MAX_TOKEN_LENGTH = 8
+
+    val DEFAULT_SYMBOLS: List<String> = listOf(
+        "，", "。", "：", "/", "@", "-", "_", ":", ",", ".", "？", "！", "、", "\"", "'", "=", "&", "#"
+    )
+
+    val PRESET_PALETTE: List<String> = listOf(
+        "，", "。", "：", "；", "？", "！", "、", "·", "～",
+        ":", ",", ".", ";", "?", "!", "/", "\\", "|",
+        "@", "#", "&", "=", "-", "_", "+", "*", "%",
+        "\"", "'", "(", ")", "（", "）", "【", "】", "[", "]",
+        "《", "》", "<", ">", "~", "$", "¥", "->", "\n"
+    )
+
+    fun sanitizeList(raw: List<*>?): List<String> {
+        val cleaned = raw
+            ?.mapNotNull { item ->
+                val str = (item as? String) ?: return@mapNotNull null
+                when {
+                    str == "\\n" || str == "↵" || str == "\n" -> "\n"
+                    else -> str.trim { it == ' ' || it == '\r' || it == '\t' }
+                }
+            }
+            ?.filter { it.isNotEmpty() }
+            ?.map { if (it.length > MAX_TOKEN_LENGTH) it.take(MAX_TOKEN_LENGTH) else it }
+            ?.distinct()
+            ?.take(MAX_SYMBOLS)
+            .orEmpty()
+        return cleaned.ifEmpty { DEFAULT_SYMBOLS }
+    }
+
+    fun displayLabel(symbol: String): String = when (symbol) {
+        "\n" -> "↵"
+        " " -> "␣"
+        else -> symbol
+    }
+
+    fun toEditableText(symbols: List<String>): String =
+        symbols.joinToString(" ") { if (it == "\n") "\\n" else it }
+
+    fun fromEditableText(input: String): List<String> {
+        val parts = input.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return sanitizeList(parts)
+    }
+}
 
 data class UsageStatsSummary(
     val totalDictations: Int,
@@ -723,6 +814,7 @@ data class AppSettings(
     val englishAutoCorrect: Boolean = true,
     val phraseSuggestionL2Enabled: Boolean = true,
     val customKeyGesturesJson: String = "",
+    val customT9KeyGesturesJson: String = "",
     val keycapBadgeMode: KeycapBadgeMode = KeycapBadgeMode.SWIPE_UP,
     val predictionEnabled: Boolean = true,
     val aiCompletionEnabled: Boolean = false,
@@ -733,6 +825,7 @@ data class AppSettings(
     val providerVault: Map<String, ProviderCredential> = emptyMap(),
     val snippets: List<SnippetEntry> = DefaultPresets.defaultSnippets(),
     val historyRetention: HistoryRetention = HistoryRetention.FOREVER,
+    val clipboardRetention: HistoryRetention = HistoryRetention.FOREVER,
     val bubbleEnabled: Boolean = false,
     val bubbleDockLeft: Boolean = false,
     val bubbleYRatio: Float = 0.48f,
@@ -740,8 +833,13 @@ data class AppSettings(
     val activeTranslateTarget: String = "English (US)",
     val styles: List<ToneStyle> = DefaultPresets.defaultStyles(),
     val appRules: List<AppToneRule> = DefaultPresets.defaultAppRules(),
-    val dictionary: List<DictionaryEntry> = DefaultPresets.defaultDictionary()
+    val dictionary: List<DictionaryEntry> = DefaultPresets.defaultDictionary(),
+    val clipboardHidePinnedInAll: Boolean = false,
+    val clipboardBottomSymbols: List<String>? = null
 ) {
+    @Suppress("USELESS_CAST")
+    fun resolvedClipboardBottomSymbols(): List<String> =
+        ClipboardBottomSymbols.sanitizeList((clipboardBottomSymbols as Any?) as? List<*>)
     /**
      * Resolves effective portrait bottom cushion (`0..56` dp).
      * When [keyboardBottomLiftDp] `< 0`, smoothly migrates from legacy [keyboardHeightMode] + [keyboardLiftLevel].

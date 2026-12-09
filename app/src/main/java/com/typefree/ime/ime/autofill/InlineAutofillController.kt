@@ -87,6 +87,18 @@ data class InflatedInlineChip(
     val heightPx: Int = 0
 )
 
+internal const val MAX_PINNED_CHIP_ASPECT_RATIO: Float = 2.2f
+
+internal fun shouldPinInlineChip(chip: InflatedInlineChip): Boolean {
+    if (!chip.descriptor.isPinned) return false
+    if (chip.widthPx > 0 && chip.heightPx > 0 &&
+        chip.widthPx > (chip.heightPx * MAX_PINNED_CHIP_ASPECT_RATIO).roundToInt()
+    ) {
+        return false
+    }
+    return true
+}
+
 data class InlineAutofillUiState(
     val sessionId: Long = 0L,
     val isEligibleEditor: Boolean = false,
@@ -152,6 +164,31 @@ class InlineAutofillController {
             isEligibleEditor = eligible
         )
         nextSession
+    }
+
+    fun ensureRequestSession(
+        sdkInt: Int,
+        inputType: Int,
+        inlineAutofillEnabled: Boolean = true
+    ): Long = synchronized(lock) {
+        val eligible = isEditorEligible(
+            sdkInt = sdkInt,
+            inputType = inputType,
+            inlineAutofillEnabled = inlineAutofillEnabled
+        )
+        if (activeSessionId == 0L || (!_state.value.hasPendingInflation && _state.value.totalChipCount == 0)) {
+            val nextSession = ++activeSessionId
+            pendingSlotIndices.clear()
+            completedByIndex.clear()
+            _state.value = InlineAutofillUiState(
+                sessionId = nextSession,
+                isEligibleEditor = eligible
+            )
+            nextSession
+        } else {
+            _state.value = _state.value.copy(isEligibleEditor = eligible)
+            activeSessionId
+        }
     }
 
     fun onFinishInputSession(): Long = synchronized(lock) {
@@ -297,7 +334,7 @@ class InlineAutofillController {
             )
         }
         val ordered = completedByIndex.values.sortedBy { it.descriptor.index }
-        val (pinned, regular) = ordered.partition { it.descriptor.isPinnedOrAction }
+        val (pinned, regular) = ordered.partition { shouldPinInlineChip(it) }
         _state.value = _state.value.copy(
             sessionId = sessionId,
             hasPendingInflation = pendingSlotIndices.isNotEmpty(),
@@ -490,20 +527,42 @@ object Android11InlineAutofillAdapter :
         if (suggestions.isEmpty()) {
             return sessionId
         }
-        val targetSize = Size(ViewGroup.LayoutParams.WRAP_CONTENT, chipHeightPx)
         suggestions.forEachIndexed { idx, suggestion ->
             val descriptor = descriptors[idx]
-            suggestion.inflate(context, targetSize, callbackExecutor) { view: InlineContentView? ->
-                if (view != null && zOrderOnTop) {
-                    runCatching { view.setZOrderedOnTop(true) }
+            val spec = suggestion.info.inlinePresentationSpec
+            val safeHeightPx = if (spec != null) {
+                chipHeightPx.coerceIn(spec.minSize.height, spec.maxSize.height)
+            } else {
+                chipHeightPx
+            }
+            val targetSize = Size(ViewGroup.LayoutParams.WRAP_CONTENT, safeHeightPx)
+            runCatching {
+                suggestion.inflate(context, targetSize, callbackExecutor) { view: InlineContentView? ->
+                    if (view != null && zOrderOnTop) {
+                        runCatching { view.setZOrderedOnTop(true) }
+                    }
+                    val resolvedWidthPx = (view?.layoutParams?.width?.takeIf { it > 0 })
+                        ?: (view?.measuredWidth?.takeIf { it > 0 })
+                        ?: 0
+                    val resolvedHeightPx = (view?.layoutParams?.height?.takeIf { it > 0 })
+                        ?: safeHeightPx
+                    controller.onSuggestionInflated(
+                        sessionId = sessionId,
+                        descriptor = descriptor,
+                        view = view,
+                        widthPx = resolvedWidthPx,
+                        heightPx = resolvedHeightPx,
+                        inflationSucceeded = view != null
+                    )
                 }
+            }.onFailure {
                 controller.onSuggestionInflated(
                     sessionId = sessionId,
                     descriptor = descriptor,
-                    view = view,
-                    widthPx = view?.measuredWidth ?: 0,
-                    heightPx = chipHeightPx,
-                    inflationSucceeded = view != null
+                    view = null,
+                    widthPx = 0,
+                    heightPx = safeHeightPx,
+                    inflationSucceeded = false
                 )
             }
         }

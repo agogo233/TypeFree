@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -171,32 +172,28 @@ fun SharedNineGridNumberPad(
     onReturnToMain: () -> Unit,
     onMoveCursorByStep: ((Int) -> Unit)? = null,
     onSwitchToHorizontalSymbols: (() -> Unit)? = null,
+    onSwipeDownBackspaceUndo: () -> Unit = onSwipeUpBackspaceUndo,
     swipeUpBackspaceBadge: String? = null,
+    swipeDownBackspaceBadge: String? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
     val metrics = LocalKeyboardMetrics.current
-    val keyFeedback = LocalKeyFeedbackTrigger.current
-    val hostView = LocalView.current
-    val railItemHeight = (35f * metrics.widthScale).dp
-    val railFontSize = (15.5f * metrics.widthScale).sp
+    val railFontSize = (15.5f * metrics.keyFontScale).sp
 
     Row(modifier = modifier.fillMaxSize()) {
-        // Left Column (0.92f): Scrollable math/format symbols (3f) + Slot-1 Return/ABC (1f)
+        // Left Column (0.92f): Scrollable 3D math/format symbol keycaps (3f) + Slot-1 Return/ABC (1f)
         Column(
             modifier = Modifier
                 .weight(0.92f)
                 .fillMaxHeight()
         ) {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(3f)
                     .fillMaxWidth()
-                    .padding(NINE_GRID_CELL_PAD)
-                    .clip(RoundedCornerShape(NINE_GRID_KEY_CORNER))
-                    .background(palette.keyCapSecondaryBg)
-                    .border(0.8.dp, palette.keyBorder, RoundedCornerShape(NINE_GRID_KEY_CORNER))
             ) {
+                val itemCellHeight = maxHeight / 4f
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -205,47 +202,17 @@ fun SharedNineGridNumberPad(
                         items = NineGridErgonomicsPolicy.NINE_GRID_SIDE_SYMBOLS,
                         key = { idx, sym -> "ng_sym_${idx}_$sym" }
                     ) { idx, sym ->
-                        val symInteraction = remember { MutableInteractionSource() }
-                        LaunchedEffect(symInteraction) {
-                            symInteraction.interactions.collect { ev ->
-                                if (ev is PressInteraction.Press) {
-                                    keyFeedback.onTouchFeedback(
-                                        HapticTier.ALPHA_KEY,
-                                        hostView,
-                                        KeySoundType.STANDARD,
-                                        true
-                                    )
-                                }
-                            }
-                        }
-                        val symPressed by symInteraction.collectIsPressedAsState()
-                        Box(
+                        T93dRailKeycapItem(
+                            label = sym,
+                            keyId = "ng_rail_$idx",
+                            fontSize = railFontSize,
+                            isHighlighted = false,
+                            applyOpticalSymbolCenter = true,
+                            onClick = { onCommitDigitOrSymbol(sym) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(railItemHeight)
-                                .background(if (symPressed) palette.capsuleSelectedBg else Color.Transparent)
-                                .clickable(
-                                    interactionSource = symInteraction,
-                                    indication = null,
-                                    onClick = { onCommitDigitOrSymbol(sym) }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = sym,
-                                fontSize = railFontSize,
-                                fontWeight = FontWeight.Medium,
-                                color = palette.keyTextPrimary,
-                                maxLines = 1,
-                                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-                            )
-                        }
-                        if (idx < NineGridErgonomicsPolicy.NINE_GRID_SIDE_SYMBOLS.lastIndex) {
-                            HorizontalDivider(
-                                thickness = 0.5.dp,
-                                color = palette.keyBorder.copy(alpha = 0.55f)
-                            )
-                        }
+                                .height(itemCellHeight)
+                        )
                     }
                 }
             }
@@ -353,7 +320,9 @@ fun SharedNineGridNumberPad(
             NineGridBackspaceKey(
                 onBackspace = onBackspace,
                 onSwipeUpUndo = onSwipeUpBackspaceUndo,
+                onSwipeDownUndo = onSwipeDownBackspaceUndo,
                 swipeUpBadge = swipeUpBackspaceBadge,
+                swipeDownBadge = swipeDownBackspaceBadge,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -635,17 +604,20 @@ private fun NineGridSpaceKey(
 private fun NineGridBackspaceKey(
     onBackspace: () -> Unit,
     onSwipeUpUndo: () -> Unit,
+    onSwipeDownUndo: () -> Unit = onSwipeUpUndo,
     swipeUpBadge: String? = null,
+    swipeDownBadge: String? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
     val density = LocalDensity.current
     val keyFeedback = LocalKeyFeedbackTrigger.current
     val hostView = LocalView.current
-    val swipeUpPx = with(density) { 18.dp.toPx() }
+    val swipeThresholdPx = with(density) { 18.dp.toPx() }
     val pressTranslatePx = with(density) { 1.dp.toPx() }
     val latestBackspace by rememberUpdatedState(onBackspace)
-    val latestUndo by rememberUpdatedState(onSwipeUpUndo)
+    val latestSwipeUp by rememberUpdatedState(onSwipeUpUndo)
+    val latestSwipeDown by rememberUpdatedState(onSwipeDownUndo)
     var pressed by remember { mutableStateOf(false) }
 
     Box(
@@ -657,11 +629,11 @@ private fun NineGridBackspaceKey(
                         down.consume()
                         pressed = true
                         keyFeedback.onTouchFeedback(HapticTier.FUNCTION_KEY, hostView, KeySoundType.DELETE, true)
-                        var didSwipeUp = false
+                        var swipedVertical = BackspaceVerticalSwipe.NONE
                         var didRepeat = false
                         val repeatJob = launch {
                             delay(350L)
-                            while (isActive && !didSwipeUp) {
+                            while (isActive && swipedVertical == BackspaceVerticalSwipe.NONE) {
                                 didRepeat = true
                                 keyFeedback.onTouchFeedback(HapticTier.CURSOR_TICK, hostView, KeySoundType.DELETE, true)
                                 latestBackspace()
@@ -678,15 +650,22 @@ private fun NineGridBackspaceKey(
                                 }
                                 val dx = change.position.x - down.position.x
                                 val dy = change.position.y - down.position.y
-                                if (!didRepeat && !didSwipeUp && dy <= -swipeUpPx && abs(dy) > abs(dx)) {
-                                    didSwipeUp = true
-                                    repeatJob.cancel()
-                                    keyFeedback.onTouchFeedback(
-                                        HapticTier.GESTURE_CONFIRM,
-                                        hostView,
-                                        KeySoundType.NONE,
-                                        false
+                                if (!didRepeat && swipedVertical == BackspaceVerticalSwipe.NONE) {
+                                    val classified = ImeLogic.classifyBackspaceVerticalSwipe(
+                                        dxPx = dx,
+                                        dyPx = dy,
+                                        thresholdPx = swipeThresholdPx
                                     )
+                                    if (classified != BackspaceVerticalSwipe.NONE) {
+                                        swipedVertical = classified
+                                        repeatJob.cancel()
+                                        keyFeedback.onTouchFeedback(
+                                            HapticTier.GESTURE_CONFIRM,
+                                            hostView,
+                                            KeySoundType.NONE,
+                                            false
+                                        )
+                                    }
                                 }
                                 change.consume()
                             }
@@ -694,10 +673,10 @@ private fun NineGridBackspaceKey(
                             repeatJob.cancel()
                             pressed = false
                         }
-                        if (didSwipeUp) {
-                            latestUndo()
-                        } else if (!didRepeat) {
-                            latestBackspace()
+                        when (swipedVertical) {
+                            BackspaceVerticalSwipe.SWIPE_UP -> latestSwipeUp()
+                            BackspaceVerticalSwipe.SWIPE_DOWN -> latestSwipeDown()
+                            BackspaceVerticalSwipe.NONE -> if (!didRepeat) latestBackspace()
                         }
                     }
                 }
@@ -732,6 +711,19 @@ private fun NineGridBackspaceKey(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(top = 2.dp, end = 3.5.dp)
+                    )
+                }
+                if (!swipeDownBadge.isNullOrEmpty()) {
+                    Text(
+                        text = swipeDownBadge,
+                        color = palette.keyTextMuted.copy(alpha = 0.58f),
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(bottom = 2.dp, end = 3.5.dp)
                     )
                 }
                 Icon(

@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.typefree.ime.data.AppSettings
 import com.typefree.ime.data.DefaultPresets
 import com.typefree.ime.ime.ImeLogic
+import com.typefree.ime.ime.ImeUiAction
 import com.typefree.ime.ime.ImeUiState
 import com.typefree.ime.ime.LocalKeyboardMetrics
 import com.typefree.ime.ime.VoicePhase
@@ -63,7 +64,8 @@ fun RealtimeTranslatePanel(
     onEnterOrNewline: () -> Unit,
     onHideKeyboard: () -> Unit,
     onSwitchKeyboard: () -> Unit,
-    onShowImePicker: () -> Unit
+    onShowImePicker: () -> Unit,
+    onAction: (ImeUiAction) -> Unit = {}
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
     val s = LocalKeyboardMetrics.current.elementScale
@@ -268,7 +270,11 @@ fun RealtimeTranslatePanel(
 
                 RepeatingCircleBackspaceKey(
                     size = (42f * s).dp,
-                    onBackspace = onBackspace
+                    onBackspace = onBackspace,
+                    onSwipeUpAction = {
+                        onAction(if (settings.backspaceSwipeUpClearEnabled) ImeUiAction.ClearInputBox else ImeUiAction.TriggerUndo)
+                    },
+                    onSwipeDownAction = { onAction(ImeUiAction.TriggerUndo) }
                 )
             }
         }

@@ -2,6 +2,7 @@ package com.typefree.ime.network.asr
 
 import com.typefree.ime.audio.WavAudioRecorder
 import com.typefree.ime.data.SttProtocol
+import com.typefree.ime.diagnostics.ImeDiagnosticLogger
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -333,6 +334,11 @@ class RotatingStreamingAsrSession(
         activeDelegateFlow.value = fresh
         segmentOpenedAtMs = clockMs()
         rotationCountInternal += 1
+        ImeDiagnosticLogger.record(
+            category = "ASR_ROTATE",
+            event = if (replayAudio) "hard_rotate" else "soft_rotate",
+            detail = "rot=$rotationCountInternal replay=$replayAudio prefixLen=${accumulatedFinalizedPrefix.length}"
+        )
         return old
     }
 
@@ -373,6 +379,11 @@ class RotatingStreamingAsrSession(
             },
             onFailure = { err ->
                 if (prefixSnapshot.isNotBlank()) {
+                    ImeDiagnosticLogger.record(
+                        category = "ASR_ROTATE",
+                        event = "tail_err_salvaged",
+                        detail = "rot=$rotationCount prefixLen=${prefixSnapshot.length} code=${ImeDiagnosticLogger.classifyVoiceErrorCode(err)}"
+                    )
                     Result.success(prefixSnapshot.trim())
                 } else {
                     Result.failure(err)

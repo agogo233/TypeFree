@@ -80,6 +80,7 @@ import com.typefree.ime.audio.WavAudioRecorder
 import com.typefree.ime.data.HistoryRecord
 import com.typefree.ime.data.PipelineMode
 import com.typefree.ime.data.VoiceIntentMode
+import com.typefree.ime.diagnostics.ImeDiagnosticLogger
 import com.typefree.ime.data.stats.TokenFeatureKeys
 import com.typefree.ime.ime.ImeLogic
 import com.typefree.ime.network.AiPipelineEngine
@@ -150,6 +151,7 @@ class TypeFreeBubbleService :
     private val _capsuleSurfaceVisible = MutableStateFlow(false)
     private val _orbHandoffHidden = MutableStateFlow(false)
     private val _pillExpanded = MutableStateFlow(false)
+    private var activeVoiceSessionSid: String = ""
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -489,6 +491,8 @@ class TypeFreeBubbleService :
 
         activeStreamingSession?.cancel()
         activeStreamingSession = null
+        val sessionSid = ImeDiagnosticLogger.nextShortSessionId()
+        activeVoiceSessionSid = sessionSid
         val settingsSnap = repository.settings.value
         val streamSession = aiEngine.openLiveStreamingSession(settingsSnap)
 
@@ -506,12 +510,18 @@ class TypeFreeBubbleService :
             onSuccess = {
                 activeStreamingSession = streamSession
                 serviceScope.launch {
-                    aiEngine.prewarmEndpoints(settingsSnap)
+                    aiEngine.prewarmEndpoints(settingsSnap, isSecureField = snapAtRecordStart.isSensitivePassword)
                 }
                 vibrate(strong = true)
                 _phase.value = BubblePhase.Recording
             },
             onFailure = { err ->
+                activeVoiceSessionSid = ""
+                ImeDiagnosticLogger.record(
+                    category = "BUBBLE",
+                    event = "start_fail",
+                    detail = "sid=$sessionSid code=${ImeDiagnosticLogger.classifyVoiceErrorCode(err, "E:MIC_START")}"
+                )
                 streamSession?.cancel()
                 demoteFromForeground()
                 vibrate(strong = true)
@@ -523,6 +533,8 @@ class TypeFreeBubbleService :
     private fun finishBubbleRecordingAndInject() {
         if (_phase.value !is BubblePhase.Recording) return
         val releaseStartNano = System.nanoTime()
+        val sessionSid = activeVoiceSessionSid.ifBlank { ImeDiagnosticLogger.nextShortSessionId() }
+        activeVoiceSessionSid = ""
         val liveSession = activeStreamingSession
         activeStreamingSession = null
         vibrate(strong = true)
@@ -546,9 +558,21 @@ class TypeFreeBubbleService :
 
                         val streamErr = streamRes.exceptionOrNull()
                         if (streamErr is IllegalStateException) {
+                            ImeDiagnosticLogger.record(
+                                category = "BUBBLE",
+                                event = "cfg_err",
+                                detail = "sid=$sessionSid code=${ImeDiagnosticLogger.classifyVoiceErrorCode(streamErr, "E:STREAM_CFG")}"
+                            )
                             vibrate(strong = true)
                             showTemporaryFeedback((streamErr.message ?: "API 未配置").take(18), isError = true)
                             return@launch
+                        }
+                        if (streamErr != null) {
+                            ImeDiagnosticLogger.record(
+                                category = "ASR_FALLBACK",
+                                event = "bubble_stream_to_wav",
+                                detail = "sid=$sessionSid proto=${settings.sttConfig.protocol.name} code=${ImeDiagnosticLogger.classifyVoiceErrorCode(streamErr, "E:WS_FALLBACK")}"
+                            )
                         }
                         val candidate = streamRes.getOrNull()?.trim().orEmpty()
                         if (candidate.isNotEmpty() && !AiPipelineEngine.isHallucinatedSilence(candidate)) {
@@ -558,6 +582,11 @@ class TypeFreeBubbleService :
 
                     if (preTranscribed == null && !recorded.hasValidSpeech) {
                         liveSession?.cancel()
+                        ImeDiagnosticLogger.record(
+                            category = "BUBBLE",
+                            event = "silent",
+                            detail = "sid=$sessionSid durMs=${recorded.durationMs.coerceAtMost(99_999L)} code=E:VAD_SILENT"
+                        )
                         vibrate(strong = true)
                         showTemporaryFeedback("未检测到说话声", isError = true)
                         return@launch
@@ -683,7 +712,17 @@ class TypeFreeBubbleService :
                                 )
                             }
                             vibrate(strong = false)
-                            runCatching { aiEngine.prewarmLiveStreamingIfNeeded(settings) }
+                            runCatching {
+                                aiEngine.prewarmLiveStreamingIfNeeded(
+                                    settings = settings,
+                                    isSecureField = liveSnap.isSensitivePassword
+                                )
+                            }
+                            ImeDiagnosticLogger.record(
+                                category = "BUBBLE",
+                                event = "done",
+                                detail = "sid=$sessionSid intent=${intentMode.name} insert=${insertOutcome.name} durMs=${recorded.durationMs.coerceAtMost(99_999L)} outLen=${finalOut.length}"
+                            )
                             showTemporaryFeedback(
                                 when (insertOutcome) {
                                     BubbleInsertOutcome.INSERTED -> "✓ 已上屏"
@@ -695,6 +734,11 @@ class TypeFreeBubbleService :
                         },
                         onFailure = { err ->
                             if (err is CancellationException) return@launch
+                            ImeDiagnosticLogger.record(
+                                category = "BUBBLE",
+                                event = "fail",
+                                detail = "sid=$sessionSid intent=${intentMode.name} durMs=${recorded.durationMs.coerceAtMost(99_999L)} code=${ImeDiagnosticLogger.classifyVoiceErrorCode(err, "E:PIPELINE")}"
+                            )
                             vibrate(strong = true)
                             showTemporaryFeedback(
                                 (err.message ?: "处理失败").take(18),
@@ -705,6 +749,11 @@ class TypeFreeBubbleService :
                 },
                 onFailure = { err ->
                     liveSession?.cancel()
+                    ImeDiagnosticLogger.record(
+                        category = "BUBBLE",
+                        event = "rec_fail",
+                        detail = "sid=$sessionSid code=${ImeDiagnosticLogger.classifyVoiceErrorCode(err, "E:AUDIO_SHORT")}"
+                    )
                     showTemporaryFeedback((err.message ?: "录音太短").take(16), isError = true)
                 }
             )
@@ -712,6 +761,15 @@ class TypeFreeBubbleService :
     }
 
     private fun cancelBubbleAction() {
+        val sid = activeVoiceSessionSid
+        activeVoiceSessionSid = ""
+        if (sid.isNotBlank()) {
+            ImeDiagnosticLogger.record(
+                category = "BUBBLE",
+                event = "cancel",
+                detail = "sid=$sid"
+            )
+        }
         vibrate(strong = false)
         activeStreamingSession?.cancel()
         activeStreamingSession = null

@@ -15,12 +15,12 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v4.0.1-10B981?style=flat-square&logo=github" alt="Release v4.0.1" /></a>
+  <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v4.0.6-10B981?style=flat-square&logo=github" alt="Release v4.0.6" /></a>
   <img src="https://img.shields.io/badge/Engine-librime_1.17.0_+_Lua-0EA5E9?style=flat-square" alt="librime 1.17.0" />
   <img src="https://img.shields.io/badge/Local_AI-sherpa--onnx_+_llama.cpp-F59E0B?style=flat-square" alt="Local AI" />
   <img src="https://img.shields.io/badge/UI-简体中文_%7C_English_%7C_繁體中文-6366F1?style=flat-square" alt="Trilingual UI" />
   <img src="https://img.shields.io/badge/Language-Kotlin_2.0-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin" />
-  <img src="https://img.shields.io/badge/Android-8.0+_(SDK_26~35)-brightgreen?style=flat-square" alt="Android 8.0+" />
+  <img src="https://img.shields.io/badge/Android-8.0+_(SDK_26~36)-brightgreen?style=flat-square" alt="Android 8.0+" />
   <img src="https://img.shields.io/badge/License-GPL_v3.0-blue.svg?style=flat-square" alt="License: GPL v3.0" />
 </p>
 
@@ -32,6 +32,10 @@
   🌐 <a href="README_EN.md"><b>English README</b></a><br/>
   💬 功能建议与 Bug 反馈 QQ 群：<b>TypeFree输入法反馈群（<code>801143863</code>）</b>
 </p>
+
+> 🎉 **Windows 与 macOS 原生桌面端 v1.0 首发预告 & 双端公测抢先体验**
+> **TypeFree Windows 与 macOS 原生桌面端 v1.0 首个正式版即将发布**——内置原生 C++ `librime 1.17.0` 桌面输入法 + 全局悬浮语音胶囊，并支持与 Android 端零服务器加密互联（**手机无线语音麦克风 / 双向剪贴板 / 手机拍图 OCR 直传电脑 / 办公单向隔离模式 / 局域网 mTLS + 蓝牙 BLE 近场免配网直连**）。
+> 📥 **目前 Windows 与 macOS 双端首个公测安装包已在官方 QQ 群 `801143863`（TypeFree输入法反馈群）开放抢先下载体验**，欢迎进群获取测试包并反馈使用体验！（多设备 Pro 席位跨 Android / macOS / Windows 直接混绑通用）。
 
 ---
 
@@ -47,10 +51,21 @@
 
 ---
 
-## 🆕 v4.0.1 核心升级亮点
+## 🆕 v4.0.6 核心升级亮点
 
-- **⌨️ 原生变长顶功（逸码 / 键道 6）、Rime 方案自愈导入与内置方案繁简补齐**
-  - `SchemaInspector` 原生识别逸码（`yi`）及同类 1～6 码变长单字顶功方案（`PUSH_TOPUP_CODE`），不再误判为四码定长截断；`SchemaPackageImporter` 导入桌面或 GitHub Rime `.zip` 时自动自愈缺失的 `symbols.yaml`、`essay.txt` 与外部反查依赖；雾凇全拼、九键 T9 与全部 6 种双拼统一补齐 `simplifier@traditionalize`（`traditionalization` 开关）繁简转换，声明 `traditionalization` / `simplification` 开关的导入方案亦可联动切换；配套 [`dengxuezhao/typefree-bazaar`](https://github.com/dengxuezhao/typefree-bazaar) 发布星空键道 6、逸码、仓颉/速成五代、朙月拼音、袖珍简拼 6 套开源方案包与 `tf-dict v1.3+` 工具链。
+- **📋 独立「剪贴板与常用语管家」二级页、九键 `/` 短语折叠展开与顶栏防挤压**
+  - 「通用 → 剪贴板与常用语」新增独立二级管理页，统一管理常用语、`/xx` 编码快捷码、语音触发口令与剪贴板保留策略（旧版置顶剪贴记录自动无损迁移）；九键（T9）左侧标点栏首屏新增 `/` 引导键，支持按数字键自动折叠匹配字母短码（如敲 `/99` 直接匹配 `/yx`），配套 3D 独立侧栏键帽与中文标点视觉居中优化；修复键盘内剪贴板面板顶栏在小屏与多操作按钮下的挤压溢出问题。
+- **⌨️ 小鹤 `oqm` 全码字开关自愈、第三方转换码表补全防刷屏与双拼真实布局显示**
+  - 修复关闭小鹤音形 `oqm`（`flypy_full`）全码字时 `.custom.yaml` 补丁兼容性（支持旧版 `engine/translators/-` 损坏补丁自动自愈与 `librime` 编译前备份回滚）；精准抑制导入默认开启 `enable_completion` 的第三方/转换版定长音形码表时单键或二三简码涌出的 `~` 预测补全刷屏与无效展开箭头（完整保留真空码顺延提示与 `ok*` / `os*` 扩展编码补全）；修正双拼方案在设置页与速查卡的真实双拼布局标签显示。
+- **🔑 Provider Vault 凭证自动继承、端侧 SLM `Ask-AI` LoRA 旁路与 Android 16（API 36）适配**
+  - 在服务商凭证保险箱填入 Key 后，未配置的 STT / LLM 槽位与在线模型列表拉取自动继承对应服务商密钥与自定义网关地址；端侧 `llama.cpp` 推理层新增任务级 LoRA 动态旁路（`🔍 问 AI` 自动旁路语音净写 LoRA 释放基座问答能力，切换时自动清理 KV/前缀缓存）与 GBNF 语法采样器；完成 `compileSdk = 36` / `targetSdk = 36`（Android 16）适配与模型下载通知三语本地化。
+- **🔗 局域网 mTLS + 蓝牙 BLE L2CAP 免配网跨端互联套件 & 七日纸上手帐主题（官方完整版内置）**
+  - 官方完整版新增 Android ↔ Windows / macOS 零服务器加密互联套件（局域网双向 mTLS + 校园网/酒店 AP 隔离下自动回退蓝牙 BLE L2CAP 近场直连，涵盖手机无线语音麦、双向剪贴板 2.0、手机拍图 OCR 直传电脑、借用电脑大模型算力、办公「仅入站」单向隔离模式与全局 VPN TUN 物理网卡旁路），并新增随星期自动换色的「七日纸上手帐」动态主题（`todayColor` 槽位）。**Windows 与 macOS 原生桌面端 v1.0 首个公测包现已在官方 QQ 群 `801143863` 开放抢先下载体验！**
+
+### v4.0.1 ~ v4.0.2 重点回顾
+
+- **⌨️ 原生变长顶功（逸码 / 键道 6）、Rime 方案自愈导入、九键三向手势与内置方案繁简补齐**
+  - `SchemaInspector` 原生识别逸码（`yi`）及同类 1～6 码变长单字顶功方案（`PUSH_TOPUP_CODE`）；`SchemaPackageImporter` 导入桌面或 GitHub Rime `.zip` 时自动自愈缺失的 `symbols.yaml`、`essay.txt` 与外部反查依赖；雾凇全拼、九键 T9 与全部 6 种双拼统一补齐 `simplifier@traditionalize` 繁简转换，并支持九键三向手势（`↑/↓/⏱`）、剪贴板大爆炸横滑连选、Android 11+ 多账号自动填充横滑、流式 ASR 按需连接与零隐私诊断快照 v2。
 - **🎯 小鹤双向 `Z` 万能键反查 & 四码 5 键底排防误切英文**
   - 小鹤音形补齐空闲态（`` `bo `` 知形查音）与组字态（`ji\`` 知音查形）长按 `Z` 万能键反查，同时严格保持符号面板及其他方案直出反引号；移除四码 5 键底排空闲单击 `⇧ Shift` 误切英文逻辑，统一通过上滑空格键 `↑` 切换中英文。官方完整版同步提供二级分类方案工具箱、全拼/九键/双拼通用模糊音（含退格重打习惯提示）、小鹤长按句号临时双拼与金融安全密码键盘避让加固。
 - **🎨 主题引擎 v2.0、`.tfpack` 32 键破框皮肤与 WebDAV 加密云同步（官方完整版内置 & 创作者套件开源）**
@@ -101,25 +116,37 @@
 
 ---
 
-## ✨ 双引擎能力全景
+## ✨ 生态与系统架构全景
 
-```text
-┌──────────────────────────────────────────────────────────────────────────────┐
-│                               TypeFree v4.0.1                                │
-├──────────────────────────────────────┬───────────────────────────────────────┤
-│  ⌨️ 离线智能英文 + librime 1.17.0     │   🎙️ 端侧离线 + BYOK AI 语音与创作台  │
-│  • 智能英文：滑行输入/纠错/下一词预测 │  • 端侧离线：sherpa-onnx + llama.cpp  │
-│  • 中文内置：全拼 / 九键T9 / 6种双拼  │  • 云端直连：Gemini/豆包/百炼/DeepSeek│
-│  • 开源方案：键道6/五笔/虎码/逸码兼容│  • 流式边说边写 + 长按空格说话        │
-│  • 自愈导入：拼音词表/.zip方案/AI转码 │  • 全局悬浮语音胶囊（免切键盘语音输入）│
-│  • 工具面板一步切方案 + 简繁转换开关  │  • 🔍 划词/顶栏问AI（键盘内安全卡片）  │
-│  • 实测自适应折叠顶栏 + 827表情面板   │  • ✍️ 零读屏纯净帮写 + 🪄 选中改写     │
-│  • L1+L2 自造词 + 变长顶功 + o* 指令  │  • 🌐 实时快译/弧形语种轮盘直译        │
-├──────────────────────────────────────┴───────────────────────────────────────┤
-│   ⚡ 效率与隐私底座：三语UI · Android 11+ 密码填充 · 200条剪贴板 · 表达洞察   │
-│      独立 :local_ai 进程 · LocalPiiRedactor 脱敏 · 无痕模式 · 完整无损备份    │
-└──────────────────────────────────────────────────────────────────────────────┘
-```
+### 1. 四端 Open-Core 生态与零服务器互联
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/arch-ecosystem-concept-zh-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/arch-ecosystem-concept-zh-light.svg" />
+    <img src="docs/diagrams/arch-ecosystem-concept-zh-light.svg" alt="TypeFree 四端 Open-Core 生态与零服务器互联全景" width="100%" />
+  </picture>
+</p>
+
+### 2. Android 双引擎与 `:local_ai` 进程隔离架构
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/arch-android-engine-zh-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/arch-android-engine-zh-light.svg" />
+    <img src="docs/diagrams/arch-android-engine-zh-light.svg" alt="TypeFree Android 双引擎与进程隔离架构" width="100%" />
+  </picture>
+</p>
+
+### 3. 混合 AI 路由与零信任隐私边界
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/arch-hybrid-ai-privacy-zh-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/diagrams/arch-hybrid-ai-privacy-zh-light.svg" />
+    <img src="docs/diagrams/arch-hybrid-ai-privacy-zh-light.svg" alt="TypeFree 混合 AI 路由与零信任隐私边界" width="100%" />
+  </picture>
+</p>
 
 > 每一项功能的详细操作步骤、26 键默认上滑/长按速查表与 `o*` 指令大全，请查阅 👉 **[《TypeFree 详细功能使用手册》](docs/features-guide.md)**。
 
@@ -176,7 +203,7 @@ TypeFree 内置原生 `librime 1.17.0` + `librime-lua` 引擎，兼顾开箱即�
 
 | 文档 | 内容说明 |
 | :--- | :--- |
-| [🌐 English README](README_EN.md) | Complete English documentation for TypeFree v4.0.1 |
+| [🌐 English README](README_EN.md) | Complete English documentation for TypeFree v4.0.6 |
 | [📘 详细功能使用手册](docs/features-guide.md) | 全功能操作说明、4 标签导航指引、26 键手势速查表、`o*` 指令表与 FAQ |
 | [🔌 国内直连 API 与 DeepSeek 配置指南](docs/domestic-api-setup-guide.md) | DeepSeek、豆包、百炼千问与硅基流动详细申请与混搭配置步骤 |
 | [⚙️ GitHub 自动化与构建指南](docs/github-automation-guide.md) | CI 门禁、Release 流水线与 Issue 分诊说明 |
@@ -200,7 +227,7 @@ TypeFree 采用 **Open-Core（开源核心底座 + 官方增值扩展）** 模�
 | `Qwen 2B / 4B` 端侧微调大模型在线一键直下（已实现） | —（支持手动导入 `.gguf`） | 🎁 新装 14 天畅玩 | ✅ 永久解锁 |
 | 主题引擎 v2.0、`.tfpack` 32 键破框皮肤与长周期洞察热力图（已实现） | — | 🎁 新装 14 天畅玩 + 每日试戴 | ✅ 永久解锁 |
 | WebDAV（`.tfsync`）端到端加密多设备云同步与本机席位解绑（已实现） | — | — | ✅ 永久解锁 |
-| 后续规划：macOS / Windows 桌面跨端协同与 iOS 端 | — | — | ⏳ 开发/规划中（上线后多机席位直接通用） |
+| Android ↔ Windows / macOS 跨端互联（局域网 mTLS + 蓝牙 BLE 无线麦 / 剪贴板 / 拍图 OCR）与原生桌面端 v1.0 | — | 🎁 新装 14 天畅玩 | ✅ 多设备席位跨 Android / macOS / Windows 直接混绑通用（**双端首个公测包已在 QQ 群 `801143863` 开放体验，v1.0 正式版即将发布**） |
 
 > 详细席位阶梯说明与公测共建免费领码通道见：[typefree.xuezhao.space/pro.html](https://typefree.xuezhao.space/pro.html)。
 
@@ -249,3 +276,4 @@ bash scripts/fetch_offline_deps.sh
 
 - **GitHub 反馈与贡献**：欢迎通过 [GitHub Issues](https://github.com/dengxuezhao/TypeFree/issues) 提交缺陷报告与功能建议，或直接发起 Pull Request。
 - **QQ 反馈交流群**：功能建议、日常使用交流或 Bug 反馈，欢迎加入 **TypeFree输入法反馈群**（QQ 群号：`801143863`）。
+- **社区认可与致谢**：本项目认可并支持 [LINUX DO](https://linux.do/) 社区的开源分享精神，感谢社区为独立开发者提供技术交流与开源项目展示平台。

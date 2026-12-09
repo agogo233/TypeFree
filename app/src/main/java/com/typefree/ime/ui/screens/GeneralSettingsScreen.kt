@@ -3,8 +3,11 @@ package com.typefree.ime.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.core.content.FileProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -98,6 +101,7 @@ import com.typefree.ime.ui.components.TypeFreeIcons
 import com.typefree.ime.ui.theme.TypeFreeEmerald
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -109,12 +113,35 @@ internal object AboutDiagnosticsSnapshotHelper {
         settings: AppSettings,
         imeEnabled: Boolean,
         imeSelected: Boolean,
-        accessibilityEnabled: Boolean
+        accessibilityEnabled: Boolean,
+        localServiceAlive: Boolean = false,
+        localServiceDeathCount: Int = 0,
+        installedLocalModels: List<String> = emptyList(),
+        romDisplay: String = Build.DISPLAY.orEmpty()
     ): Map<String, String> = linkedMapOf(
         "imeEnabled" to imeEnabled.toString(),
         "imeSelected" to imeSelected.toString(),
         "a11yEnabled" to accessibilityEnabled.toString(),
-        "bubbleEnabled" to settings.bubbleEnabled.toString()
+        "bubbleEnabled" to settings.bubbleEnabled.toString(),
+        "inputScheme" to settings.inputScheme.name,
+        "pipelineMode" to settings.pipelineMode.name,
+        "offlineMode" to settings.offlineConfig.mode.name,
+        "localAsrOn" to settings.offlineConfig.asrSlotOn.toString(),
+        "localSlmOn" to settings.offlineConfig.slmSlotOn.toString(),
+        "localAsrModel" to settings.offlineConfig.selectedAsrModelId.orEmpty().ifBlank { "none" },
+        "localSlmModel" to settings.offlineConfig.selectedSlmModelId.orEmpty().ifBlank { "none" },
+        "localInstalled" to installedLocalModels.joinToString(",").ifBlank { "none" },
+        "localAiAlive" to localServiceAlive.toString(),
+        "localAiDeaths" to localServiceDeathCount.toString(),
+        "sttProto" to settings.sttConfig.protocol.name,
+        "sttModel" to settings.sttConfig.model.trim().ifBlank { "default" },
+        "sttHasKey" to settings.sttConfig.apiKey.isNotBlank().toString(),
+        "sttProxy" to ImeDiagnosticLogger.maskEndpointHost(settings.sttConfig.baseUrl),
+        "llmEnabled" to settings.llmConfig.enabled.toString(),
+        "llmModel" to settings.llmConfig.model.trim().ifBlank { "default" },
+        "llmHasKey" to settings.llmConfig.apiKey.isNotBlank().toString(),
+        "llmProxy" to ImeDiagnosticLogger.maskEndpointHost(settings.llmConfig.baseUrl),
+        "romDisplay" to romDisplay.ifBlank { "unknown" }
     ).apply {
         putAll(ImeDiagnosticLogger.snapshotRuntimeState())
     }
@@ -124,9 +151,16 @@ internal object AboutDiagnosticsSnapshotHelper {
         imeEnabled: Boolean,
         imeSelected: Boolean,
         accessibilityEnabled: Boolean,
+        context: Context? = null,
+        localServiceAlive: Boolean = false,
+        localServiceDeathCount: Int = 0,
+        installedLocalModels: List<String> = emptyList(),
+        romDisplay: String = Build.DISPLAY.orEmpty(),
         appVersion: String = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
         deviceSummary: String = "${Build.MANUFACTURER} ${Build.MODEL} | Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
     ): String {
+        val processExits = ImeDiagnosticLogger.collectProcessExitSummary(context)
+        val lastCrash = ImeDiagnosticLogger.readLastCrashSummary(context)
         return ImeDiagnosticLogger.exportSnapshot(
             appVersion = appVersion,
             deviceSummary = deviceSummary,
@@ -134,9 +168,54 @@ internal object AboutDiagnosticsSnapshotHelper {
                 settings = settings,
                 imeEnabled = imeEnabled,
                 imeSelected = imeSelected,
-                accessibilityEnabled = accessibilityEnabled
-            )
+                accessibilityEnabled = accessibilityEnabled,
+                localServiceAlive = localServiceAlive,
+                localServiceDeathCount = localServiceDeathCount,
+                installedLocalModels = installedLocalModels,
+                romDisplay = romDisplay
+            ),
+            processExits = processExits,
+            lastCrashSummary = lastCrash
         )
+    }
+
+    fun shareSnapshotAsFile(
+        context: Context,
+        snapshotText: String,
+        lang: AppLang
+    ): Boolean {
+        return runCatching {
+            val exportDir = File(context.cacheDir, "diag_exports").apply { mkdirs() }
+            exportDir.listFiles()?.forEach { old ->
+                if (old.isFile && old.name.startsWith("typefree_diag_")) {
+                    runCatching { old.delete() }
+                }
+            }
+            val outFile = File(exportDir, "typefree_diag_${System.currentTimeMillis()}.txt")
+            outFile.writeText(snapshotText, Charsets.UTF_8)
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                outFile
+            )
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(
+                    Intent.EXTRA_SUBJECT,
+                    "TypeFree Diagnostic Snapshot v${BuildConfig.VERSION_NAME}"
+                )
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(
+                shareIntent,
+                AppStrings.pick(lang, "分享排障诊断文件", "Share Diagnostic File", "分享排障診斷檔案")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(chooser)
+            true
+        }.getOrDefault(false)
     }
 
     fun sectionHeaderLabel(lang: AppLang): String = AppStrings.pick(
@@ -164,11 +243,18 @@ internal object AboutDiagnosticsSnapshotHelper {
         }
     }
 
+    fun shareFileActionLabel(lang: AppLang): String = AppStrings.pick(
+        lang,
+        "分享诊断文件 (.txt)",
+        "Share Diagnostic File (.txt)",
+        "分享診斷檔案 (.txt)"
+    )
+
     fun privacyNoticeLabel(lang: AppLang): String = AppStrings.pick(
         lang,
-        "仅含最近窗口显隐、无障碍状态与耗时，绝不记录任何打字或聊天内容",
-        "Contains recent window/accessibility states & timings only — never records typed or chat text",
-        "僅含最近視窗顯隱、無障礙狀態與耗時，絕不記錄任何打字或聊天內容"
+        "仅含窗口/语音错误码、脱敏配置状态、宿主包名、崩溃栈与进程退出原因，绝不含打字/语音/聊天正文或 API Key",
+        "Contains error codes, redacted config state, host packages, crash & process exit reasons only — never includes typed/voice/chat text or API keys",
+        "僅含視窗/語音錯誤碼、脫敏設定狀態、宿主包名、崩潰堆疊與行程退出原因，絕不含打字/語音/聊天正文或 API Key"
     )
 
     fun copiedToastLabel(lang: AppLang): String = AppStrings.pick(
@@ -231,7 +317,11 @@ internal object HapticSettingsUiHelper {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GeneralSettingsScreen(
-    repository: AppRepository
+    repository: AppRepository,
+    initialOpenClipboardManager: Boolean = false,
+    onConsumeOpenClipboardManager: () -> Unit = {},
+    pendingEditPhraseId: String? = null,
+    onConsumeEditPhraseId: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val appLang = LocalAppLanguage.current
@@ -253,6 +343,35 @@ fun GeneralSettingsScreen(
     }
 
     var showResetStatsConfirm by remember { mutableStateOf(false) }
+    var showClipboardManagerPage by rememberSaveable { mutableStateOf(initialOpenClipboardManager) }
+    var activeEditPhraseId by rememberSaveable { mutableStateOf(pendingEditPhraseId) }
+
+    LaunchedEffect(initialOpenClipboardManager, pendingEditPhraseId) {
+        if (initialOpenClipboardManager || !pendingEditPhraseId.isNullOrBlank()) {
+            showClipboardManagerPage = true
+            if (!pendingEditPhraseId.isNullOrBlank()) {
+                activeEditPhraseId = pendingEditPhraseId
+            }
+            onConsumeOpenClipboardManager()
+        }
+    }
+
+    BackHandler(enabled = showClipboardManagerPage) {
+        showClipboardManagerPage = false
+    }
+    if (showClipboardManagerPage) {
+        ClipboardAndPhrasesScreen(
+            repository = repository,
+            initialEditPhraseId = activeEditPhraseId,
+            onConsumeEditPhraseId = {
+                activeEditPhraseId = null
+                onConsumeEditPhraseId()
+            },
+            onBack = { showClipboardManagerPage = false }
+        )
+        return
+    }
+
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var updateDialogState by remember { mutableStateOf<SharedUpdateDialogState?>(null) }
     var availableUpdate by remember {
@@ -894,7 +1013,7 @@ fun GeneralSettingsScreen(
                     }
 
                     PreferenceSwitchRow(
-                        title = tr("自动记录剪贴板历史", "Save Clipboard History", "自動記錄剪貼簿歷史"),
+                        title = tr("自动记录剪贴板历史", "Save Clipboard History", "自動記錄剪贴簿歷史"),
                         subtitle = tr(
                             "自动收纳最近 200 条复制文本，自动过滤密码管理器敏感内容",
                             "Keep up to 200 copied snippets locally; automatically skips password-manager secrets",
@@ -905,6 +1024,23 @@ fun GeneralSettingsScreen(
                             repository.updateSettings { it.copy(clipboardEnabled = enabled) }
                         }
                     )
+
+                    FilledTonalButton(
+                        onClick = { showClipboardManagerPage = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            text = tr(
+                                "打开剪贴板与常用语管理（${settings.snippets.size} 条常用语） ›",
+                                "Open Clipboard & Phrases Manager (${settings.snippets.size} phrases) ›",
+                                "開啟剪貼簿與常用語管理（${settings.snippets.size} 條常用語） ›"
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 
@@ -1277,53 +1413,115 @@ fun GeneralSettingsScreen(
                                     lineHeight = 17.sp
                                 )
 
-                                OutlinedButton(
-                                    onClick = {
-                                        val imeEnabled = isSystemImeEnabled(context)
-                                        val imeSelected = isSystemImeSelected(context)
-                                        val a11yEnabled = TypeFreeBubbleController.isAccessibilityEnabledInSettings(context)
-                                        val snapshotText = AboutDiagnosticsSnapshotHelper.buildSnapshotText(
-                                            settings = settings,
-                                            imeEnabled = imeEnabled,
-                                            imeSelected = imeSelected,
-                                            accessibilityEnabled = a11yEnabled
-                                        )
-                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        cm?.setPrimaryClip(
-                                            ClipData.newPlainText("TypeFree Diagnostic Snapshot", snapshotText)
-                                        )
-                                        diagnosticCopiedFeedback = true
-                                        Toast.makeText(
-                                            context,
-                                            AboutDiagnosticsSnapshotHelper.copiedToastLabel(appLang),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (diagnosticCopiedFeedback) {
-                                            TypeFreeEmerald.copy(alpha = 0.65f)
-                                        } else {
-                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                                        }
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                                ) {
-                                    Text(
-                                        text = AboutDiagnosticsSnapshotHelper.copyActionLabel(
-                                            copied = diagnosticCopiedFeedback,
-                                            lang = appLang
-                                        ),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (diagnosticCopiedFeedback) {
-                                            TypeFreeEmerald
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        }
+                                val buildCurrentSnapshot: () -> String = {
+                                    val imeEnabled = isSystemImeEnabled(context)
+                                    val imeSelected = isSystemImeSelected(context)
+                                    val a11yEnabled = TypeFreeBubbleController.isAccessibilityEnabledInSettings(context)
+                                    val appInst = runCatching { com.typefree.ime.TypeFreeApp.instance }.getOrNull()
+                                    val localClient = appInst?.localAiClient
+                                    val localInstalled = appInst?.localModelRegistry?.snapshot?.value
+                                        ?.records
+                                        ?.values
+                                        ?.filter { it.status == com.typefree.core.offline.LocalModelInstallStatus.INSTALLED }
+                                        ?.map { it.modelId }
+                                        .orEmpty()
+                                    AboutDiagnosticsSnapshotHelper.buildSnapshotText(
+                                        settings = settings,
+                                        imeEnabled = imeEnabled,
+                                        imeSelected = imeSelected,
+                                        accessibilityEnabled = a11yEnabled,
+                                        context = context,
+                                        localServiceAlive = localClient?.isServiceAlive?.value == true,
+                                        localServiceDeathCount = localClient?.serviceDeathCount?.value ?: 0,
+                                        installedLocalModels = localInstalled
                                     )
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            val snapshotText = buildCurrentSnapshot()
+                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                            cm?.setPrimaryClip(
+                                                ClipData.newPlainText("TypeFree Diagnostic Snapshot", snapshotText)
+                                            )
+                                            diagnosticCopiedFeedback = true
+                                            Toast.makeText(
+                                                context,
+                                                AboutDiagnosticsSnapshotHelper.copiedToastLabel(appLang),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (diagnosticCopiedFeedback) {
+                                                TypeFreeEmerald.copy(alpha = 0.65f)
+                                            } else {
+                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                            }
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = AboutDiagnosticsSnapshotHelper.copyActionLabel(
+                                                copied = diagnosticCopiedFeedback,
+                                                lang = appLang
+                                            ),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = if (diagnosticCopiedFeedback) {
+                                                TypeFreeEmerald
+                                            } else {
+                                                MaterialTheme.colorScheme.primary
+                                            }
+                                        )
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            val snapshotText = buildCurrentSnapshot()
+                                            val ok = AboutDiagnosticsSnapshotHelper.shareSnapshotAsFile(
+                                                context = context,
+                                                snapshotText = snapshotText,
+                                                lang = appLang
+                                            )
+                                            if (!ok) {
+                                                Toast.makeText(
+                                                    context,
+                                                    AppStrings.pick(
+                                                        appLang,
+                                                        "导出诊断文件失败",
+                                                        "Failed to share diagnostic file",
+                                                        "匯出診斷檔案失敗"
+                                                    ),
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            text = AboutDiagnosticsSnapshotHelper.shareFileActionLabel(appLang),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
                                 }
                             }
                         }

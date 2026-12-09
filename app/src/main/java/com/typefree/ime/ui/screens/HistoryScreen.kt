@@ -2484,7 +2484,10 @@ private fun VoiceLatencyWaterfallSubCard(
                                         val diag = trace.formatClipboardDiagnostic(
                                             clockTime = timeOnlyText,
                                             hostApp = localizeHistoryTargetAppName(record.targetAppName, appLang).ifBlank { "TypeFree" },
-                                            routeSummary = record.modeLabel.ifBlank { "Default" }
+                                            routeSummary = record.modeLabel.ifBlank { "Default" },
+                                            rawTranscript = record.rawTranscript,
+                                            polishedText = record.polishedText,
+                                            includeRawText = false
                                         )
                                         copyTextToClipboard(
                                             context = context,
