@@ -139,7 +139,7 @@ class CodetableV362EnhancementsTest {
         assertFalse(xkjdProfile.directCommandsEnabled)
         assertFalse(SchemaProfile.defaultSentencePinyin().directCommandsEnabled)
 
-        // `ouj` keeps Rime candidate `偶见` after time candidates & allows 4th char `oujm`
+        // `ouj` non-destructive merge: exact Rime candidate `偶见` stays #1, time candidates at #2..#4, allows 4th char `oujm`
         val port = ScriptedRimePort { raw ->
             when (raw) {
                 "o" -> RimeDecodeFrame(raw, raw, listOf("哦" to ""))
@@ -161,13 +161,13 @@ class CodetableV362EnhancementsTest {
         val oujOut = coord.onCharKey('j', fixedMillis) as CoordinatorKeyOutcome.Consumed
         val texts = oujOut.ui.candidates.map { it.commitText }
         assertEquals(4, texts.size)
-        assertEquals("12:05", texts[0])
-        assertEquals("12时05分06秒", texts[1])
-        assertEquals((fixedMillis / 1000L).toString(), texts[2])
-        assertEquals("偶见", texts[3])
+        assertEquals("偶见", texts[0])
+        assertEquals("12:05", texts[1])
+        assertEquals("12时05分06秒", texts[2])
+        assertEquals((fixedMillis / 1000L).toString(), texts[3])
 
-        // Selecting index 3 (`偶见`) commits `偶见` cleanly
-        val pickOujian = coord.selectCandidate(3, fixedMillis) as CoordinatorKeyOutcome.Commit
+        // Selecting index 0 (`偶见`) commits `偶见` cleanly
+        val pickOujian = coord.selectCandidate(0, fixedMillis) as CoordinatorKeyOutcome.Commit
         assertEquals("偶见", (pickOujian.action as CommitAction.PlainText).text)
         assertFalse(coord.isComposing)
 
@@ -178,10 +178,10 @@ class CodetableV362EnhancementsTest {
         val oujmOut = coord.onCharKey('m', fixedMillis) as CoordinatorKeyOutcome.Consumed
         assertEquals(listOf("偶见面", "偶见吗"), oujmOut.ui.candidates.map { it.commitText })
 
-        // Backspace from `oujm` -> `ouj` restores time + `偶见`, then Backspace -> `ou` restores `偶`
+        // Backspace from `oujm` -> `ouj` restores `偶见` + time, then Backspace -> `ou` restores `偶`
         val backToOuj = coord.onBackspace(fixedMillis) as CoordinatorKeyOutcome.Consumed
         assertEquals("ouj", backToOuj.ui.rawCode)
-        assertEquals("偶见", backToOuj.ui.candidates.last().commitText)
+        assertEquals("偶见", backToOuj.ui.candidates.first().commitText)
         val backToOu = coord.onBackspace(fixedMillis) as CoordinatorKeyOutcome.Consumed
         assertEquals("ou", backToOu.ui.rawCode)
         assertEquals(listOf("偶"), backToOu.ui.candidates.map { it.commitText })
@@ -269,7 +269,10 @@ class CodetableV362EnhancementsTest {
     @Test
     fun `4_orq_date_offset_stepping_bounds_and_reset_on_exit`() {
         val fixedDate = LocalDate.of(2026, 11, 19)
-        val port = ScriptedRimePort { raw -> RimeDecodeFrame(raw, raw, listOf("字$raw" to "")) }
+        val port = ScriptedRimePort { raw ->
+            if (raw == "orq") RimeDecodeFrame(raw, raw, emptyList())
+            else RimeDecodeFrame(raw, raw, listOf("字$raw" to ""))
+        }
         val coord = TypeFreeKeyCoordinator(
             profile = SchemaProfile.defaultXiaoheFlypy(),
             rimePort = port,
@@ -337,11 +340,20 @@ class CodetableV362EnhancementsTest {
             )
         )
 
-        // 1) Idle `/` enters SLASH_SNIPPET mode and immediately shows all snippets
+        // 1) Idle `/` enters SLASH_SNIPPET mode with 5 built-in self-discovery slots leading + 3 user snippets
         val enterSlash = coord.onCharKey('/') as CoordinatorKeyOutcome.Consumed
         assertEquals(CoordinatorModeBadge.SLASH_SNIPPET, enterSlash.ui.badge)
         assertEquals("/", enterSlash.ui.rawCode)
-        assertEquals(3, enterSlash.ui.candidates.size)
+        assertEquals(8, enterSlash.ui.candidates.size)
+        assertEquals("/rq · 日期与农历", enterSlash.ui.candidates[0].codeHint)
+        assertEquals("/sj · 时间", enterSlash.ui.candidates[1].codeHint)
+        assertEquals("/ai", enterSlash.ui.candidates[2].codeHint)
+        assertEquals("/jc", enterSlash.ui.candidates[3].codeHint)
+        assertEquals("/fi", enterSlash.ui.candidates[4].codeHint)
+        assertEquals(
+            listOf("prefix-sdx", "北京市朝阳区1号", "dev@example.com"),
+            enterSlash.ui.candidates.drop(5).map { it.commitText }
+        )
 
         // 2) Typing `s` filters to s* (`sdx`, `sd`)
         val afterS = coord.onCharKey('s') as CoordinatorKeyOutcome.Consumed
@@ -716,6 +728,30 @@ class CodetableV362EnhancementsTest {
         assertEquals(219395, freqMap["汇总"])
         assertEquals(81040, freqMap["会做"])
         assertEquals(null, freqMap["灰枣"])
+
+        // Regression: `OpenWordFrequencyTable` must scan the entire alphabetical dict
+        // and retain the top `maxEntries` by weight instead of truncating at line `maxEntries`
+        // (real `base.dict.yaml` has 557K lines A..Z, where `汇总` appears at line ~180K).
+        val alphabeticalStream = sequence {
+            yield("---")
+            yield("name: base")
+            yield("...")
+            for (i in 1..200) {
+                yield("阿词$i\ta ci\t${10 + i}")
+            }
+            yield("回赠\thui zeng\t6565")
+            yield("汗珠子\than zhu zi\t840")
+            yield("汇总\thui zong\t219395")
+            yield("会做\thui zuo\t81040")
+            yield("回族\thui zu\t49930")
+        }
+        val prunedTop = OpenWordFrequencyTable.parseLines(alphabeticalStream, maxEntries = 4)
+        assertEquals(4, prunedTop.size)
+        assertEquals(219395, prunedTop["汇总"])
+        assertEquals(81040, prunedTop["会做"])
+        assertEquals(49930, prunedTop["回族"])
+        assertEquals(6565, prunedTop["回赠"])
+        assertEquals(null, prunedTop["汗珠子"])
 
         // A. Precompiled `.table.bin` path (empty static index -> 26-slot live probing):
         //    `hvz` has 11 4-code entries; frequency ranker lifts 会在/汇总/会做 ahead of 灰枣/惠泽/回赠,

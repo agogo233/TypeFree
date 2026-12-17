@@ -143,7 +143,7 @@ fun ClipboardKeyboardPanel(
     }
 
     val activePhrases = remember(commonPhrases) {
-        commonPhrases.filter { it.enabled && it.content.isNotBlank() }
+        SnippetMatcher.filterMobileRenderableSnippets(commonPhrases)
     }
     val savedPhraseTexts = remember(commonPhrases) {
         commonPhrases.map { it.content.trim() }.filter { it.isNotEmpty() }.toSet()
@@ -486,7 +486,7 @@ fun ClipboardKeyboardPanel(
                     )
                 }
 
-                // Unified Right-Side Return Button (`↩`)
+                // Unified Right-Side Close Button
                 Box(
                     modifier = Modifier
                         .size(28.dp)
@@ -497,7 +497,7 @@ fun ClipboardKeyboardPanel(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = TypeFreeIcons.ReturnEnter,
+                        imageVector = TypeFreeIcons.Close,
                         contentDescription = "返回键盘",
                         tint = palette.keyTextPrimary,
                         modifier = Modifier.size(14.dp)
@@ -592,7 +592,7 @@ fun ClipboardKeyboardPanel(
                                 ClipboardItemCard(
                                     entry = syntheticClip,
                                     nowMs = nowMs,
-                                    onPasteFull = { onPasteText(phrase.content) },
+                                    onPasteFull = { onAction(ImeUiAction.CommitCommonPhrase(phrase.content)) },
                                     onPasteExtracted = { token -> onPasteText(token) },
                                     onOpenBigBang = { bigBangEntry = syntheticClip },
                                     onTogglePin = null,

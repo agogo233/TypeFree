@@ -2,11 +2,14 @@ package com.typefree.ime.ime
 
 import android.content.Context
 import android.graphics.Paint
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import kotlin.math.abs
+import com.typefree.core.ime.coordinator.CommitAction
+import com.typefree.core.ime.coordinator.DirectCommandType
 import com.typefree.core.ime.enhancer.CodetableCodeDeriver
 import com.typefree.core.ime.enhancer.PhraseSuggestion
 import com.typefree.core.ime.enhancer.SafeMathEvaluator
@@ -26,6 +29,7 @@ import com.typefree.ime.ime.engine.EngineResult
 import com.typefree.ime.ime.engine.FlypyInputEngine
 import com.typefree.ime.ime.engine.InputEngine
 import com.typefree.ime.ime.engine.KeyInput
+import com.typefree.ime.ime.engine.RimeInputEngine
 import com.typefree.ime.ime.expression.EmojiSuggestionEngine
 import com.typefree.ime.ime.expression.ExpressionCatalog
 import com.typefree.ime.ime.flypy.FlypyDictionary
@@ -40,6 +44,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.io.File
+import java.lang.ref.WeakReference
 
 interface ImeHostCallbacks {
     val scope: CoroutineScope
@@ -61,6 +66,19 @@ interface ImeHostCallbacks {
         markManualEdit: Boolean = false,
         playFeedback: Boolean = true
     )
+
+    fun commitTextWithCursorOffset(
+        text: String,
+        cursorLeftOffset: Int,
+        recordUndo: Boolean,
+        markManualEdit: Boolean = false,
+        playFeedback: Boolean = true
+    ) {
+        commitDirectText(text, recordUndo, markManualEdit, playFeedback)
+    }
+
+    fun executeDirectCommand(commandType: DirectCommandType) {}
+    fun executeCommitAction(action: CommitAction) {}
 
     fun pushUndoSnapshot(snapshot: UndoSnapshot?)
     fun peekTopUndoSnapshot(): UndoSnapshot?
@@ -107,7 +125,15 @@ class TypingController(
         set(value) {
             field = value
             value?.setIncognitoMode(isIncognitoMode)
+            (value as? RimeInputEngine)?.clipboardReader = {
+                host.readSystemClipboardText()
+            }
         }
+
+    init {
+        flypyInputEngine.delegate.clipboardReader = { host.readSystemClipboardText() }
+        flypyInputEngine.delegate.incognitoProvider = { isIncognitoMode }
+    }
 
     var codetableEnhancedEngine: CodetableEnhancedInputEngine? = null
         set(value) {
@@ -132,6 +158,7 @@ class TypingController(
     var reverseLookupMapProvider: () -> Map<String, List<String>> = { emptyMap() }
     var onSaveUserPhrase: ((word: String, code: String) -> Unit)? = null
     var onUndoRequested: (() -> Unit)? = null
+    var onHideKeyboardRequested: (() -> Unit)? = null
     private var lastCommittedForRepeat: String = ""
     private var lastCommitDuringDispatch: String = ""
     private var lastOptimisticBeforeCursor: String = ""
@@ -139,6 +166,9 @@ class TypingController(
     private var t9CycleActiveIndex: Int = -1
     private var t9CycleLastCommittedSymbol: String = ""
     private var t9CycleLastTapAtMs: Long = 0L
+    private var inlinePreeditActiveInHost: Boolean = false
+    private var lastInlinePreeditText: String = ""
+    private var inlinePreeditConnectionRef: WeakReference<InputConnection>? = null
 
     val aiCompleter: AiSentenceCompleter = aiSentenceCompleter ?: AiSentenceCompleter(
         scope = host.scope,
@@ -228,7 +258,7 @@ class TypingController(
         flypyInputEngine.updateSnippets(snippets)
         rimeInputEngine?.updateSnippets(snippets)
         codetableEnhancedEngine?.updateSnippets(snippets)
-        if (isComposing) {
+        if (isComposing || inlinePreeditActiveInHost || host.stateFlow.value.isInlinePreeditActiveInHost) {
             syncEngineStateToUi()
         }
     }
@@ -261,7 +291,13 @@ class TypingController(
     fun clearComposing(): Boolean {
         dismissT9QuickPunctuation()
         val wasComposing = isComposing
-        if (!wasComposing) return false
+        if (!wasComposing) {
+            if (inlinePreeditActiveInHost || host.stateFlow.value.isInlinePreeditActiveInHost) {
+                clearHostInlinePreedit()
+                host.stateFlow.update { it.copy(isInlinePreeditActiveInHost = false) }
+            }
+            return false
+        }
         activeEngine.clear()
         predictionCoordinator.dismissPredictions(resetChain = false)
         syncEngineStateToUi()
@@ -269,6 +305,10 @@ class TypingController(
     }
 
     fun recordExternalCommit(text: String) {
+        if (text.isNotEmpty() && inlinePreeditActiveInHost) {
+            // Host InputConnection.commitText atomically replaced and ended the active composing span.
+            markInlinePreeditReplacedByCommit()
+        }
         if (text.isNotBlank()) {
             lastCommittedForRepeat = text
             lastCommitDuringDispatch = text
@@ -404,7 +444,6 @@ class TypingController(
         predictionCoordinator.onUserKeyPressed()
         host.performKeyFeedback(strong = false)
         activeEngine.clear()
-        syncEngineStateToUi()
         predictionCoordinator.dismissPredictions(resetChain = true)
         host.commitDirectText(
             text = glyph,
@@ -412,6 +451,8 @@ class TypingController(
             markManualEdit = true,
             playFeedback = false
         )
+        markInlinePreeditReplacedByCommit()
+        syncEngineStateToUi()
         recordEmojiRecentIfAllowed(glyph)
     }
 
@@ -429,6 +470,113 @@ class TypingController(
         recordEmojiRecentIfAllowed(glyph)
     }
 
+    private fun markInlinePreeditReplacedByCommit() {
+        inlinePreeditActiveInHost = false
+        lastInlinePreeditText = ""
+        inlinePreeditConnectionRef = null
+    }
+
+    private fun clearHostInlinePreedit() {
+        val wasActive = inlinePreeditActiveInHost
+        val trackedIc = inlinePreeditConnectionRef?.get()
+        inlinePreeditActiveInHost = false
+        lastInlinePreeditText = ""
+        inlinePreeditConnectionRef = null
+        if (!wasActive) return
+        val ic = host.currentInputConnection() ?: return
+        // Never wipe composing text on a different InputConnection (e.g. after focus moved
+        // to another EditText / URL bar during onStartInput) and never destroy an active selection.
+        if (trackedIc != null && trackedIc !== ic) return
+        val hasSelection = runCatching {
+            !ic.getSelectedText(0).isNullOrEmpty()
+        }.getOrDefault(false)
+        runCatching {
+            ic.beginBatchEdit()
+            try {
+                if (!hasSelection) {
+                    ic.setComposingText("", 1)
+                }
+                ic.finishComposingText()
+            } finally {
+                ic.endBatchEdit()
+            }
+        }
+    }
+
+    /**
+     * Pre-clears host inline preedit right before a [CodetableEnhancedInputEngine] action that may
+     * invoke `deleteSurroundingText` (`UndoLastCommit` / `ReplacePrefix`) or read cursor offsets
+     * (`PairedText`) inside `AndroidCommitExecutor`, ensuring zero duplication or cursor drift.
+     * Standard `PlainText` commits skip pre-clear so `commitText` atomically replaces composing text.
+     */
+    private fun clearInlinePreeditIfCodetableSpecialActionPending(
+        eng: InputEngine,
+        candidateIndex: Int? = null
+    ) {
+        if (!inlinePreeditActiveInHost || eng !is CodetableEnhancedInputEngine) return
+        val snap = eng.coordinator.snapshotUi(maxCandidates = (candidateIndex ?: 2) + 1)
+        val raw = snap.rawCode
+        val hasSpecialPrefix = raw.startsWith(";") || raw.startsWith("/") || raw.startsWith("'")
+        val targetAction = if (candidateIndex != null) {
+            snap.candidates.getOrNull(candidateIndex)?.action
+        } else {
+            snap.candidates.firstOrNull()?.action
+        }
+        val isNonPlainAction = targetAction != null && targetAction !is CommitAction.PlainText
+        if (hasSpecialPrefix || isNonPlainAction) {
+            clearHostInlinePreedit()
+        }
+    }
+
+    private fun syncHostInlinePreedit(
+        settingsSnap: AppSettings,
+        currUi: ImeUiState,
+        effectiveComposing: Boolean,
+        inlineText: String
+    ): Boolean {
+        val ic = host.currentInputConnection()
+        val shouldUseInline = settingsSnap.inlinePreeditEnabled &&
+            effectiveComposing &&
+            inlineText.isNotEmpty() &&
+            currUi.tabMode == KeyboardTabMode.QWERTY &&
+            currUi.isFlypyChineseMode &&
+            ic != null &&
+            isInlinePreeditHostCompatible(
+                targetPackage = currUi.targetPackage,
+                inputType = currUi.currentInputType,
+                imeOptions = currUi.currentImeOptions
+            )
+
+        if (ic == null || !shouldUseInline) {
+            if (inlinePreeditActiveInHost) {
+                clearHostInlinePreedit()
+            }
+            return false
+        }
+
+        val prevTracked = inlinePreeditConnectionRef?.get()
+        if (inlinePreeditActiveInHost && prevTracked === ic && lastInlinePreeditText == inlineText) {
+            return true
+        }
+
+        val accepted = runCatching {
+            ic.setComposingText(inlineText, 1)
+        }.getOrDefault(false)
+
+        if (accepted) {
+            inlinePreeditActiveInHost = true
+            lastInlinePreeditText = inlineText
+            inlinePreeditConnectionRef = WeakReference(ic)
+            return true
+        }
+
+        // Host rejected setComposingText -> fall back cleanly so FloatingPreeditCapsule stays visible.
+        if (inlinePreeditActiveInHost) {
+            clearHostInlinePreedit()
+        }
+        return false
+    }
+
     fun syncEngineStateToUi() {
         val engineState = activeEngine.state.value
         val code = engineState.rawCode
@@ -437,6 +585,13 @@ class TypingController(
         val settingsSnap = safeSettings()
         val scheme = settingsSnap.inputScheme
         val currUi = host.stateFlow.value
+        val inlineDisplayText = preedit.ifBlank { code }
+        val isInlineActive = syncHostInlinePreedit(
+            settingsSnap = settingsSnap,
+            currUi = currUi,
+            effectiveComposing = engineState.isComposing,
+            inlineText = inlineDisplayText
+        )
         val composingEmojis = if (
             scheme.supportsEmojiSuggestions &&
             currUi.isFlypyChineseMode &&
@@ -458,6 +613,7 @@ class TypingController(
             prev.copy(
                 flypyComposingCode = code,
                 preeditDisplay = preedit,
+                isInlinePreeditActiveInHost = isInlineActive,
                 t9Syllables = engineState.t9Syllables,
                 flypyCandidates = cands,
                 composingEmojiSuggestions = composingEmojis,
@@ -501,17 +657,40 @@ class TypingController(
                     predictionCoordinator.dismissPredictions(resetChain = false)
                 }
             }
+            is EngineResult.Command -> {
+                syncEngineStateToUi()
+                predictionCoordinator.dismissPredictions(resetChain = true)
+                host.executeDirectCommand(result.commandType)
+            }
+            is EngineResult.ExecuteCommitAction -> {
+                clearHostInlinePreedit()
+                syncEngineStateToUi()
+                predictionCoordinator.dismissPredictions(resetChain = true)
+                host.executeCommitAction(result.action)
+            }
             is EngineResult.Commit -> {
                 val stillComposing = result.remainComposing || isComposing
                 syncEngineStateToUi()
                 if (result.text.isNotEmpty()) {
                     val markManual = activeAllowsAutoLearn
-                    host.commitDirectText(
-                        text = result.text,
-                        recordUndo = true,
-                        markManualEdit = markManual,
-                        playFeedback = false
-                    )
+                    if (result.cursorLeftOffset > 0) {
+                        clearHostInlinePreedit()
+                        host.commitTextWithCursorOffset(
+                            text = result.text,
+                            cursorLeftOffset = result.cursorLeftOffset,
+                            recordUndo = true,
+                            markManualEdit = markManual,
+                            playFeedback = false
+                        )
+                    } else {
+                        host.commitDirectText(
+                            text = result.text,
+                            recordUndo = true,
+                            markManualEdit = markManual,
+                            playFeedback = false
+                        )
+                        markInlinePreeditReplacedByCommit()
+                    }
                     if (!markManual) {
                         recordKeyboardCommitIfEligible(result.text)
                     }
@@ -562,6 +741,9 @@ class TypingController(
             }
             KeyGestureActionType.EDITOR_SHORTCUT -> {
                 binding.editorShortcut?.let(::handleEditorShortcutAction)
+            }
+            KeyGestureActionType.HIDE_KEYBOARD -> {
+                onHideKeyboardRequested?.invoke()
             }
         }
     }
@@ -926,6 +1108,7 @@ class TypingController(
         host.performKeyFeedback(strong = true)
         val wasChinese = host.stateFlow.value.isFlypyChineseMode
         if (wasChinese && isComposing) {
+            clearInlinePreeditIfCodetableSpecialActionPending(activeEngine)
             val res = activeEngine.onKey(KeyInput.Enter)
             if (res is EngineResult.Commit && res.text.isNotEmpty()) {
                 host.commitDirectText(
@@ -934,6 +1117,9 @@ class TypingController(
                     markManualEdit = true,
                     playFeedback = false
                 )
+                markInlinePreeditReplacedByCommit()
+            } else {
+                clearHostInlinePreedit()
             }
             activeEngine.clear()
         } else {
@@ -961,6 +1147,7 @@ class TypingController(
                 isFlypyChineseMode = nextChinese,
                 flypyComposingCode = "",
                 preeditDisplay = "",
+                isInlinePreeditActiveInHost = false,
                 t9Syllables = emptyList(),
                 flypyCandidates = emptyList(),
                 hasMoreCandidates = false,
@@ -992,9 +1179,18 @@ class TypingController(
         if (curr.tabMode == KeyboardTabMode.QWERTY && curr.isFlypyChineseMode) {
             if (ch.length == 1) {
                 host.performKeyFeedback(strong = false)
-                val prevCode = activeEngine.state.value.rawCode
+                val eng = activeEngine
+                if (eng is CodetableEnhancedInputEngine &&
+                    !eng.state.value.isComposing &&
+                    safeSettings().useSurroundingContext &&
+                    !ImeLogic.isPasswordEditorInputType(curr.currentInputType)
+                ) {
+                    eng.coordinator.syncExternalCursorContext(host.readSurroundingBeforeCursor(48))
+                }
+                val prevCode = eng.state.value.rawCode
                 lastCommitDuringDispatch = ""
-                val result = activeEngine.onKey(KeyInput.CharKey(ch[0]))
+                clearInlinePreeditIfCodetableSpecialActionPending(eng)
+                val result = eng.onKey(KeyInput.CharKey(ch[0]))
                 val committed = (result as? EngineResult.Commit)?.text?.ifEmpty { null }
                     ?: lastCommitDuringDispatch
                 detectAndRecordSnippetHitIfMatched(prevCode, committed)
@@ -1002,13 +1198,14 @@ class TypingController(
                 return
             } else {
                 val flushed = activeEngine.flush()
-                syncEngineStateToUi()
                 val combined = flushed + ch
                 host.commitDirectText(
                     text = combined,
                     recordUndo = true,
                     markManualEdit = true
                 )
+                markInlinePreeditReplacedByCommit()
+                syncEngineStateToUi()
                 onCommittedTextForPhraseTracking(combined)
                 predictionCoordinator.onWordCommitted(
                     committedText = combined,
@@ -1044,11 +1241,32 @@ class TypingController(
         dismissT9QuickPunctuation()
         predictionCoordinator.onUserKeyPressed()
         val curr = host.stateFlow.value
+        val settings = safeSettings()
         if (curr.tabMode == KeyboardTabMode.QWERTY && curr.isFlypyChineseMode) {
+            val quickSelect = settings.flypyCommaPeriodQuickSelect
+            val defaultCn = if (isComma) "，" else "。"
+            val resolvedCn = if (isComma) {
+                settings.resolvedSpaceLeftSymbol(true)
+            } else {
+                settings.resolvedSpaceRightSymbol(true)
+            }
+            val cands = activeEngine.state.value.candidates
+            val isQuickSelectingCandidate = isComposing && quickSelect && (
+                (isComma && cands.size >= 2) || (!isComma && cands.size >= 3)
+                )
+            if (resolvedCn != defaultCn && !isQuickSelectingCandidate) {
+                commitSecondarySymbol(resolvedCn)
+                return
+            }
             host.performKeyFeedback(strong = false)
-            val quickSelect = safeSettings().flypyCommaPeriodQuickSelect
             val prevCode = activeEngine.state.value.rawCode
             lastCommitDuringDispatch = ""
+            val quickIndex = when {
+                isQuickSelectingCandidate && isComma -> 1
+                isQuickSelectingCandidate -> 2
+                else -> 0
+            }
+            clearInlinePreeditIfCodetableSpecialActionPending(activeEngine, candidateIndex = quickIndex)
             val result = activeEngine.onKey(
                 KeyInput.CommaOrPeriod(
                     isComma = isComma,
@@ -1061,7 +1279,16 @@ class TypingController(
             handleEngineResult(result)
             return
         }
-        val punct = if (isComma) "," else "."
+        val defaultEn = if (isComma) "," else "."
+        val punct = if (isComma) {
+            settings.resolvedSpaceLeftSymbol(false)
+        } else {
+            settings.resolvedSpaceRightSymbol(false)
+        }
+        if (punct != defaultEn) {
+            commitSecondarySymbol(punct)
+            return
+        }
         predictionCoordinator.onPunctuationCommitted()
         if (tryCommitEnglishAutoCorrectDelimiter(punct)) {
             return
@@ -1080,6 +1307,7 @@ class TypingController(
         host.performKeyFeedback(strong = false)
         val prevCode = activeEngine.state.value.rawCode
         lastCommitDuringDispatch = ""
+        clearInlinePreeditIfCodetableSpecialActionPending(activeEngine, candidateIndex = index)
         val result = activeEngine.select(index)
         val committed = (result as? EngineResult.Commit)?.text?.ifEmpty { null }
             ?: lastCommitDuringDispatch
@@ -1294,7 +1522,6 @@ class TypingController(
 
     fun flushFlypyComposing() {
         val flushed = activeEngine.flush()
-        syncEngineStateToUi()
         if (flushed.isNotEmpty()) {
             host.commitDirectText(
                 text = flushed,
@@ -1302,12 +1529,15 @@ class TypingController(
                 markManualEdit = true,
                 playFeedback = false
             )
+            markInlinePreeditReplacedByCommit()
+            syncEngineStateToUi()
             predictionCoordinator.onWordCommitted(
                 committedText = flushed,
                 isComposing = false
             )
             refreshPostCommitEmojiSuggestions(flushed)
         } else {
+            syncEngineStateToUi()
             predictionCoordinator.dismissPredictions(resetChain = false)
         }
     }
@@ -1316,15 +1546,19 @@ class TypingController(
         host.performKeyFeedback(strong = false)
         val nextExpanded = !host.stateFlow.value.isFlypyCandidateSheetExpanded
         if (nextExpanded) {
-            activeEngine.requestMoreCandidates(60)
-            syncEngineStateToUi()
+            if (activeEngine.state.value.candidates.size < RimeInputEngine.INITIAL_EXPANDED_CANDIDATES) {
+                activeEngine.requestMoreCandidates(RimeInputEngine.INITIAL_EXPANDED_CANDIDATES)
+                syncEngineStateToUi()
+            }
+        } else {
+            activeEngine.resetCandidateWindowToCompact()
         }
         host.stateFlow.update {
             it.copy(isFlypyCandidateSheetExpanded = nextExpanded)
         }
     }
 
-    fun requestMoreCandidates(minCount: Int = 60) {
+    fun requestMoreCandidates(minCount: Int = 0) {
         activeEngine.requestMoreCandidates(minCount)
         syncEngineStateToUi()
     }
@@ -1337,6 +1571,7 @@ class TypingController(
             host.performKeyFeedback(strong = false)
             val prevCode = activeEngine.state.value.rawCode
             lastCommitDuringDispatch = ""
+            clearInlinePreeditIfCodetableSpecialActionPending(activeEngine, candidateIndex = 0)
             val result = activeEngine.onKey(KeyInput.Space)
             val committed = (result as? EngineResult.Commit)?.text?.ifEmpty { null }
                 ?: lastCommitDuringDispatch
@@ -1359,20 +1594,27 @@ class TypingController(
         }
         host.tryAutoLearnFromRecentEdit()
         host.commitDirectText(" ", recordUndo = false, markManualEdit = false)
+        (activeEngine as? CodetableEnhancedInputEngine)?.coordinator?.onIdleTextPassthrough(" ")
         refreshEnglishAutoCapState()
     }
 
-    fun deleteBackward() {
+    fun deleteBackward(repeatTick: Int = 0) {
         dismissT9QuickPunctuation()
         predictionCoordinator.onBackspacePressed()
         val curr = host.stateFlow.value
         if (curr.tabMode == KeyboardTabMode.QWERTY && curr.isFlypyChineseMode) {
-            val result = activeEngine.onKey(KeyInput.Backspace())
+            val composingStep = if (repeatTick > 0) {
+                ImeLogic.computeComposingBackspaceStep(repeatTick)
+            } else {
+                1
+            }
+            val result = activeEngine.onKey(KeyInput.Backspace(count = composingStep))
             if (result != EngineResult.PassThrough) {
                 host.performKeyFeedback(strong = false)
                 syncEngineStateToUi()
                 return
             }
+            syncEngineStateToUi()
         }
         host.performKeyFeedback(strong = false)
         val ic = host.currentInputConnection() ?: return
@@ -1404,7 +1646,20 @@ class TypingController(
                 }
                 val before = ic.getTextBeforeCursor(2, 0)?.toString().orEmpty()
                 val deleteLen = ImeLogic.computeBackspaceDeleteLength(before).coerceAtLeast(1)
-                ic.deleteSurroundingText(deleteLen, 0)
+                (activeEngine as? CodetableEnhancedInputEngine)?.coordinator?.onIdleBackspace(deleteLen)
+                // Prefer standard KEYCODE_DEL so WeChat custom emoji spans ([微笑]), multi-codepoint
+                // skin-tone/ZWJ emojis, and remote-desktop/canvas hosts (e.g. webtop) handle
+                // single-tap atomic deletion properly; fall back to deleteSurroundingText if unhandled.
+                val dispatchedDelKey = runCatching {
+                    val downOk = ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL))
+                    if (downOk) {
+                        ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL))
+                    }
+                    downOk
+                }.getOrDefault(false)
+                if (!dispatchedDelKey) {
+                    ic.deleteSurroundingText(deleteLen, 0)
+                }
             }
             host.recordManualEditTouch()
         } catch (_: Exception) {
@@ -1419,8 +1674,8 @@ class TypingController(
         predictionCoordinator.onUserKeyPressed()
         val curr = host.stateFlow.value
         if (curr.tabMode == KeyboardTabMode.QWERTY && curr.isFlypyChineseMode && isComposing) {
+            clearInlinePreeditIfCodetableSpecialActionPending(activeEngine)
             val res = activeEngine.onKey(KeyInput.Enter)
-            syncEngineStateToUi()
             when (res) {
                 is EngineResult.Commit -> {
                     if (res.text.isNotEmpty()) {
@@ -1431,16 +1686,38 @@ class TypingController(
                             markManualEdit = true,
                             playFeedback = true
                         )
+                        markInlinePreeditReplacedByCommit()
+                        syncEngineStateToUi()
+                    } else {
+                        syncEngineStateToUi()
                     }
                     return
                 }
+                is EngineResult.Command -> {
+                    syncEngineStateToUi()
+                    predictionCoordinator.dismissPredictions(resetChain = true)
+                    host.performKeyFeedback(strong = false)
+                    host.executeDirectCommand(res.commandType)
+                    return
+                }
+                is EngineResult.ExecuteCommitAction -> {
+                    clearHostInlinePreedit()
+                    syncEngineStateToUi()
+                    predictionCoordinator.dismissPredictions(resetChain = true)
+                    host.performKeyFeedback(strong = false)
+                    host.executeCommitAction(res.action)
+                    return
+                }
                 EngineResult.Consumed -> {
+                    syncEngineStateToUi()
                     predictionCoordinator.dismissPredictions(resetChain = true)
                     host.performKeyFeedback(strong = false)
                     refreshPassiveMathSuggestion()
                     return
                 }
-                EngineResult.PassThrough -> Unit
+                EngineResult.PassThrough -> {
+                    syncEngineStateToUi()
+                }
             }
         }
 
@@ -1633,6 +1910,45 @@ class TypingController(
                 ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
                 ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
             }
+        }
+    }
+
+    companion object {
+        /**
+         * Determines whether the current host editor safely supports Android inline composing text
+         * (`InputConnection.setComposingText`), automatically falling back to the floating keyboard
+         * preedit capsule on incompatible terminals/code editors, `TYPE_NULL` / null `EditorInfo`,
+         * password/URI/email fields, or `IME_FLAG_FORCE_ASCII` fields.
+         *
+         * Note: `TYPE_TEXT_FLAG_NO_SUGGESTIONS` and `TYPE_TEXT_VARIATION_FILTER` are intentionally
+         * NOT rejected because QQ (`com.tencent.mobileqq`), WeChat, TIM, and many Chinese IM/search
+         * editors set them solely to hide OS spellcheck underlines while fully supporting
+         * `setComposingText` (and `syncHostInlinePreedit` still checks its boolean return value for
+         * automatic fallback).
+         */
+        fun isInlinePreeditHostCompatible(
+            targetPackage: String,
+            inputType: Int,
+            imeOptions: Int = 0
+        ): Boolean {
+            val cleanPkg = targetPackage.trim()
+            if (cleanPkg.isNotEmpty() && cleanPkg in StreamingComposer.LIVE_WRITE_BLACKLIST_PACKAGES) {
+                return false
+            }
+            if (inputType == InputType.TYPE_NULL) return false
+            if (ImeLogic.isPasswordEditorInputType(inputType)) return false
+            if ((imeOptions and EditorInfo.IME_FLAG_FORCE_ASCII) != 0) return false
+            val cls = inputType and InputType.TYPE_MASK_CLASS
+            if (cls != InputType.TYPE_CLASS_TEXT) return false
+            val variation = inputType and InputType.TYPE_MASK_VARIATION
+            if (
+                variation == InputType.TYPE_TEXT_VARIATION_URI ||
+                variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+            ) {
+                return false
+            }
+            return true
         }
     }
 }

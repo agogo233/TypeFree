@@ -303,9 +303,10 @@ class PhraseSuggestionTracker(
  * Automatic phrase encoder (disabled by default) deriving 4-letter codetable entries from consecutive
  * single-char / short-unit commits and persisting them safely as `word\tcode\t1` in `<schemaId>_user.txt`.
  */
-class CodetableAutoEncoder(
+class CodetableAutoEncoder @JvmOverloads constructor(
     private val userDictFile: File,
-    private val schemaId: String
+    private val schemaId: String,
+    private val onPhraseMutated: ((fileName: String, code: String, word: String, added: Boolean) -> Unit)? = null
 ) {
     private data class CharSlot(val charText: String, val codePart: String)
 
@@ -472,6 +473,7 @@ class CodetableAutoEncoder(
         if (entryLines.size != beforeSize) {
             persistToDisk()
         }
+        onPhraseMutated?.invoke(userDictFile.name, cleanCode, cleanWord, false)
         return true
     }
 
@@ -507,6 +509,7 @@ class CodetableAutoEncoder(
         list.add(word)
         entryLines.add(word to "$word\t$code\t1")
         persistToDisk()
+        onPhraseMutated?.invoke(userDictFile.name, code, word, true)
     }
 
     private fun persistToDisk() {

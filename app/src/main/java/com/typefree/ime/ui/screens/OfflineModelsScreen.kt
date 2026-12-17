@@ -14,8 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,33 +24,29 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,7 +77,6 @@ import com.typefree.core.offline.RamCompatibility
 import com.typefree.core.offline.RamTier
 import com.typefree.ime.TypeFreeApp
 import com.typefree.ime.data.AppRepository
-import com.typefree.ime.data.AppSettings
 import com.typefree.ime.i18n.AppLang
 import com.typefree.ime.i18n.AppStrings
 import com.typefree.ime.i18n.LocalAppLanguage
@@ -91,6 +84,14 @@ import com.typefree.ime.i18n.tr
 import com.typefree.ime.localai.DeviceRamTierResolver
 import com.typefree.ime.localai.LocalModelRegistry
 import com.typefree.ime.localai.ModelInstallOutcome
+import com.typefree.ime.ui.components.AlignedOptionTile
+import com.typefree.ime.ui.components.AlignedSelectionGrid
+import com.typefree.ime.ui.components.ContinuousRoundedCornerShape
+import com.typefree.ime.ui.components.MochiGroupedCard
+import com.typefree.ime.ui.components.SmoothDisclosure
+import com.typefree.ime.ui.components.TypeFreeSwitch
+import com.typefree.ime.ui.search.SettingAnchorId
+import com.typefree.ime.ui.search.settingSearchAnchor
 import com.typefree.ime.ui.theme.TypeFreeAmber
 import com.typefree.ime.ui.theme.TypeFreeEmerald
 import com.typefree.ime.ui.theme.TypeFreeRose
@@ -116,294 +117,8 @@ private data class LocalSlmImportDialogState(
 )
 
 /**
- * Thin Layer 0 entry card mounted at the top of [ApiSettingsScreen] so ApiSettingsScreen stays lean.
- * - `mode == OFF`: collapses into a compact single-row card (keeps Layer 1 BYOK on first screen).
- * - `mode != OFF`: shows 3-segment mode switcher + 2-line ASR/SLM status summary + manage button.
- */
-@Composable
-fun OfflineLayer0EntryCard(
-    settings: AppSettings,
-    registrySnapshot: LocalModelRegistrySnapshot,
-    onSelectMode: (OfflineMode) -> Unit,
-    onEnableLlmPolish: () -> Unit,
-    onOpenOfflineModels: () -> Unit
-) {
-    val appLang = LocalAppLanguage.current
-    val offline = settings.offlineConfig
-    val pendingRestore = settings.pendingOfflineRestore
-
-    if (offline.mode == OfflineMode.OFF) {
-        Surface(
-            onClick = onOpenOfflineModels,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (pendingRestore != null) {
-                    TypeFreeAmber.copy(alpha = 0.55f)
-                } else {
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.50f)
-                }
-            )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = tr("📱 本机离线模型", "📱 On-Device Models", "📱 本機離線模型"),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = if (pendingRestore != null) {
-                            TypeFreeAmber.copy(alpha = 0.14f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        }
-                    ) {
-                        Text(
-                            text = if (pendingRestore != null) {
-                                tr("待恢复", "Pending Restore", "待恢復")
-                            } else {
-                                tr("未开启 · 免费开源听音", "Off · Free Local ASR", "未開啟 · 免費開源聽音")
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (pendingRestore != null) {
-                                TypeFreeAmber
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = tr("配置本机离线", "Set Up", "設定本機離線"),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-        }
-        return
-    }
-
-    val coreData = offline.toCoreData()
-    val asrModel = OfflineModelCatalog.findById(offline.selectedAsrModelId)
-    val asrEffective = OfflineRoutePlanner.isModelEffective(
-        config = coreData,
-        registry = registrySnapshot,
-        slot = LocalModelSlot.ASR,
-        modelId = offline.selectedAsrModelId
-    )
-    val slmModel = OfflineModelCatalog.findById(offline.selectedSlmModelId)
-    val slmEffective = OfflineRoutePlanner.isModelEffective(
-        config = coreData,
-        registry = registrySnapshot,
-        slot = LocalModelSlot.SLM,
-        modelId = offline.selectedSlmModelId
-    )
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(
-            width = 1.2.dp,
-            color = if (offline.mode == OfflineMode.OFFLINE_ONLY) {
-                TypeFreeEmerald.copy(alpha = 0.65f)
-            } else {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            }
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = tr("📱 本机离线模型", "📱 On-Device Models", "📱 本機離線模型"),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                TextButton(
-                    onClick = onOpenOfflineModels,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    modifier = Modifier.height(30.dp)
-                ) {
-                    Text(
-                        text = tr("管理模型与下载", "Manage Models", "管理模型與下載"),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            OfflineModeSegmentedRow(
-                selectedMode = offline.mode,
-                onSelectMode = onSelectMode,
-                compact = true
-            )
-
-            // 2-line ASR / SLM concise status summary
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                val asrDisplay = asrModel?.let { offlineModelDisplayName(it, appLang) }
-                val slmDisplay = slmModel?.let { offlineModelDisplayName(it, appLang) }
-                val asrSummary = when {
-                    !offline.asrSlotOn -> tr(
-                        "👂 离线听音：槽位开关已关闭（保留已选模型）",
-                        "👂 Local ASR: Slot disabled (selected model kept)",
-                        "👂 離線聽音：槽位開關已關閉（保留已選模型）"
-                    )
-                    asrEffective && asrDisplay != null -> tr(
-                        "👂 离线听音：已生效 · $asrDisplay",
-                        "👂 Local ASR: Active · $asrDisplay",
-                        "👂 離線聽音：已生效 · $asrDisplay"
-                    )
-                    asrDisplay != null -> tr(
-                        "👂 离线听音：$asrDisplay（未安装或暂不可用）",
-                        "👂 Local ASR: $asrDisplay (not installed or unavailable)",
-                        "👂 離線聽音：$asrDisplay（未安裝或暫不可用）"
-                    )
-                    else -> tr(
-                        "👂 离线听音：尚未下载模型（点击右上角下载）",
-                        "👂 Local ASR: No model downloaded (tap Manage Models)",
-                        "👂 離線聽音：尚未下載模型（點擊右上角下載）"
-                    )
-                }
-                val slmSummary = when {
-                    !registrySnapshot.slmEngineAvailable -> tr(
-                        "🧠 离线大脑：公开开源版占位（可搭配云端 BYOK 或免费直出）",
-                        "🧠 Local Brain: Open-source build (pair with Cloud BYOK or raw ASR)",
-                        "🧠 離線大腦：公開開源版佔位（可搭配雲端 BYOK 或免費直出）"
-                    )
-                    !offline.slmSlotOn -> tr(
-                        "🧠 离线大脑：槽位开关已关闭",
-                        "🧠 Local Brain: Slot disabled",
-                        "🧠 離線大腦：槽位開關已關閉"
-                    )
-                    slmEffective && slmDisplay != null -> tr(
-                        "🧠 离线大脑：已生效 · $slmDisplay",
-                        "🧠 Local Brain: Active · $slmDisplay",
-                        "🧠 離線大腦：已生效 · $slmDisplay"
-                    )
-                    slmDisplay != null -> tr(
-                        "🧠 离线大脑：$slmDisplay（未安装或暂不可用）",
-                        "🧠 Local Brain: $slmDisplay (not installed or unavailable)",
-                        "🧠 離線大腦：$slmDisplay（未安裝或暫不可用）"
-                    )
-                    else -> tr(
-                        "🧠 离线大脑：未下载（点击右上角按需下载）",
-                        "🧠 Local Brain: Not downloaded (tap Manage Models)",
-                        "🧠 離線大腦：未下載（點擊右上角按需下載）"
-                    )
-                }
-                Text(
-                    text = asrSummary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (asrEffective) TypeFreeEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = if (asrEffective) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = slmSummary,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (slmEffective) TypeFreeEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = if (slmEffective) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            if (!settings.llmConfig.enabled) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    color = TypeFreeAmber.copy(alpha = 0.10f),
-                    border = BorderStroke(1.dp, TypeFreeAmber.copy(alpha = 0.38f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = tr(
-                                "听写润色已关闭，语音听写将仅输出转写原稿",
-                                "Dictation Polish is off — voice input outputs raw transcripts only",
-                                "聽寫潤飾已關閉，語音聽寫將僅輸出轉寫原稿"
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 8.dp)
-                        )
-                        TextButton(
-                            onClick = onEnableLlmPolish,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                            modifier = Modifier.height(26.dp)
-                        ) {
-                            Text(
-                                text = tr("一键开启", "Enable", "一鍵開啟"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
  * Independent full-screen subpage for managing on-device offline ASR & SLM models.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OfflineModelsScreen(
     repository: AppRepository,
@@ -1313,41 +1028,54 @@ fun OfflineModelsScreen(
         )
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Pinned Top Bar
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // Pinned Top Bar (seamless with status bar background)
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 1.dp
+            color = MaterialTheme.colorScheme.background,
+            shadowElevation = 0.dp
         ) {
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
             ) {
-                TextButton(onClick = onBack) {
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.align(Alignment.CenterStart)
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = tr("返回", "Back", "返回"),
-                        modifier = Modifier.size(20.dp)
+                        contentDescription = tr("返回", "Back", "返回")
                     )
-                    Spacer(modifier = Modifier.width(2.dp))
-                    Text(tr("返回", "Back", "返回"), fontWeight = FontWeight.SemiBold)
                 }
                 Text(
                     text = tr("本机离线模型", "On-Device Models", "本機離線模型"),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(horizontal = 64.dp)
                 )
                 TextButton(onClick = { showResourcesDialog = true }) {
                     Text(tr("获取资源", "Get Resources", "取得資源"), fontWeight = FontWeight.SemiBold)
                 }
                 if (registrySnapshot.slmEngineAvailable) {
-                    Box {
-                        TextButton(onClick = { showOverflowMenu = true }) {
-                            Text(tr("更多 ⋯", "More ⋯", "更多 ⋯"), fontWeight = FontWeight.SemiBold)
+                    Box(modifier = Modifier.align(Alignment.CenterEnd)) {
+                        TextButton(
+                            onClick = { showOverflowMenu = true },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = tr("更多", "More", "更多"),
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                         DropdownMenu(
                             expanded = showOverflowMenu,
@@ -1374,18 +1102,21 @@ fun OfflineModelsScreen(
                         }
                     }
                 } else {
-                    Spacer(modifier = Modifier.width(64.dp))
+                    Spacer(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(48.dp)
+                    )
                 }
             }
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // 1. Device Physical RAM Tier Badge
@@ -1401,9 +1132,9 @@ fun OfflineModelsScreen(
             val availRamStr = String.format(Locale.US, "%.1f", availRamGb)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = ContinuousRoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.40f))
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
             ) {
                 Row(
                     modifier = Modifier
@@ -1461,7 +1192,7 @@ fun OfflineModelsScreen(
                 val modeName = offlineModeLabel(pendingRestore.mode, appLang)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = ContinuousRoundedCornerShape(20.dp),
                     color = TypeFreeAmber.copy(alpha = 0.12f),
                     border = BorderStroke(1.dp, TypeFreeAmber.copy(alpha = 0.50f))
                 ) {
@@ -1516,106 +1247,96 @@ fun OfflineModelsScreen(
             }
 
             // 3. 3-Segment Mode Switcher Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+            MochiGroupedCard(
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.OFFLINE_ROUTING_MODE, cornerRadius = 20.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                Text(
+                    text = tr("离线运行模式", "Offline Routing Mode", "離線執行模式"),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+
+                OfflineModeSegmentedRow(
+                    selectedMode = offlineConfig.mode,
+                    onSelectMode = { newMode ->
+                        repository.updateOfflineConfig { it.copy(mode = newMode) }
+                        if (newMode == OfflineMode.OFF) {
+                            unloadAllLocalAsync()
+                        }
+                    },
+                    compact = false
+                )
+
+                val modeExplanation = when (offlineConfig.mode) {
+                    OfflineMode.OFF -> tr(
+                        "当前沿用在线模型服务配置；已下载的离线模型仍保留在手机中，随时可一键开启。",
+                        "Uses your online model settings exclusively. Downloaded local models stay on disk and can be enabled anytime.",
+                        "目前沿用線上模型服務設定；已下載的離線模型仍保留在手機中，隨時可一鍵開啟。"
+                    )
+                    OfflineMode.HYBRID -> tr(
+                        "混合模式（推荐）：主接管任务优先本机执行，超纲任务自动走云端。注意：「本地听音 + 云端润色」仍会将转写文本发送至你配置的云端服务。",
+                        "Hybrid (Recommended): Supported tasks run on device first and fall back to cloud for advanced tasks. Note: \"Local ASR + Cloud Polish\" still sends transcripts to your configured cloud API.",
+                        "混合模式（推薦）：主接管任務優先本機執行，進階任務自動走雲端。注意：「本地聽音 + 雲端潤飾」仍會將轉寫文字發送至你設定的雲端服務。"
+                    )
+                    OfflineMode.OFFLINE_ONLY -> tr(
+                        "纯离线锁：严格禁止所有语音、文本、补全与端点预热出网（你在本页主动点击下载模型包除外）；当前模型不支持的任务将直接提示并拦截。",
+                        "Offline Lock: Strictly blocks all network egress for speech, text, completion, and warmup (except manual model downloads on this screen). Unsupported tasks are blocked with a notice.",
+                        "純離線鎖：嚴格禁止所有語音、文字、補全與端點預熱連網（你在本頁主動點擊下載模型包除外）；目前模型不支援的任務將直接提示並攔截。"
+                    )
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    color = when (offlineConfig.mode) {
+                        OfflineMode.OFFLINE_ONLY -> TypeFreeEmerald.copy(alpha = 0.10f)
+                        OfflineMode.HYBRID -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                        OfflineMode.OFF -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    }
                 ) {
                     Text(
-                        text = tr("离线运行模式", "Offline Routing Mode", "離線執行模式"),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
+                        text = modeExplanation,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(10.dp)
                     )
+                }
 
-                    OfflineModeSegmentedRow(
-                        selectedMode = offlineConfig.mode,
-                        onSelectMode = { newMode ->
-                            repository.updateOfflineConfig { it.copy(mode = newMode) }
-                            if (newMode == OfflineMode.OFF) {
-                                unloadAllLocalAsync()
-                            }
-                        },
-                        compact = false
-                    )
-
-                    val modeExplanation = when (offlineConfig.mode) {
-                        OfflineMode.OFF -> tr(
-                            "当前完全沿用云端 BYOK 配置；已下载的离线模型仍保留在磁盘中，随时可一键开启。",
-                            "Uses your Cloud BYOK settings exclusively. Downloaded local models stay on disk and can be enabled anytime.",
-                            "目前完全沿用雲端 BYOK 設定；已下載的離線模型仍保留在磁碟中，隨時可一鍵開啟。"
-                        )
-                        OfflineMode.HYBRID -> tr(
-                            "混合模式（推荐）：主接管任务优先本机执行，超纲任务自动走云端。注意：「本地听音 + 云端润色」仍会将转写文本发送至你配置的云端服务。",
-                            "Hybrid (Recommended): Supported tasks run on device first and fall back to cloud for advanced tasks. Note: \"Local ASR + Cloud Polish\" still sends transcripts to your configured cloud API.",
-                            "混合模式（推薦）：主接管任務優先本機執行，進階任務自動走雲端。注意：「本地聽音 + 雲端潤飾」仍會將轉寫文字發送至你設定的雲端服務。"
-                        )
-                        OfflineMode.OFFLINE_ONLY -> tr(
-                            "纯离线锁：严格禁止所有语音、文本、补全与端点预热出网（你在本页主动点击下载模型包除外）；当前模型不支持的任务将直接提示并拦截。",
-                            "Offline Lock: Strictly blocks all network egress for speech, text, completion, and warmup (except manual model downloads on this screen). Unsupported tasks are blocked with a notice.",
-                            "純離線鎖：嚴格禁止所有語音、文字、補全與端點預熱連網（你在本頁主動點擊下載模型包除外）；目前模型不支援的任務將直接提示並攔截。"
-                        )
-                    }
+                if (!settings.llmConfig.enabled && offlineConfig.mode != OfflineMode.OFF) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
-                        color = when (offlineConfig.mode) {
-                            OfflineMode.OFFLINE_ONLY -> TypeFreeEmerald.copy(alpha = 0.10f)
-                            OfflineMode.HYBRID -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                            OfflineMode.OFF -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                        }
+                        color = TypeFreeAmber.copy(alpha = 0.10f),
+                        border = BorderStroke(1.dp, TypeFreeAmber.copy(alpha = 0.40f))
                     ) {
-                        Text(
-                            text = modeExplanation,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = 18.sp,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-
-                    if (!settings.llmConfig.enabled && offlineConfig.mode != OfflineMode.OFF) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
-                            color = TypeFreeAmber.copy(alpha = 0.10f),
-                            border = BorderStroke(1.dp, TypeFreeAmber.copy(alpha = 0.40f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(
+                            Text(
+                                text = tr(
+                                    "听写润色开关当前已关闭，语音听写将仅做转写直出（不影响主动改写/补全）",
+                                    "Dictation Polish is off — dictation outputs raw transcripts (Voice Edit & Completion still work)",
+                                    "聽寫潤飾開關目前已關閉，語音聽寫將僅做轉寫直出（不影響主動改寫/補全）"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
+                            )
+                            TextButton(
+                                onClick = {
+                                    repository.updateSettings {
+                                        it.copy(llmConfig = it.llmConfig.copy(enabled = true))
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                             ) {
-                                Text(
-                                    text = tr(
-                                        "听写润色开关当前已关闭，语音听写将仅做转写直出（不影响主动改写/补全）",
-                                        "Dictation Polish is off — dictation outputs raw transcripts (Voice Edit & Completion still work)",
-                                        "聽寫潤飾開關目前已關閉，語音聽寫將僅做轉寫直出（不影響主動改寫/補全）"
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(end = 8.dp)
-                                )
-                                TextButton(
-                                    onClick = {
-                                        repository.updateSettings {
-                                            it.copy(llmConfig = it.llmConfig.copy(enabled = true))
-                                        }
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                                ) {
-                                    Text(tr("开启润色", "Enable Polish", "開啟潤飾"), fontWeight = FontWeight.Bold)
-                                }
+                                Text(tr("开启润色", "Enable Polish", "開啟潤飾"), fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -1623,161 +1344,131 @@ fun OfflineModelsScreen(
             }
 
             // 4. Slot A: Offline ASR (All Open-Source Models, Free for All Editions)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+            MochiGroupedCard(
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.OFFLINE_LOCAL_MODELS, cornerRadius = 20.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            Text(
+                                text = tr("离线语音听写", "On-Device Speech", "離線語音聽寫"),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = TypeFreeEmerald.copy(alpha = 0.14f)
                             ) {
                                 Text(
-                                    text = tr("👂 离线听音（ASR）", "👂 On-Device Speech (ASR)", "👂 離線聽音（ASR）"),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
+                                    text = tr("开源免费", "Free OSS", "開源免費"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TypeFreeEmerald,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = TypeFreeEmerald.copy(alpha = 0.14f)
-                                ) {
-                                    Text(
-                                        text = tr("开源免费", "Free OSS", "開源免費"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TypeFreeEmerald,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
                             }
-                            Text(
-                                text = if (offlineConfig.asrSlotOn) {
-                                    tr(
-                                        "基于 sherpa-onnx 纯 CPU 引擎 · 关闭槽位开关将释放内存并保留模型文件",
-                                        "Powered by sherpa-onnx CPU engine · Turning off unloads RAM while keeping downloaded files",
-                                        "基於 sherpa-onnx 純 CPU 引擎 · 關閉槽位開關將釋放記憶體並保留模型檔案"
-                                    )
-                                } else {
-                                    tr(
-                                        "离线听音槽位已关闭 · 当前暂停参与路由，已选模型与磁盘权重已保留",
-                                        "Local ASR slot is off · Paused from routing; selected model and disk files are preserved",
-                                        "離線聽音槽位已關閉 · 目前暫停參與路由，已選模型與磁碟權重已保留"
-                                    )
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
-                        Switch(
-                            checked = offlineConfig.asrSlotOn,
-                            onCheckedChange = { enabled ->
-                                repository.updateOfflineConfig { it.copy(asrSlotOn = enabled) }
-                                if (!enabled) {
-                                    unloadLocalSlotAsync(LocalModelSlot.ASR)
-                                }
-                            }
-                        )
-                    }
-
-                    // Two Tier Group Filter Chips: Compact Fast (5) vs Large Accurate (3)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        val compactCount = remember {
-                            OfflineModelCatalog.asrModels.count { it.asrTierGroup == AsrTierGroup.COMPACT_FAST }
-                        }
-                        val largeCount = remember {
-                            OfflineModelCatalog.asrModels.count { it.asrTierGroup == AsrTierGroup.LARGE_ACCURATE }
-                        }
-                        FilterChip(
-                            selected = selectedAsrTierGroup == AsrTierGroup.COMPACT_FAST,
-                            onClick = { selectedAsrTierGroup = AsrTierGroup.COMPACT_FAST },
-                            label = {
-                                Text(
-                                    text = tr(
-                                        "小巧极速 30–230MB ($compactCount)",
-                                        "Compact 30–230MB ($compactCount)",
-                                        "小巧極速 30–230MB ($compactCount)"
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                        Text(
+                            text = if (offlineConfig.asrSlotOn) {
+                                tr(
+                                    "基于 sherpa-onnx 纯 CPU 引擎 · 关闭槽位开关将释放内存并保留模型文件",
+                                    "Powered by sherpa-onnx CPU engine · Turning off unloads RAM while keeping downloaded files",
+                                    "基於 sherpa-onnx 純 CPU 引擎 · 關閉槽位開關將釋放記憶體並保留模型檔案"
+                                )
+                            } else {
+                                tr(
+                                    "离线听音槽位已关闭 · 当前暂停参与路由，已选模型与磁盘权重已保留",
+                                    "Local ASR slot is off · Paused from routing; selected model and disk files are preserved",
+                                    "離線聽音槽位已關閉 · 目前暫停參與路由，已選模型與磁碟權重已保留"
                                 )
                             },
-                            modifier = Modifier.weight(1f),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            )
-                        )
-                        FilterChip(
-                            selected = selectedAsrTierGroup == AsrTierGroup.LARGE_ACCURATE,
-                            onClick = { selectedAsrTierGroup = AsrTierGroup.LARGE_ACCURATE },
-                            label = {
-                                Text(
-                                    text = tr(
-                                        "大体积高精 400MB–1GB ($largeCount)",
-                                        "Accurate 400MB–1GB ($largeCount)",
-                                        "大體積高精 400MB–1GB ($largeCount)"
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            modifier = Modifier.weight(1f),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            )
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(
-                            onClick = { vadPickerLauncher.launch(arrayOf("*/*")) },
-                            enabled = activeOperatingModelId == null,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = tr(
-                                    "导入语音检测模型 VAD (.onnx)",
-                                    "Import VAD (.onnx)",
-                                    "匯入語音檢測模型 VAD (.onnx)"
-                                ),
-                                style = MaterialTheme.typography.labelMedium
-                            )
+                    TypeFreeSwitch(
+                        checked = offlineConfig.asrSlotOn,
+                        onCheckedChange = { enabled ->
+                            repository.updateOfflineConfig { it.copy(asrSlotOn = enabled) }
+                            if (!enabled) {
+                                unloadLocalSlotAsync(LocalModelSlot.ASR)
+                            }
                         }
-                    }
+                    )
+                }
 
-                    val visibleAsrModels = remember(selectedAsrTierGroup) {
-                        OfflineModelCatalog.asrModels.filter { it.asrTierGroup == selectedAsrTierGroup }
+                // Two Tier Group Option Tiles: Compact Fast vs Large Accurate (2-line 50/50 grid)
+                val compactCount = remember {
+                    OfflineModelCatalog.asrModels.count { it.asrTierGroup == AsrTierGroup.COMPACT_FAST }
+                }
+                val largeCount = remember {
+                    OfflineModelCatalog.asrModels.count { it.asrTierGroup == AsrTierGroup.LARGE_ACCURATE }
+                }
+                val asrTierOptions = listOf(
+                    Triple(
+                        AsrTierGroup.COMPACT_FAST,
+                        tr("小巧极速 ($compactCount)", "Compact ($compactCount)", "小巧極速 ($compactCount)"),
+                        "30–230 MB"
+                    ),
+                    Triple(
+                        AsrTierGroup.LARGE_ACCURATE,
+                        tr("大体积高精 ($largeCount)", "Accurate ($largeCount)", "大體積高精 ($largeCount)"),
+                        "400 MB–1 GB"
+                    )
+                )
+                AlignedSelectionGrid(
+                    items = asrTierOptions,
+                    columns = 2
+                ) { (tierGroup, label, subtitle), itemModifier ->
+                    AlignedOptionTile(
+                        label = label,
+                        subtitle = subtitle,
+                        selected = selectedAsrTierGroup == tierGroup,
+                        onClick = { selectedAsrTierGroup = tierGroup },
+                        modifier = itemModifier,
+                        minHeight = 48.dp
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = { vadPickerLauncher.launch(arrayOf("*/*")) },
+                        enabled = activeOperatingModelId == null,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = tr(
+                                "导入语音检测模型 VAD (.onnx)",
+                                "Import VAD (.onnx)",
+                                "匯入語音檢測模型 VAD (.onnx)"
+                            ),
+                            style = MaterialTheme.typography.labelMedium
+                        )
                     }
+                }
 
-                    visibleAsrModels.forEach { model ->
+
+                val visibleAsrModels = remember(selectedAsrTierGroup) {
+                    OfflineModelCatalog.asrModels.filter { it.asrTierGroup == selectedAsrTierGroup }
+                }
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    visibleAsrModels.forEachIndexed { index, model ->
                         val record = registrySnapshot.records[model.id]
                         val isSelected = offlineConfig.selectedAsrModelId == model.id
                         val isEffective = OfflineRoutePlanner.isModelEffective(
@@ -1788,7 +1479,7 @@ fun OfflineModelsScreen(
                         )
                         val compat = OfflineModelCatalog.compatibilityFor(model, ramTier)
 
-                        OfflineModelCard(
+                        OfflineModelCompactRow(
                             model = model,
                             record = record,
                             ramCompatibility = compat,
@@ -1831,6 +1522,13 @@ fun OfflineModelsScreen(
                             },
                             onUninstall = { uninstallConfirmModel = model }
                         )
+
+                        if (index < visibleAsrModels.lastIndex) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+                            )
+                        }
                     }
                 }
             }
@@ -1839,138 +1537,116 @@ fun OfflineModelsScreen(
             val isSlmEngineAvailable = registry?.isSlmEngineAvailable ?: registrySnapshot.slmEngineAvailable
             if (!isSlmEngineAvailable) {
                 // Clean Open-Source Edition Info Card (zero dead switches or dead buttons)
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.50f))
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                MochiGroupedCard {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Text(
+                            text = tr("离线文本润色", "On-Device Polish", "離線文字潤飾"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant
                         ) {
                             Text(
-                                text = tr("🧠 离线文本大脑（SLM）", "🧠 On-Device Text Brain (SLM)", "🧠 離線文字大腦（SLM）"),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                text = tr("端侧微调占位", "Optional Local SLM", "端側微調佔位"),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant
-                            ) {
-                                Text(
-                                    text = tr("端侧微调占位", "Optional Local SLM", "端側微調佔位"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
                         }
-                        Text(
-                            text = tr(
-                                "当前为 TypeFree 公开开源构建：你可以在上方自由按需下载全部开源离线语音（ASR）模型，搭配任意云端 BYOK 文本模型混搭润色，或免 Key 直接输出原始转写稿。",
-                                "You are running the TypeFree Open-Source build: download any open-source local ASR model above and pair it with your own Cloud BYOK LLM, or output raw transcripts with zero API keys.",
-                                "目前為 TypeFree 公開開源建置：你可以在上方自由按需下載全部開源離線語音（ASR）模型，搭配任意雲端 BYOK 文字模型混搭潤飾，或免 Key 直接輸出原始轉寫稿。"
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = 18.sp
-                        )
-                        Text(
-                            text = tr(
-                                "自研微调端侧润色/补全/改写大脑（Qwen3.5 0.8B / 2B / 4B）归独立商业 Pro 构建提供。",
-                                "Fine-tuned on-device Qwen3.5 (0.8B / 2B / 4B) polish, completion, and rewrite models are provided in the commercial Pro build.",
-                                "自研微調端側潤飾/補全/改寫大腦（Qwen3.5 0.8B / 2B / 4B）由獨立商業 Pro 建置提供。"
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
+                    Text(
+                        text = tr(
+                            "当前为 TypeFree 公开开源构建：你可以在上方自由按需下载全部开源离线语音听写模型，搭配任意在线文本模型混搭润色，或免密钥直接输出转写稿。",
+                            "You are running the TypeFree Open-Source build: download any open-source local speech model above and pair it with your own online LLM, or output raw transcripts with zero API keys.",
+                            "目前為 TypeFree 公開開源建置：你可以在上方自由按需下載全部開源離線語音聽寫模型，搭配任意線上文字模型混搭潤飾，或免金鑰直接輸出轉寫稿。"
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 18.sp
+                    )
+                    Text(
+                        text = tr(
+                            "自研微调端侧润色/补全/改写大脑（Qwen3.5 0.8B / 2B / 4B）归独立商业 Pro 构建提供。",
+                            "Fine-tuned on-device Qwen3.5 (0.8B / 2B / 4B) polish, completion, and rewrite models are provided in the commercial Pro build.",
+                            "自研微調端側潤飾/補全/改寫大腦（Qwen3.5 0.8B / 2B / 4B）由獨立商業 Pro 建置提供。"
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             } else {
                 // Pro Build: Active SLM Slot with Switch + 0.8B / 2B / 4B Cards
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                MochiGroupedCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 8.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                Text(
+                                    text = tr("离线文本大脑（SLM）", "On-Device Text Brain (SLM)", "離線文字大腦（SLM）"),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer
                                 ) {
                                     Text(
-                                        text = tr("🧠 离线文本大脑（SLM）", "🧠 On-Device Text Brain (SLM)", "🧠 離線文字大腦（SLM）"),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
+                                        text = tr("端侧微调", "Fine-Tuned", "端側微調"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer
-                                    ) {
-                                        Text(
-                                            text = tr("端侧微调", "Fine-Tuned", "端側微調"),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
                                 }
-                                Text(
-                                    text = if (offlineConfig.slmSlotOn) {
-                                        tr(
-                                            "按主接管 / 断网兜底能力矩阵路由，兼顾端侧隐私速度与云端深度能力",
-                                            "Routes by Primary / Offline Fallback capability matrix, balancing local privacy speed with cloud reasoning",
-                                            "按主接管 / 斷網兜底能力矩陣路由，兼顧本機隱私速度與雲端深度能力"
-                                        )
-                                    } else {
-                                        tr(
-                                            "离线大脑槽位已关闭 · 文本任务将交由云端或直出，权重文件保留",
-                                            "Local Brain slot is off · Text tasks use Cloud or raw output; model files remain on disk",
-                                            "離線大腦槽位已關閉 · 文字任務將交由雲端或直出，權重檔案保留"
-                                        )
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
-                            Switch(
-                                checked = offlineConfig.slmSlotOn,
-                                onCheckedChange = { enabled ->
-                                    repository.updateOfflineConfig { it.copy(slmSlotOn = enabled) }
-                                    if (!enabled) {
-                                        unloadLocalSlotAsync(LocalModelSlot.SLM)
-                                    }
-                                }
+                            Text(
+                                text = if (offlineConfig.slmSlotOn) {
+                                    tr(
+                                        "按主接管 / 断网兜底能力矩阵路由，兼顾端侧隐私速度与云端深度能力",
+                                        "Routes by Primary / Offline Fallback capability matrix, balancing local privacy speed with cloud reasoning",
+                                        "按主接管 / 斷網兜底能力矩陣路由，兼顧本機隱私速度與雲端深度能力"
+                                    )
+                                } else {
+                                    tr(
+                                        "离线大脑槽位已关闭 · 文本任务将交由云端或直出，权重文件保留",
+                                        "Local Brain slot is off · Text tasks use Cloud or raw output; model files remain on disk",
+                                        "離線大腦槽位已關閉 · 文字任務將交由雲端或直出，權重檔案保留"
+                                    )
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        TypeFreeSwitch(
+                            checked = offlineConfig.slmSlotOn,
+                            onCheckedChange = { enabled ->
+                                repository.updateOfflineConfig { it.copy(slmSlotOn = enabled) }
+                                if (!enabled) {
+                                    unloadLocalSlotAsync(LocalModelSlot.SLM)
+                                }
+                            }
+                        )
+                    }
 
-                        OfflineModelCatalog.slmModels.forEach { model ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        OfflineModelCatalog.slmModels.forEachIndexed { index, model ->
                             val record = registrySnapshot.records[model.id]
                             val isSelected = offlineConfig.selectedSlmModelId == model.id
                             val isEffective = OfflineRoutePlanner.isModelEffective(
@@ -1996,7 +1672,8 @@ fun OfflineModelsScreen(
                                 null
                             }
 
-                            OfflineModelCard(
+                            val hasOnlineDownload = false
+                            OfflineModelCompactRow(
                                 model = model,
                                 record = record,
                                 ramCompatibility = compat,
@@ -2037,6 +1714,13 @@ fun OfflineModelsScreen(
                                 },
                                 onUninstall = { uninstallConfirmModel = model }
                             )
+
+                            if (index < OfflineModelCatalog.slmModels.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+                                )
+                            }
                         }
                     }
                 }
@@ -2044,16 +1728,9 @@ fun OfflineModelsScreen(
 
             // 6. Bottom Storage Management Section
             val storageText = formatByteSize(storageBytes)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-            ) {
+            MochiGroupedCard {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -2168,9 +1845,8 @@ private fun OfflineModeSegmentedRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun OfflineModelCard(
+private fun OfflineModelCompactRow(
     model: LocalModelDescriptor,
     record: LocalModelRecord?,
     ramCompatibility: RamCompatibility,
@@ -2189,118 +1865,258 @@ private fun OfflineModelCard(
     val status = record?.status ?: LocalModelInstallStatus.NOT_INSTALLED
     val isInstalled = status == LocalModelInstallStatus.INSTALLED
     val isDownloading = status == LocalModelInstallStatus.DOWNLOADING || status == LocalModelInstallStatus.VERIFYING
-    val importLabel = if (model.slot == LocalModelSlot.ASR) {
-        tr("导入 .tar.bz2", "Import .tar.bz2", "匯入 .tar.bz2")
+    val isErrorState = status == LocalModelInstallStatus.CORRUPTED || status == LocalModelInstallStatus.UNSUPPORTED_ON_DEVICE
+
+    var expanded by rememberSaveable(model.id) { mutableStateOf(isErrorState) }
+    LaunchedEffect(isErrorState) {
+        if (isErrorState) {
+            expanded = true
+        }
+    }
+
+    val isActiveHighlight = isInstalled && (isSelected || isEffective)
+    val rowShape = remember { ContinuousRoundedCornerShape(12.dp) }
+    val rowBackground = if (isActiveHighlight) {
+        TypeFreeEmerald.copy(alpha = 0.07f)
     } else {
-        tr("导入 .gguf", "Import .gguf", "匯入 .gguf")
+        Color.Transparent
     }
 
-    val borderColor = when {
-        isInstalled && isSelected -> TypeFreeEmerald.copy(alpha = 0.65f)
-        status == LocalModelInstallStatus.CORRUPTED || status == LocalModelInstallStatus.UNSUPPORTED_ON_DEVICE ->
-            TypeFreeRose.copy(alpha = 0.45f)
-        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    // At most 2 crisp inline pills on Line 1 (never wrapping or crowding the title)
+    val primaryBadge: Pair<String, Color>? = when {
+        model.isDefaultRecommended && ramCompatibility == RamCompatibility.RECOMMENDED ->
+            tr("默认推荐", "Default", "預設推薦") to TypeFreeEmerald
+        else -> null
+    }
+    val secondaryBadge: Pair<String, Color>? = when {
+        isErrorState ->
+            tr("异常", "Error", "異常") to TypeFreeRose
+        ramCompatibility == RamCompatibility.RISK_INSUFFICIENT ->
+            tr("内存风险", "RAM Risk", "記憶體風險") to TypeFreeRose
+        ramCompatibility == RamCompatibility.TIGHT ->
+            tr("偏紧", "Tight", "偏緊") to TypeFreeAmber
+        isInstalled && isEffective && !isSelected ->
+            tr("自动回退", "Fallback", "自動回退") to TypeFreeEmerald
+        serialExecutionWarning != null ->
+            tr("串行", "Serial", "串列") to TypeFreeAmber
+        model.isDefaultRecommended && model.slot == LocalModelSlot.SLM && ramCompatibility == RamCompatibility.RECOMMENDED ->
+            tr("推荐", "Pick", "推薦") to TypeFreeEmerald
+        else -> null
     }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = if (isInstalled && isSelected) {
-            TypeFreeEmerald.copy(alpha = 0.06f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-        },
-        border = BorderStroke(if (isInstalled && isSelected) 1.3.dp else 1.dp, borderColor)
+    val sizeShortText = formatByteSize(model.sizeBytes)
+    val ramShortText = tr(
+        "~${model.approxRamMb}MB 内存",
+        "~${model.approxRamMb}MB RAM",
+        "~${model.approxRamMb}MB 記憶體"
+    )
+    val specLine = when {
+        status == LocalModelInstallStatus.PAUSED -> tr(
+            "已暂停 · $sizeShortText · $ramShortText",
+            "Paused · $sizeShortText · $ramShortText",
+            "已暫停 · $sizeShortText · $ramShortText"
+        )
+        model.slot == LocalModelSlot.ASR -> {
+            val streamShortText = if (model.supportsTrueStreaming) {
+                tr("真逐字流式", "Live Stream", "真逐字串流")
+            } else {
+                tr("准流式 VAD", "Near-Live VAD", "準串流 VAD")
+            }
+            "$sizeShortText · $ramShortText · $streamShortText"
+        }
+        else -> {
+            val tasksSource = model.primaryTasks.ifEmpty { model.fallbackTasks }
+            val primaryTasksShort = tasksSource.joinToString("/") { taskShortName(it, appLang) }
+            if (primaryTasksShort.isNotBlank()) {
+                "$sizeShortText · $ramShortText · $primaryTasksShort"
+            } else {
+                "$sizeShortText · $ramShortText"
+            }
+        }
+    }
+
+    // Outer Column intentionally omits verticalArrangement.spacedBy so SmoothDisclosure has zero collapse hitch
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(rowShape)
+            .background(rowBackground)
+            .clickable { expanded = !expanded }
+            .padding(horizontal = 8.dp, vertical = 10.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        // Default compact row (~64dp height)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Title + Size + RAM compatibility chip
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.SpaceBetween
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
                         text = offlineModelDisplayName(model, appLang),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
-                    Text(
-                        text = offlineModelSubtitle(model, appLang),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 16.sp
+                    primaryBadge?.let { (badgeText, badgeColor) ->
+                        ModelCompactInlinePill(text = badgeText, accent = badgeColor)
+                    }
+                    secondaryBadge?.let { (badgeText, badgeColor) ->
+                        ModelCompactInlinePill(text = badgeText, accent = badgeColor)
+                    }
+                    Icon(
+                        imageVector = if (expanded) {
+                            Icons.Default.KeyboardArrowUp
+                        } else {
+                            Icons.Default.KeyboardArrowDown
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.size(14.dp)
                     )
                 }
 
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = formatByteSize(model.sizeBytes),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    val (compatLabel, compatColor) = when (ramCompatibility) {
-                        RamCompatibility.RECOMMENDED ->
-                            (if (model.isDefaultRecommended) {
-                                tr("默认推荐", "Default Pick", "預設推薦")
-                            } else {
-                                tr("推荐", "Recommended", "推薦")
-                            }) to TypeFreeEmerald
-                        RamCompatibility.TIGHT -> tr("偏紧", "Tight RAM", "偏緊") to TypeFreeAmber
-                        RamCompatibility.RISK_INSUFFICIENT -> tr("内存风险", "RAM Risk", "記憶體風險") to TypeFreeRose
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = compatColor.copy(alpha = 0.14f)
-                    ) {
-                        Text(
-                            text = compatLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = compatColor,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                }
+                Text(
+                    text = specLine,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
-            // Feature tags
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            // Right compact action pill (32dp height, rounded pill, never heavy black block)
+            ModelCompactActionPill(
+                status = status,
+                record = record,
+                isInstalled = isInstalled,
+                isSelected = isSelected,
+                isEffective = isEffective,
+                hasOnlineDownload = hasOnlineDownload,
+                isBusy = isBusy,
+                onDownload = onDownload,
+                onCancelDownload = onCancelDownload,
+                onImportLocalGguf = onImportLocalGguf,
+                onSelectActive = onSelectActive
+            )
+        }
+
+        // Inline Download Progress Strip (visible whenever downloading or verifying)
+        if (isDownloading && record != null) {
+            val total = record.totalBytes.coerceAtLeast(1L)
+            val progress = (record.downloadedBytes.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+            val dlNow = formatByteSize(record.downloadedBytes)
+            val dlTotal = formatByteSize(record.totalBytes)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (status == LocalModelInstallStatus.VERIFYING) {
+                            tr(
+                                "正在校验文件并测试运行…",
+                                "Verifying files & testing on device…",
+                                "正在校驗檔案並測試執行…"
+                            )
+                        } else {
+                            tr(
+                                "正在下载… $dlNow / $dlTotal",
+                                "Downloading… $dlNow / $dlTotal",
+                                "正在下載… $dlNow / $dlTotal"
+                            )
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TypeFreeEmerald,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+                    Text(
+                        text = if (status == LocalModelInstallStatus.VERIFYING) {
+                            tr("校验中", "Verifying", "校驗中")
+                        } else {
+                            "${(progress * 100).toInt()}%"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = TypeFreeEmerald,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { if (status == LocalModelInstallStatus.VERIFYING) 1f else progress },
+                    color = TypeFreeEmerald,
+                    trackColor = TypeFreeEmerald.copy(alpha = 0.16f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(50))
+                )
+            }
+        }
+
+        // Expandable Detail Panel (top padding INSIDE SmoothDisclosure -> zero collapse hitch)
+        SmoothDisclosure(expanded = expanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text(
+                    text = offlineModelSubtitle(model, appLang),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 17.sp
+                )
+
+                // Structured feature tags / primary & fallback task matrix (no FlowRow)
                 if (model.slot == LocalModelSlot.ASR) {
-                    ModelTagChip(
-                        text = if (model.supportsTrueStreaming) {
-                            tr("真逐字流式", "Live Streaming", "真逐字串流")
-                        } else {
-                            tr("准流式 · VAD 分句", "Near-Live · VAD", "準串流 · VAD 分句")
-                        },
-                        accent = if (model.supportsTrueStreaming) TypeFreeEmerald else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    ModelTagChip(
-                        text = if (model.supportsNativeHotwords) {
-                            tr("原生热词偏置", "Native Hotwords", "原生熱詞偏置")
-                        } else {
-                            tr("词典后处理纠错", "Dict Post-Fix", "詞典後處理糾錯")
-                        },
-                        accent = if (model.supportsNativeHotwords) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ModelTagChip(
+                            text = if (model.supportsTrueStreaming) {
+                                tr("真逐字流式", "Live Streaming", "真逐字串流")
+                            } else {
+                                tr("准流式 · VAD 分句", "Near-Live · VAD", "準串流 · VAD 分句")
+                            },
+                            accent = if (model.supportsTrueStreaming) TypeFreeEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        ModelTagChip(
+                            text = if (model.supportsNativeHotwords) {
+                                tr("原生热词偏置", "Native Hotwords", "原生熱詞偏置")
+                            } else {
+                                tr("词典后处理纠错", "Dict Post-Fix", "詞典後處理糾錯")
+                            },
+                            accent = if (model.supportsNativeHotwords) TypeFreeEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                    }
                     if (model.isPendingVerification) {
                         ModelTagChip(
                             text = tr("待真机验证", "Pending Device Test", "待實機驗證"),
@@ -2308,245 +2124,123 @@ private fun OfflineModelCard(
                         )
                     }
                 } else {
-                    if (model.primaryTasks.isNotEmpty()) {
-                        val primaryText = model.primaryTasks.joinToString(" / ") { taskShortName(it, appLang) }
-                        ModelTagChip(
-                            text = tr("主接管：$primaryText", "Primary: $primaryText", "主接管：$primaryText"),
-                            accent = TypeFreeEmerald
-                        )
-                    }
-                    if (model.fallbackTasks.isNotEmpty()) {
-                        val fallbackText = model.fallbackTasks.joinToString(" / ") { taskShortName(it, appLang) }
-                        ModelTagChip(
-                            text = tr("断网兜底：$fallbackText", "Offline Fallback: $fallbackText", "斷網兜底：$fallbackText"),
-                            accent = TypeFreeAmber
-                        )
-                    }
-                }
-            }
-
-            if (serialExecutionWarning != null) {
-                Text(
-                    text = "ℹ️ $serialExecutionWarning",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TypeFreeAmber
-                )
-            }
-
-            // Progress bar while downloading or verifying
-            if (isDownloading && record != null) {
-                val total = record.totalBytes.coerceAtLeast(1L)
-                val progress = (record.downloadedBytes.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                val dlNow = formatByteSize(record.downloadedBytes)
-                val dlTotal = formatByteSize(record.totalBytes)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = if (status == LocalModelInstallStatus.VERIFYING) {
-                                tr(
-                                    "正在 SHA-256 校验与短推理探活…",
-                                    "Verifying SHA-256 & running health probe…",
-                                    "正在 SHA-256 校驗與短推理探活…"
-                                )
-                            } else {
-                                tr(
-                                    "正在下载… $dlNow / $dlTotal",
-                                    "Downloading… $dlNow / $dlTotal",
-                                    "正在下載… $dlNow / $dlTotal"
-                                )
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "${(progress * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    LinearProgressIndicator(
-                        progress = { if (status == LocalModelInstallStatus.VERIFYING) 1f else progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(50))
-                    )
-                }
-            }
-
-            // Corrupted / unsupported warning
-            if ((status == LocalModelInstallStatus.CORRUPTED || status == LocalModelInstallStatus.UNSUPPORTED_ON_DEVICE) &&
-                !record?.errorReason.isNullOrBlank()
-            ) {
-                Text(
-                    text = "⚠️ ${record?.errorReason}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TypeFreeRose
-                )
-            }
-
-            // Deduplicated Action Row: ONLY Download / Set Active (or green Active badge) / Uninstall
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                if (isInstalled && isSelected) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = TypeFreeEmerald.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, TypeFreeEmerald.copy(alpha = 0.45f))
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = TypeFreeEmerald,
-                                modifier = Modifier.size(14.dp)
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        if (model.primaryTasks.isNotEmpty()) {
+                            val primaryText = model.primaryTasks.joinToString(" / ") { taskShortName(it, appLang) }
+                            ModelTagChip(
+                                text = tr("主接管：$primaryText", "Primary: $primaryText", "主接管：$primaryText"),
+                                accent = TypeFreeEmerald
                             )
-                            Text(
-                                text = if (isEffective) {
-                                    tr("已启用 · 生效中", "Active · In Use", "已啟用 · 生效中")
-                                } else {
-                                    tr("已启用", "Selected", "已啟用")
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = TypeFreeEmerald
+                        }
+                        if (model.fallbackTasks.isNotEmpty()) {
+                            val fallbackText = model.fallbackTasks.joinToString(" / ") { taskShortName(it, appLang) }
+                            ModelTagChip(
+                                text = tr("断网兜底：$fallbackText", "Offline Fallback: $fallbackText", "斷網兜底：$fallbackText"),
+                                accent = TypeFreeAmber
                             )
                         }
                     }
-                } else {
+                }
+
+                // Auto-fallback / selection hints
+                if (isInstalled && isEffective && !isSelected) {
                     Text(
-                        text = when (status) {
-                            LocalModelInstallStatus.INSTALLED -> tr("已下载（未选中）", "Downloaded (Idle)", "已下載（未選取）")
-                            LocalModelInstallStatus.DOWNLOADING -> tr("下载中…", "Downloading…", "下載中…")
-                            LocalModelInstallStatus.PAUSED -> tr("已暂停（可断点续传）", "Paused (Resumable)", "已暫停（可斷點續傳）")
-                            LocalModelInstallStatus.VERIFYING -> tr("校验中…", "Verifying…", "校驗中…")
-                            LocalModelInstallStatus.CORRUPTED -> tr("权重异常", "Corrupted Weights", "權重異常")
-                            LocalModelInstallStatus.UNSUPPORTED_ON_DEVICE -> tr("本机探活未通过", "Probe Failed on Device", "本機探活未通過")
-                            else -> tr(
-                                "约需 ${model.approxRamMb}MB 运行内存",
-                                "~${model.approxRamMb} MB RAM",
-                                "約需 ${model.approxRamMb}MB 執行記憶體"
-                            )
-                        },
+                        text = tr(
+                            "当前正作为自动回退生效中；点击「启用」可设为首选模型",
+                            "Currently active via auto-fallback; tap \"Enable\" to pin as primary",
+                            "目前正作為自動回退生效中；點擊「啟用」可設為首選模型"
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TypeFreeEmerald
+                    )
+                } else if (isInstalled && isSelected && !isEffective) {
+                    Text(
+                        text = tr(
+                            "已设为当前槽位首选，开启上方离线模式与槽位开关后立即生效",
+                            "Selected for this slot — active once Offline Mode and slot switch are on",
+                            "已設為目前槽位首選，開啟上方離線模式與槽位開關後立即生效"
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (isInstalled) {
-                        if (!isSelected) {
-                            FilledTonalButton(
-                                onClick = onSelectActive,
+                if (serialExecutionWarning != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = TypeFreeAmber.copy(alpha = 0.10f)
+                    ) {
+                        Text(
+                            text = serialExecutionWarning,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TypeFreeAmber,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                if (isErrorState && !record?.errorReason.isNullOrBlank()) {
+                    val rawErr = record?.errorReason.orEmpty()
+                    val localizedErr = when (rawErr) {
+                        "SLM 探活超时" -> tr("SLM 探活超时", "SLM health check timed out", "SLM 探活逾時")
+                        "ASR 探活超时" -> tr("ASR 探活超时", "ASR health check timed out", "ASR 探活逾時")
+                        "模型在本机探活失败" -> tr("模型在本机探活失败", "Model health check failed on device", "模型在本機探活失敗")
+                        "离线推理服务无法连接" -> tr("离线推理服务无法连接", "Offline AI service unreachable", "離線推理服務無法連線")
+                        else -> rawErr
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(8.dp),
+                        color = TypeFreeRose.copy(alpha = 0.10f)
+                    ) {
+                        Text(
+                            text = localizedErr,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TypeFreeRose,
+                            lineHeight = 16.sp,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                // Bottom utility row (when installed or importable)
+                if (isInstalled || onImportLocalGguf != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (isInstalled) {
+                            TextButton(
+                                onClick = onUninstall,
                                 enabled = !isBusy,
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.height(32.dp)
                             ) {
                                 Text(
-                                    tr("设为启用", "Set Active", "設為啟用"),
+                                    text = tr("卸载释放空间", "Uninstall & Free Space", "解除安裝釋放空間"),
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TypeFreeRose
                                 )
                             }
                         }
                         if (onImportLocalGguf != null) {
                             TextButton(
                                 onClick = onImportLocalGguf,
-                                enabled = !isBusy,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = importLabel,
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            }
-                        }
-                        TextButton(
-                            onClick = onUninstall,
-                            enabled = !isBusy,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = tr("卸载", "Uninstall", "解除安裝"),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = TypeFreeRose
-                            )
-                        }
-                    } else if (status == LocalModelInstallStatus.DOWNLOADING && onCancelDownload != null) {
-                        OutlinedButton(
-                            onClick = onCancelDownload,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = tr("取消", "Cancel", "取消"),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = TypeFreeRose
-                            )
-                        }
-                    } else if (onImportLocalGguf != null && !hasOnlineDownload) {
-                        Button(
-                            onClick = onImportLocalGguf,
-                            enabled = !isBusy && !isDownloading,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = if (isDownloading) {
-                                    tr("导入中…", "Importing…", "匯入中…")
-                                } else {
-                                    importLabel
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    } else {
-                        if (onImportLocalGguf != null) {
-                            OutlinedButton(
-                                onClick = onImportLocalGguf,
                                 enabled = !isBusy && !isDownloading,
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.height(32.dp)
                             ) {
                                 Text(
-                                    text = importLabel,
-                                    style = MaterialTheme.typography.labelMedium
+                                    text = tr("导入本地 .gguf", "Import Local .gguf", "匯入本機 .gguf"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
-                        }
-                        Button(
-                            onClick = onDownload,
-                            enabled = !isBusy && !isDownloading,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = when {
-                                    isDownloading -> tr("处理中…", "Working…", "處理中…")
-                                    status == LocalModelInstallStatus.PAUSED -> tr("继续下载", "Resume", "繼續下載")
-                                    status == LocalModelInstallStatus.CORRUPTED ||
-                                        status == LocalModelInstallStatus.UNSUPPORTED_ON_DEVICE -> tr("重新下载", "Redownload", "重新下載")
-                                    else -> tr("下载", "Download", "下載")
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold
-                            )
                         }
                     }
                 }
@@ -2556,20 +2250,282 @@ private fun OfflineModelCard(
 }
 
 @Composable
-private fun ModelTagChip(
+private fun ModelCompactInlinePill(
     text: String,
     accent: Color
 ) {
     Surface(
+        shape = RoundedCornerShape(5.dp),
+        color = accent.copy(alpha = 0.14f)
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = accent,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+        )
+    }
+}
+
+@Composable
+private fun ModelCompactActionPill(
+    status: LocalModelInstallStatus,
+    record: LocalModelRecord?,
+    isInstalled: Boolean,
+    isSelected: Boolean,
+    isEffective: Boolean,
+    hasOnlineDownload: Boolean,
+    isBusy: Boolean,
+    onDownload: () -> Unit,
+    onCancelDownload: (() -> Unit)?,
+    onImportLocalGguf: (() -> Unit)?,
+    onSelectActive: () -> Unit
+) {
+    val pillShape = RoundedCornerShape(50)
+    when {
+        isInstalled && isSelected -> {
+            Surface(
+                shape = pillShape,
+                color = TypeFreeEmerald,
+                modifier = Modifier.height(32.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = if (isEffective) {
+                            tr("使用中", "Active", "使用中")
+                        } else {
+                            tr("已选", "Selected", "已選")
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+
+        isInstalled -> {
+            Surface(
+                onClick = onSelectActive,
+                enabled = !isBusy,
+                shape = pillShape,
+                color = TypeFreeEmerald.copy(alpha = 0.05f),
+                border = BorderStroke(1.dp, TypeFreeEmerald.copy(alpha = 0.65f)),
+                modifier = Modifier.height(32.dp)
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = 13.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tr("启用", "Enable", "啟用"),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = TypeFreeEmerald.copy(alpha = if (isBusy) 0.45f else 1f),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+
+        status == LocalModelInstallStatus.DOWNLOADING -> {
+            val progressPct = if (record != null) {
+                val total = record.totalBytes.coerceAtLeast(1L)
+                ((record.downloadedBytes.toFloat() / total.toFloat()).coerceIn(0f, 1f) * 100).toInt()
+            } else {
+                0
+            }
+            if (onCancelDownload != null) {
+                Surface(
+                    onClick = onCancelDownload,
+                    shape = pillShape,
+                    color = TypeFreeRose.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, TypeFreeRose.copy(alpha = 0.35f)),
+                    modifier = Modifier.height(32.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "$progressPct%",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Text(
+                            text = tr("取消", "Cancel", "取消"),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = TypeFreeRose,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            } else {
+                Surface(
+                    shape = pillShape,
+                    color = TypeFreeEmerald.copy(alpha = 0.12f),
+                    modifier = Modifier.height(32.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "$progressPct%",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = TypeFreeEmerald,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
+
+        status == LocalModelInstallStatus.VERIFYING -> {
+            Surface(
+                shape = pillShape,
+                color = TypeFreeEmerald.copy(alpha = 0.12f),
+                modifier = Modifier.height(32.dp)
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tr("校验中", "Verify", "校驗中"),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = TypeFreeEmerald,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+
+        !hasOnlineDownload && onImportLocalGguf != null -> {
+            Surface(
+                onClick = onImportLocalGguf,
+                enabled = !isBusy,
+                shape = pillShape,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.height(32.dp)
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = 13.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tr("导入", "Import", "匯入"),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isBusy) 0.45f else 1f),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+
+        status == LocalModelInstallStatus.CORRUPTED || status == LocalModelInstallStatus.UNSUPPORTED_ON_DEVICE -> {
+            Surface(
+                onClick = onDownload,
+                enabled = !isBusy,
+                shape = pillShape,
+                color = TypeFreeRose.copy(alpha = 0.12f),
+                modifier = Modifier.height(32.dp)
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = 13.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = tr("重试", "Retry", "重試"),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = TypeFreeRose.copy(alpha = if (isBusy) 0.45f else 1f),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+
+        else -> {
+            Surface(
+                onClick = onDownload,
+                enabled = !isBusy,
+                shape = pillShape,
+                color = TypeFreeEmerald.copy(alpha = 0.14f),
+                modifier = Modifier.height(32.dp)
+            ) {
+                Box(
+                    modifier = Modifier.padding(horizontal = 13.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (status == LocalModelInstallStatus.PAUSED) {
+                            tr("继续", "Resume", "繼續")
+                        } else {
+                            tr("下载", "Download", "下載")
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = TypeFreeEmerald.copy(alpha = if (isBusy) 0.45f else 1f),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModelTagChip(
+    text: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
         shape = RoundedCornerShape(6.dp),
         color = accent.copy(alpha = 0.10f),
-        border = BorderStroke(0.5.dp, accent.copy(alpha = 0.28f))
+        border = BorderStroke(0.5.dp, accent.copy(alpha = 0.24f))
     ) {
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             color = accent,
             fontWeight = FontWeight.Medium,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
         )
     }

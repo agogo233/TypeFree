@@ -426,11 +426,16 @@ class CodetableV361EnhancementsTest {
         assertEquals("2026-11-19", tomorrow[1].commitText)
         assertEquals("星期四", tomorrow[2].commitText)
 
-        // Legacy zz / zza..zzf / date / time / oxq / orq+1 / =1+1 are completely removed
-        for (removed in listOf("zz", "zza", "zzb", "date", "time", "oxq", "orq+1", "date+1", "=1+1")) {
+        // Legacy zz / zza..zzf / date / time / orq+1 / =1+1 are completely removed
+        // (Note: `oxq` was reclaimed in WP-D3 as Xiaohe `oxa..oxz` small-char root lookup, NOT legacy weekday)
+        for (removed in listOf("zz", "zza", "zzb", "date", "time", "orq+1", "date+1", "=1+1")) {
             assertTrue("Removed command '$removed' must return empty", engine.evaluate(removed).isEmpty())
             assertFalse("Removed command '$removed' must not match prefix", engine.isCommandPrefixOrMatch(removed))
         }
+        assertFalse(
+            "oxq must NOT return legacy weekday candidate",
+            engine.evaluate("oxq").any { it.commitText.startsWith("星期") }
+        )
 
         // Strict flypy-only restriction across all commands
         for (nonFlypy in listOf("xkjd6", "wubi86", "rime_ice")) {
@@ -449,7 +454,7 @@ class CodetableV361EnhancementsTest {
         singleChar = true
         assertEquals("关闭单字模式", engine.evaluate("odz")[0].displayText)
 
-        // Coordinator end-to-end: orq + adjustOrqDateOffset + odz + xkjd6 isolation
+        // Coordinator end-to-end: orq (non-destructive merge keeps exact codetable word at #1, date at #2+) + adjustOrqDateOffset + odz + xkjd6 isolation
         val port = StubRimePort(
             mapOf(
                 "oqm" to listOf("全码词" to ""),
@@ -465,10 +470,13 @@ class CodetableV361EnhancementsTest {
         for (c in "orq") coord.onCharKey(c)
         assertTrue(coord.snapshotUi().isOrqDateActive)
         assertEquals(0, coord.snapshotUi().orqDateOffsetDays)
+        assertEquals("哦日期", coord.snapshotUi().candidates[0].commitText)
+        assertEquals("2026年11月18日", coord.snapshotUi().candidates[1].commitText)
         val plus1Snap = coord.adjustOrqDateOffset(1)
         assertEquals(1, plus1Snap.orqDateOffsetDays)
-        assertEquals("2026年11月19日", plus1Snap.candidates[0].commitText)
-        val dateCommit = coord.onSpace() as CoordinatorKeyOutcome.Commit
+        assertEquals("哦日期", plus1Snap.candidates[0].commitText)
+        assertEquals("2026年11月19日", plus1Snap.candidates[1].commitText)
+        val dateCommit = coord.selectCandidate(1) as CoordinatorKeyOutcome.Commit
         assertEquals("2026年11月19日", (dateCommit.action as CommitAction.PlainText).text)
         assertEquals(0, coord.orqDateOffsetDays)
 

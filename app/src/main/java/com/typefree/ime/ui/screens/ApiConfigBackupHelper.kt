@@ -69,6 +69,7 @@ object ApiConfigBackupHelper {
         "qwertyShowNumberRow",
         "backspaceSwipeUpClearEnabled",
         "keyboardHeightLevel",
+        "keyboardHeightScale",
         "keyboardHeightMode",
         "keyboardLiftLevel",
         "keyboardBottomLiftDp",
@@ -82,6 +83,9 @@ object ApiConfigBackupHelper {
         "liveWriteToEditor",
         "inputScheme",
         "doublePinyinLayout",
+        "fuzzyPinyinConfig",
+        "pinyinTypoCorrectionEnabled",
+        "pinyinTypoDisabledRuleIds",
         "fixedCandidateOrder",
         "codetableFiveKeyBottomRow",
         "xiaoheDirectCommandsEnabled",
@@ -94,6 +98,17 @@ object ApiConfigBackupHelper {
         "englishAutoCorrect",
         "phraseSuggestionL2Enabled",
         "customKeyGesturesJson",
+        "customT9KeyGesturesJson",
+        "clipboardHidePinnedInAll",
+        "clipboardBottomSymbols",
+        "flypyPeriodHoldTempShuangpin",
+        "topBarLeftToolsCsv",
+        "topBarShowWritePill",
+        "inlinePreeditEnabled",
+        "qwertySpaceLeftCnSymbol",
+        "qwertySpaceLeftEnSymbol",
+        "qwertySpaceRightCnSymbol",
+        "qwertySpaceRightEnSymbol",
         "keycapBadgeMode",
         "predictionEnabled",
         "aiCompletionEnabled",
@@ -892,10 +907,22 @@ object ApiConfigBackupHelper {
                 ?.coerceIn(0, 4)
                 ?: existingSettings.keyboardLiftLevel
 
+            val rawImportedHeightScale = rootObj.optFloat("keyboardHeightScale")
+            val mergedHeightScale = when {
+                rawImportedHeightScale != null && rawImportedHeightScale.isFinite() && rawImportedHeightScale > 0f ->
+                    com.typefree.ime.ime.KeyboardMetrics.clampHeightScale(rawImportedHeightScale)
+                rawImportedHeightScale != null -> -1f
+                rootObj.has("keyboardHeightLevel") -> -1f
+                else -> existingSettings.keyboardHeightScale
+            }
+
             val rawImportedBottomLiftDp = rootObj.optLong("keyboardBottomLiftDp")?.toInt()
             val mergedBottomLiftDp = when {
                 rawImportedBottomLiftDp != null && rawImportedBottomLiftDp >= 0 ->
-                    rawImportedBottomLiftDp.coerceIn(0, 56)
+                    rawImportedBottomLiftDp.coerceIn(
+                        com.typefree.ime.ime.KeyboardMetrics.MIN_BOTTOM_LIFT_DP,
+                        com.typefree.ime.ime.KeyboardMetrics.MAX_BOTTOM_LIFT_DP
+                    )
                 rootObj.has("keyboardLiftLevel") || rootObj.has("keyboardHeightMode") ->
                     AppRepository.resolveMigratedBottomLiftDp(
                         rawBottomLiftDp = -1,
@@ -1051,6 +1078,7 @@ object ApiConfigBackupHelper {
                 backspaceSwipeUpClearEnabled = rootObj.optBoolean("backspaceSwipeUpClearEnabled")
                     ?: existingSettings.backspaceSwipeUpClearEnabled,
                 keyboardHeightLevel = mergedHeightLevel,
+                keyboardHeightScale = mergedHeightScale,
                 keyboardHeightMode = mergedHeightMode,
                 keyboardLiftLevel = mergedLiftLevel,
                 keyboardBottomLiftDp = mergedBottomLiftDp,
@@ -1065,6 +1093,37 @@ object ApiConfigBackupHelper {
                     ?: existingSettings.liveWriteToEditor,
                 inputScheme = mergedInputScheme,
                 doublePinyinLayout = mergedDoublePinyinLayout,
+                fuzzyPinyinConfig = rootObj.optObject("fuzzyPinyinConfig")?.let { fObj ->
+                    val prev = existingSettings.fuzzyPinyinConfig
+                    val importedDismissed = fObj.optStringArray("dismissedPairs")
+                        ?.map { it.trim() }
+                        ?.filter { it.isNotEmpty() }
+                        ?.toSet()
+                    com.typefree.ime.data.FuzzyPinyinConfig(
+                        enabled = fObj.optBoolean("enabled") ?: prev.enabled,
+                        zhZ = fObj.optBoolean("zhZ") ?: prev.zhZ,
+                        chC = fObj.optBoolean("chC") ?: prev.chC,
+                        shS = fObj.optBoolean("shS") ?: prev.shS,
+                        nL = fObj.optBoolean("nL") ?: prev.nL,
+                        fH = fObj.optBoolean("fH") ?: prev.fH,
+                        rL = fObj.optBoolean("rL") ?: prev.rL,
+                        anAng = fObj.optBoolean("anAng") ?: prev.anAng,
+                        enEng = fObj.optBoolean("enEng") ?: prev.enEng,
+                        inIng = fObj.optBoolean("inIng") ?: prev.inIng,
+                        ianIang = fObj.optBoolean("ianIang") ?: prev.ianIang,
+                        uanUang = fObj.optBoolean("uanUang") ?: prev.uanUang,
+                        dismissedPairs = if (importedDismissed != null) {
+                            prev.safeDismissedPairs() + importedDismissed
+                        } else {
+                            prev.safeDismissedPairs()
+                        }
+                    )
+                } ?: existingSettings.fuzzyPinyinConfig.normalized(),
+                pinyinTypoCorrectionEnabled = rootObj.optBoolean("pinyinTypoCorrectionEnabled")
+                    ?: existingSettings.pinyinTypoCorrectionEnabled,
+                pinyinTypoDisabledRuleIds = rootObj.optStringArray("pinyinTypoDisabledRuleIds")?.let { rawIds ->
+                    com.typefree.core.ime.enhancer.PinyinTypoCorrectionCatalog.normalizeRuleIds(rawIds)
+                } ?: existingSettings.safePinyinTypoDisabledRuleIds(),
                 fixedCandidateOrder = mergedFixedOrder,
                 codetableFiveKeyBottomRow = rootObj.optBoolean("codetableFiveKeyBottomRow")
                     ?: existingSettings.codetableFiveKeyBottomRow,
@@ -1132,7 +1191,23 @@ object ApiConfigBackupHelper {
                 activeTranslateTarget = mergedActiveTarget,
                 styles = mergedStyles,
                 appRules = mergedRules,
-                dictionary = mergedDict
+                dictionary = mergedDict,
+                flypyPeriodHoldTempShuangpin = rootObj.optBoolean("flypyPeriodHoldTempShuangpin")
+                    ?: existingSettings.flypyPeriodHoldTempShuangpin,
+                topBarLeftToolsCsv = rootObj.optString("topBarLeftToolsCsv")
+                    ?.takeIf { it.isNotBlank() } ?: existingSettings.topBarLeftToolsCsv,
+                topBarShowWritePill = rootObj.optBoolean("topBarShowWritePill")
+                    ?: existingSettings.topBarShowWritePill,
+                inlinePreeditEnabled = rootObj.optBoolean("inlinePreeditEnabled")
+                    ?: existingSettings.inlinePreeditEnabled,
+                qwertySpaceLeftCnSymbol = rootObj.optString("qwertySpaceLeftCnSymbol")
+                    ?.trim()?.take(4) ?: existingSettings.qwertySpaceLeftCnSymbol,
+                qwertySpaceLeftEnSymbol = rootObj.optString("qwertySpaceLeftEnSymbol")
+                    ?.trim()?.take(4) ?: existingSettings.qwertySpaceLeftEnSymbol,
+                qwertySpaceRightCnSymbol = rootObj.optString("qwertySpaceRightCnSymbol")
+                    ?.trim()?.take(4) ?: existingSettings.qwertySpaceRightCnSymbol,
+                qwertySpaceRightEnSymbol = rootObj.optString("qwertySpaceRightEnSymbol")
+                    ?.trim()?.take(4) ?: existingSettings.qwertySpaceRightEnSymbol
             )
 
             val hydratedVault = UnifiedProviderCatalog.hydrateVaultFromSettings(candidate)

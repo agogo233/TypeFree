@@ -2,6 +2,8 @@ package com.typefree.ime.ime.flypy
 
 import android.content.Context
 import android.content.res.AssetManager
+import com.typefree.core.ime.coordinator.CommitAction
+import com.typefree.core.ime.coordinator.DirectCommandType
 import java.io.BufferedInputStream
 import java.io.BufferedReader
 import java.io.File
@@ -15,7 +17,10 @@ import java.util.zip.GZIPInputStream
 data class FlypyCandidate(
     val text: String,
     val codeHint: String = "",
-    val displayText: String = text
+    val displayText: String = text,
+    val cursorLeftOffset: Int = 0,
+    val directCommand: DirectCommandType? = null,
+    val directCommitAction: CommitAction? = null
 )
 
 data class FlypyReverseEntry(

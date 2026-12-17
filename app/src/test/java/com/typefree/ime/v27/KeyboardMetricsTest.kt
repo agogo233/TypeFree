@@ -63,11 +63,11 @@ class KeyboardMetricsTest {
             showNumberRow = false
         )
         assertEquals(1, mTall.level)
-        assertEquals(1.07f, mTall.scale, 0.0001f)
+        assertEquals(1.08f, mTall.scale, 0.0001f)
         assertEquals(1.00f, mTall.elementScale, 0.0001f)
         assertTrue(mTall.elementScale <= 1.0f)
-        assertEquals(267.dp, mTall.frameHeight)
-        assertEquals(225.dp, mTall.keyAreaHeight)
+        assertEquals(269.dp, mTall.frameHeight)
+        assertEquals(227.dp, mTall.keyAreaHeight)
         assertEquals(34.dp, mTall.topBarHeight)
         assertEquals(1.dp, mTall.dividerHeight)
 

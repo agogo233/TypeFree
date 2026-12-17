@@ -1,5 +1,7 @@
 package com.typefree.ime.ime.engine
 
+import com.typefree.core.ime.coordinator.CommitAction
+import com.typefree.core.ime.coordinator.DirectCommandType
 import com.typefree.ime.data.SnippetEntry
 import com.typefree.ime.ime.flypy.FlypyCandidate
 import kotlinx.coroutines.flow.StateFlow
@@ -22,7 +24,8 @@ sealed interface KeyInput {
     ) : KeyInput
 
     data class Backspace(
-        val nowMillis: Long = System.currentTimeMillis()
+        val nowMillis: Long = System.currentTimeMillis(),
+        val count: Int = 1
     ) : KeyInput
 
     data object Space : KeyInput
@@ -37,7 +40,16 @@ sealed interface KeyInput {
 sealed interface EngineResult {
     data class Commit(
         val text: String,
-        val remainComposing: Boolean = false
+        val remainComposing: Boolean = false,
+        val cursorLeftOffset: Int = 0
+    ) : EngineResult
+
+    data class Command(
+        val commandType: DirectCommandType
+    ) : EngineResult
+
+    data class ExecuteCommitAction(
+        val action: CommitAction
     ) : EngineResult
 
     data object Consumed : EngineResult
@@ -58,7 +70,8 @@ interface InputEngine {
 
     fun updateSnippets(snippets: List<SnippetEntry>, nowMillis: Long = System.currentTimeMillis()) {}
     fun recordExternalCommit(text: String) {}
-    fun requestMoreCandidates(minCount: Int = 60) {}
+    fun requestMoreCandidates(minCount: Int = 0) {}
+    fun resetCandidateWindowToCompact() {}
     fun setIncognitoMode(incognito: Boolean) {}
     fun setFixedCandidateOrder(fixedOrder: Boolean?) {}
 }

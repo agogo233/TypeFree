@@ -51,7 +51,10 @@ object AppDestinations {
 
         val resolvedTab = when {
             settingsSubTabExtra != null -> {
-                if (settingsSubTabExtra == SUBTAB_PREFERENCES) {
+                if (openTabExtra == TAB_KEYBOARD) {
+                    nextKbSub = settingsSubTabExtra.coerceIn(SUBTAB_KB_SCHEME, SUBTAB_KB_DICT)
+                    TAB_KEYBOARD
+                } else if (settingsSubTabExtra == SUBTAB_PREFERENCES) {
                     (openTabExtra ?: TAB_GENERAL).coerceIn(TAB_HOME, TAB_GENERAL)
                 } else {
                     nextVoiceSub = settingsSubTabExtra.coerceIn(SUBTAB_VOICE_MAIN, SUBTAB_VOICE_API)

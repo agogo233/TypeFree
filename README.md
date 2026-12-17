@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v4.0.7-10B981?style=flat-square&logo=github" alt="Release v4.0.7" /></a>
+  <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v4.0.9-10B981?style=flat-square&logo=github" alt="Release v4.0.9" /></a>
   <a href="https://typefree.xuezhao.space/?lang=zh"><img src="https://img.shields.io/badge/Website-typefree.xuezhao.space-0EA5E9?style=flat-square" alt="Website" /></a>
   <a href="https://discord.gg/4GwE7Rk4uZ"><img src="https://img.shields.io/badge/Discord-Join_Community-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord" /></a>
   <img src="https://img.shields.io/badge/Local_AI-sherpa--onnx_+_llama.cpp-F59E0B?style=flat-square" alt="Local AI" />
@@ -68,13 +68,13 @@
 - **手机 ↔ 电脑零服务器跨端协同（官方完整版）**：扫码建立 mTLS 局域网加密直连，AP 隔离或无网时自动切蓝牙 BLE L2CAP；支持手机无线语音麦、双向图文剪贴板、拍图 OCR 直传光标、办公单向隔离锁与 WebDAV（`.tfsync`）加密多端同步。
 - **主题与 2D 配列工坊**：5 套 44.1kHz 合成机械轴体音、多层矢量皮肤、2D 自由改键与无损离线二维码分享；配套创作者 CLI 与 AI Skill 已在 [`dengxuezhao/typefree-bazaar`](https://github.com/dengxuezhao/typefree-bazaar) 开源。
 
-### 🆕 v4.0.7 最新动态
+### 🆕 v4.0.9 最新动态
 
-- **悬浮语音胶囊 2.0 重构**：锁指无漂移拖动、短按/长按统一手势、实时双行字幕、模式秒切与一键撤回/重试。
-- **剪贴板秒开与引擎加固**：剪贴板异步化 + 512 条 LRU 缓存，修复熄屏后候选栏假死与冷启动重复部署。
-- **跨端统计实时同步**：手机 ↔ Win/Mac 12 秒增量双向汇总 + WebDAV `.tfsync` 按日分片 CRDT 合并。
+- **设置界面焕新、全局搜索与原位双边无极调键盘**：重构键盘、语音与 AI、API 管线、剪贴板/常用语及离线模型布局，新增顶部全设置即时搜索（支持中文/拼音首字母直达）；新增微信风格原位上下双边拖拽调节键盘高度（`85%~125%`）与垫高（`0~64dp`），以及独立文本编辑面板、重排 123/符号/表情面板、微信风格拆分配列、内嵌编码（兼容 QQ）与 28 条全拼安全纠错逐条开关。
+- **全端对齐直通车与跨端统一皮肤规范**：手机端直通车与桌面端注册表对齐（支持多行 `$cmd(...)`、`ddcmd` 动作序列与安全 URL 跳转），统一手机与 Win/Mac `.tftheme.json` / `TF2:` 桌面候选窗扩展规范，官方集市同步至 **24 套皮肤 / 7 套配列 / 6 套开源方案**。
+- **防误删墓碑增量同步与双标签快照（官方完整版）**：WebDAV 与局域网同步升级为字段级 LWW + 防时钟偏移墓碑账本（Tombstone Ledger），新增本机/云端滚动加密快照一键恢复。
 
-> 完整历史版本记录（v2.5.0 – v4.0.7）请见 👉 **[CHANGELOG.md](CHANGELOG.md)**。
+> 完整历史版本记录（v2.5.0 – v4.0.9）请见 👉 **[CHANGELOG.md](CHANGELOG.md)**。
 
 ---
 
@@ -155,10 +155,11 @@ TypeFree 提供两款同签名安装包（可随时直接覆盖切换，不丢�
 | 文档 | 说明 |
 | :--- | :--- |
 | [🌐 English README](README_EN.md) | Overseas-focused English documentation |
-| [📘 详细功能使用手册](docs/features-guide.md) | 手势速查表、`o*` 指令表、词库导入与 FAQ |
-| [🔌 国内直连 API 配置指南](docs/domestic-api-setup-guide.md) | DeepSeek、豆包、百炼千问与硅基流动配置步骤 |
-| [🎨 主题与词库定制示例](https://typefree.xuezhao.space/docs/custom/) | 皮肤槽位、2D 配列与搜狗 `.scel` 转换指南 |
-| [📝 完整更新日志](CHANGELOG.md) | v2.5.0 – v4.0.7 全部版本变更记录 |
+| [📘 详细功能使用手册](docs/features-guide.md) | 新版设置导航、手势与分号快符、`/` 直通车、词库导入与 FAQ |
+| [🖥️ macOS & Windows 桌面端指南](https://typefree.xuezhao.space/docs/desktop/) | 双桌面安装权限、全局快捷键速查、手机互联与排障指南 |
+| [🔌 国内直连 API 配置指南](docs/domestic-api-setup-guide.md) | DeepSeek 单 Key、豆包、百炼千问、硅基流动与离线混搭配置 |
+| [🎨 主题与词库定制示例](https://typefree.xuezhao.space/docs/custom/) | 跨端桌面皮肤规范、`.tfpack`、2D 配列与搜狗 `.scel` 转换指南 |
+| [📝 完整更新日志](CHANGELOG.md) | v2.5.0 – v4.0.9 全部版本变更记录 |
 
 <details>
 <summary>💻 展开查看本地源码编译与测试命令</summary>

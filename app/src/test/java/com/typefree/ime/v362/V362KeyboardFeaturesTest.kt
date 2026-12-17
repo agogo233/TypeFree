@@ -301,4 +301,70 @@ class V362KeyboardFeaturesTest {
         assertEquals(com.typefree.ime.ime.EditorShortcutAction.SELECT_ALL, t9Restored.resolveLongPress('3')?.editorShortcut)
         assertEquals(KeyGestureActionType.T9_LETTER_STRIP, t9Restored.resolveLongPress('4')?.type)
     }
+
+    @Test
+    fun hideKeyboardGesture_badgesOptionsAnd26And9KeyJsonRoundTripPreserveDefaults() {
+        val defaultBinding = KeyGestureBinding(KeyGestureActionType.HIDE_KEYBOARD)
+        assertEquals("收起", defaultBinding.displayBadge())
+        assertEquals("⌄", defaultBinding.compactKeycapBadge())
+        assertEquals(
+            "隐藏",
+            KeyGestureBinding(KeyGestureActionType.HIDE_KEYBOARD, label = "隐藏").displayBadge()
+        )
+        assertEquals(
+            "⌄",
+            KeyGestureBinding(KeyGestureActionType.HIDE_KEYBOARD, label = "隐藏").compactKeycapBadge()
+        )
+
+        // Editor action kind catalog + trilingual titles + core type round-trip
+        val kind = com.typefree.ime.ui.screens.KeyGestureActionKind.HIDE_KEYBOARD
+        assertTrue(kind in com.typefree.ime.ui.screens.KeyGestureActionKind.STANDARD_OPTIONS)
+        assertTrue(kind in com.typefree.ime.ui.screens.KeyGestureActionKind.optionsFor(isT9 = false, keyChar = 'q', gestureTab = 1))
+        assertTrue(kind in com.typefree.ime.ui.screens.KeyGestureActionKind.optionsFor(isT9 = true, keyChar = '2', gestureTab = 2))
+        assertEquals("收起键盘", kind.titleFor(com.typefree.ime.i18n.AppLang.ZH_CN))
+        assertEquals("Hide Keyboard", kind.titleFor(com.typefree.ime.i18n.AppLang.EN))
+        assertEquals("收起鍵盤", kind.titleFor(com.typefree.ime.i18n.AppLang.ZH_TW))
+        assertEquals(KeyGestureActionType.HIDE_KEYBOARD, kind.toCoreType())
+        assertEquals(kind, com.typefree.ime.ui.screens.KeyGestureActionKind.fromCoreType(KeyGestureActionType.HIDE_KEYBOARD))
+
+        // Default profiles remain untouched (no key pre-bound to HIDE_KEYBOARD)
+        val qwDef = KeyGestureConfig.defaultProfile(isChinese = true, showNumberRow = false)
+        assertTrue(qwDef.swipeUpMap.values.none { it.type == KeyGestureActionType.HIDE_KEYBOARD })
+        assertTrue(qwDef.swipeDownMap.values.none { it.type == KeyGestureActionType.HIDE_KEYBOARD })
+        assertTrue(qwDef.longPressMap.values.none { it.type == KeyGestureActionType.HIDE_KEYBOARD })
+
+        val t9Def = KeyGestureConfig.defaultT9Profile()
+        assertTrue(t9Def.swipeUpMap.values.none { it.type == KeyGestureActionType.HIDE_KEYBOARD })
+        assertTrue(t9Def.swipeDownMap.values.none { it.type == KeyGestureActionType.HIDE_KEYBOARD })
+        assertTrue(t9Def.longPressMap.values.none { it.type == KeyGestureActionType.HIDE_KEYBOARD })
+
+        // 26-key full JSON + delta JSON round-trip with HIDE_KEYBOARD
+        val qwCustom = qwDef.copy(
+            swipeDownMap = LinkedHashMap(qwDef.swipeDownMap).apply {
+                put('m', KeyGestureBinding(KeyGestureActionType.HIDE_KEYBOARD, label = "收起"))
+            }
+        )
+        val qwDelta = KeyGestureConfig.toDeltaJson(qwCustom, qwDef)
+        assertTrue(qwDelta.contains("\"HIDE_KEYBOARD\""))
+        val qwDecoded = KeyGestureConfig.fromJson(qwDelta, qwDef)
+        assertEquals(KeyGestureActionType.HIDE_KEYBOARD, qwDecoded.resolveSwipeDown('m')?.type)
+        assertEquals("⌄", qwDecoded.resolveSwipeDown('m')?.compactKeycapBadge())
+        assertNull(qwDecoded.resolveSwipeDown('n'))
+
+        // 9-key full JSON + delta JSON round-trip with HIDE_KEYBOARD
+        val t9Custom = t9Def.copy(
+            swipeDownMap = LinkedHashMap(t9Def.swipeDownMap).apply {
+                put('0', KeyGestureBinding(KeyGestureActionType.HIDE_KEYBOARD, label = "收起"))
+            },
+            longPressMap = LinkedHashMap(t9Def.longPressMap).apply {
+                put('9', KeyGestureBinding(KeyGestureActionType.HIDE_KEYBOARD, label = "收起"))
+            }
+        )
+        val t9Delta = KeyGestureConfig.t9ToDeltaJson(t9Custom, t9Def)
+        assertTrue(t9Delta.contains("\"HIDE_KEYBOARD\""))
+        val t9Decoded = KeyGestureConfig.t9FromJson(t9Delta, t9Def)
+        assertEquals(KeyGestureActionType.HIDE_KEYBOARD, t9Decoded.resolveSwipeDown('0')?.type)
+        assertEquals(KeyGestureActionType.HIDE_KEYBOARD, t9Decoded.resolveLongPress('9')?.type)
+        assertEquals(KeyGestureActionType.T9_LETTER_STRIP, t9Decoded.resolveLongPress('8')?.type)
+    }
 }

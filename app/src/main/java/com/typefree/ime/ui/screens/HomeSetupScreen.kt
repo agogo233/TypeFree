@@ -13,9 +13,8 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -26,8 +25,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,19 +39,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -62,7 +53,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,7 +68,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -87,10 +76,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -108,10 +97,12 @@ import com.typefree.ime.bubble.TypeFreeBubbleController
 import com.typefree.ime.data.AppRepository
 import com.typefree.ime.data.AppSettings
 import com.typefree.ime.data.HistoryRecord
+import com.typefree.ime.data.InputScheme
 import com.typefree.ime.data.OfflineRouteBridge
 import com.typefree.ime.data.PipelineMode
 import com.typefree.ime.data.SttProtocol
 import com.typefree.ime.data.VoiceIntentMode
+import com.typefree.ime.data.stats.HeatmapDayCell
 import com.typefree.ime.data.stats.InsightsSnapshot
 import com.typefree.ime.data.stats.StatsTimeRange
 import com.typefree.ime.data.stats.TokenFeatureKeys
@@ -125,19 +116,25 @@ import com.typefree.ime.network.PipelineStage
 import com.typefree.ime.network.VoiceLatencyTraceAssembler
 import com.typefree.ime.network.asr.StreamingAsrSession
 import com.typefree.ime.ui.AppDestinations
+import com.typefree.ime.ui.components.AlignedOptionTile
+import com.typefree.ime.ui.components.AlignedSelectionGrid
 import com.typefree.ime.ui.components.ContinuousRoundedCornerShape
+import com.typefree.ime.ui.components.MochiGroupedCard
 import com.typefree.ime.ui.components.SmoothDisclosure
 import com.typefree.ime.ui.components.TypeFreeIcons
+import com.typefree.ime.ui.components.TypeFreeSwitch
 import com.typefree.ime.ui.components.rememberLocalModelRegistrySnapshot
 import com.typefree.ime.ui.components.springPressScale
 import com.typefree.ime.ui.screens.home.PlaygroundBottomSheet
-import com.typefree.ime.ui.screens.home.PlaygroundEntryCard
 import com.typefree.ime.ui.screens.home.SandboxPreviewDiff
 import com.typefree.ime.ui.screens.insights.InsightsScreen
-import com.typefree.ime.ui.screens.insights.MiniSevenDayWaveform
+import com.typefree.ime.ui.search.SettingAnchorId
+import com.typefree.ime.ui.search.SettingsSearchIconButton
+import com.typefree.ime.ui.search.settingSearchAnchor
+import com.typefree.ime.ui.theme.LocalTypeFreeKeyboardPalette
 import com.typefree.ime.ui.theme.TypeFreeAmber
 import com.typefree.ime.ui.theme.TypeFreeEmerald
-import com.typefree.ime.ui.theme.TypeFreeRose
+import com.typefree.ime.ui.theme.TypeFreeEmeraldLight
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -333,12 +330,15 @@ private const val SAMPLE_PLAYGROUND_TEXT =
 private const val SAMPLE_PLAYGROUND_TEXT_EN =
     "Hey Sarah, I might not make tomorrow's 3 PM design review since the client just asked for an urgent Gemini API integration check — could we move it to Thursday at 10 AM?"
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeSetupScreen(
     repository: AppRepository,
     aiEngine: AiPipelineEngine,
     onNavigateToTab: (Int) -> Unit,
+    onNavigateToKeyboardScheme: () -> Unit = { onNavigateToTab(AppDestinations.TAB_KEYBOARD) },
+    onNavigateToKeyboardGesture: () -> Unit = { onNavigateToTab(AppDestinations.TAB_KEYBOARD) },
+    onOpenClipboardManager: () -> Unit = { onNavigateToTab(AppDestinations.TAB_GENERAL) },
     onNavigateToSettingsSubTab: (Int) -> Unit = { onNavigateToTab(AppDestinations.TAB_VOICE_AI) },
     onNavigateToVoiceAiSubTab: (Int) -> Unit = onNavigateToSettingsSubTab,
     onOpenOfflineModels: () -> Unit = { onNavigateToVoiceAiSubTab(AppDestinations.SUBTAB_VOICE_API) },
@@ -353,7 +353,17 @@ fun HomeSetupScreen(
 
     val settings by repository.settings.collectAsState()
     val history by repository.history.collectAsState()
+    val clipboardItems by repository.clipboardItems.collectAsState()
     val statsRev by repository.dailyStatsRevision.collectAsState()
+    val rimeDataManager = remember {
+        runCatching { com.typefree.ime.TypeFreeApp.instance.rimeDataManager }.getOrNull()
+    }
+    val customSchemaSnap = if (rimeDataManager != null) {
+        val st by rimeDataManager.customSchemaSnapshot.collectAsState()
+        st
+    } else {
+        null
+    }
     var showInsightsPage by rememberSaveable { mutableStateOf(initialOpenInsights) }
     LaunchedEffect(initialOpenInsights) {
         if (initialOpenInsights) {
@@ -428,54 +438,15 @@ fun HomeSetupScreen(
     }
 
     if (showHistoryPage) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 1.dp
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    TextButton(
-                        onClick = {
-                            showHistoryPage = false
-                            historyFilterDateKey = null
-                        }
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            contentDescription = tr("返回首页", "Back to Home", "返回首頁"),
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(2.dp))
-                        Text(tr("返回首页", "Home", "返回首頁"), fontWeight = FontWeight.SemiBold)
-                    }
-                    Text(
-                        text = tr("识别历史 (${history.size})", "History (${history.size})", "識別歷史 (${history.size})"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(modifier = Modifier.width(72.dp))
-                }
+        HistoryScreen(
+            repository = repository,
+            aiEngine = aiEngine,
+            initialDateKey = historyFilterDateKey,
+            onBack = {
+                showHistoryPage = false
+                historyFilterDateKey = null
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            ) {
-                HistoryScreen(
-                    repository = repository,
-                    aiEngine = aiEngine,
-                    initialDateKey = historyFilterDateKey
-                )
-            }
-        }
+        )
         return
     }
 
@@ -594,12 +565,48 @@ fun HomeSetupScreen(
         }
     }
 
+    val hasAnySetupIssue = !hasMicPermission ||
+        !isImeEnabled ||
+        !isImeSelected ||
+        readiness is ReadinessState.NotReady ||
+        settings.pendingOfflineRestore != null
+
+    val activeSchemeSubtitle = remember(
+        settings.inputScheme,
+        settings.doublePinyinLayout,
+        settings.fuzzyPinyinConfig,
+        customSchemaSnap,
+        appLang
+    ) {
+        val base = if (settings.inputScheme == InputScheme.RIME_CUSTOM) {
+            customSchemaSnap?.customSchemaName?.takeIf { it.isNotBlank() }
+                ?: customSchemaSnap?.activeCustomSchemaId?.takeIf { it.isNotBlank() }
+                ?: AppStrings.inputSchemeLabel(settings.inputScheme, appLang, settings.doublePinyinLayout)
+        } else {
+            AppStrings.inputSchemeLabel(settings.inputScheme, appLang, settings.doublePinyinLayout)
+        }
+        val supportsFuzzy = settings.inputScheme == InputScheme.RIME_PINYIN ||
+            settings.inputScheme == InputScheme.RIME_T9_PINYIN ||
+            settings.inputScheme == InputScheme.RIME_DOUBLE_PINYIN_FLYPY
+        if (supportsFuzzy && settings.fuzzyPinyinConfig.hasActiveRule) {
+            "$base · ${AppStrings.pick(appLang, "模糊音", "Fuzzy", "模糊音")}"
+        } else {
+            base
+        }
+    }
+
+    val activeStyleSubtitle = remember(activeStyle, isAutoStyle, appLang) {
+        val styleName = AppStrings.toneStyleName(activeStyle, appLang)
+        val suffix = if (isAutoStyle) AppStrings.pick(appLang, " · 自动", " · Auto", " · 自動") else ""
+        "${activeStyle.emoji} $styleName$suffix"
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(15.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // 1. Minimalist Brand Bar (LogoMark + Bold TypeFree + API Readiness Capsule)
         TopBrandBar(
@@ -611,11 +618,47 @@ fun HomeSetupScreen(
             }
         )
 
-        // 2. Hero Efficiency & History Unified Card (Real Insights Metrics + Recognition History Link)
+        // 2. Self-Healing Repair Banner (completely hidden when all ready; auto-surfaces on top when action is needed)
+        if (hasAnySetupIssue) {
+            KeyboardSetupWizardCard(
+                hasMicPermission = hasMicPermission,
+                permissionDeniedOnce = permissionDeniedOnce,
+                isImeEnabled = isImeEnabled,
+                isImeSelected = isImeSelected,
+                readiness = readiness,
+                hasPendingOfflineRestore = settings.pendingOfflineRestore != null,
+                isAccessibilityReady = isA11yReady,
+                onRequestMic = {
+                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                },
+                onOpenAppSettings = {
+                    openAppPermissionSettings(context)
+                },
+                onOpenImeSettings = {
+                    openSystemImeSettings(context)
+                },
+                onShowImePicker = {
+                    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                    if (!isImeEnabled) {
+                        openSystemImeSettings(context)
+                    } else {
+                        imm?.showInputMethodPicker()
+                    }
+                },
+                onOpenApiConfig = {
+                    onNavigateToVoiceAiSubTab(AppDestinations.SUBTAB_VOICE_API)
+                },
+                onOpenOfflineModels = onOpenOfflineModels,
+                onOpenAccessibility = {
+                    TypeFreeBubbleController.openAccessibilitySettings(context)
+                }
+            )
+        }
+
+        // 3. Hero 7-Day Dual-Core Input Overview Card (7-Day Keyboard + Voice Chart + Compact 3 Metrics)
         HeroMetricsCard(
             weekSnapshot = weekSnapshot,
             allSnapshot = allSnapshot,
-            historyCount = history.size,
             onClickOpenInsights = { showInsightsPage = true },
             onClickOpenHistory = {
                 historyFilterDateKey = null
@@ -623,43 +666,25 @@ fun HomeSetupScreen(
             }
         )
 
-        // 3. Keyboard Setup Wizard (Auto-collapses to 1-line emerald banner when IME enabled + selected + API ready)
-        KeyboardSetupWizardCard(
-            hasMicPermission = hasMicPermission,
-            permissionDeniedOnce = permissionDeniedOnce,
-            isImeEnabled = isImeEnabled,
-            isImeSelected = isImeSelected,
-            readiness = readiness,
-            hasPendingOfflineRestore = settings.pendingOfflineRestore != null,
-            isAccessibilityReady = isA11yReady,
-            onRequestMic = {
-                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            },
-            onOpenAppSettings = {
-                openAppPermissionSettings(context)
-            },
-            onOpenImeSettings = {
-                openSystemImeSettings(context)
-            },
-            onShowImePicker = {
-                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-                if (!isImeEnabled) {
-                    openSystemImeSettings(context)
-                } else {
-                    imm?.showInputMethodPicker()
-                }
-            },
-            onOpenApiConfig = {
-                onNavigateToVoiceAiSubTab(AppDestinations.SUBTAB_VOICE_API)
-            },
-            onOpenOfflineModels = onOpenOfflineModels,
-            onOpenAccessibility = {
-                TypeFreeBubbleController.openAccessibilitySettings(context)
-            }
+        // 4. 2x2 High-Frequency Quick Tiles Grid
+        HomeQuickTilesGrid(
+            schemeSubtitle = activeSchemeSubtitle,
+            styleSubtitle = activeStyleSubtitle,
+            gestureSubtitle = tr("26/9 键上滑与长按", "26/9-key swipe & long-press", "26/9 鍵上滑與長按"),
+            clipboardSubtitle = tr(
+                "${settings.snippets.size} 条常用语 · ${clipboardItems.size} 条剪贴",
+                "${settings.snippets.size} phrases · ${clipboardItems.size} clips",
+                "${settings.snippets.size} 條常用語 · ${clipboardItems.size} 條剪貼"
+            ),
+            onClickScheme = onNavigateToKeyboardScheme,
+            onClickStyle = { onNavigateToVoiceAiSubTab(AppDestinations.SUBTAB_VOICE_AI_STYLE) },
+            onClickGesture = onNavigateToKeyboardGesture,
+            onClickClipboard = onOpenClipboardManager
         )
 
-        // 4. TypeFree Floating Voice Bubble (Compact when disabled, expandable permission guide when enabled)
-        FloatingBubbleHeroCard(
+        // 5. Bottom Combined Compact Card (Floating Voice Bubble + Quick Typing / Voice Sandbox)
+        BottomVoiceAndSandboxCard(
+            showFloatingBubbleRow = true,
             bubbleEnabled = settings.bubbleEnabled,
             forcePreviewVisible = forcePreviewVisible,
             temporarilyHidden = bubbleTemporarilyHidden,
@@ -734,28 +759,7 @@ fun HomeSetupScreen(
             onRestoreTemporarilyHidden = {
                 TypeFreeBubbleController.setTemporarilyHidden(false)
                 TypeFreeBubbleController.syncBubbleService(context)
-            }
-        )
-
-        // 5. Real Growth Card (✦ 越来越懂你 -> InsightsScreen)
-        PersonalizationReportCard(
-            allSnapshot = allSnapshot,
-            dictionarySize = settings.dictionary.size,
-            onOpenInsights = { showInsightsPage = true },
-            onOpenStyles = {
-                onNavigateToVoiceAiSubTab(AppDestinations.SUBTAB_VOICE_AI_STYLE)
             },
-            onOpenDictionary = {
-                onNavigateToVoiceAiSubTab(AppDestinations.SUBTAB_VOICE_MAIN)
-            }
-        )
-
-        // 6. Compact Playground Entry Card -> Opens ModalBottomSheet on demand (R5.1)
-        val localizedStyleName = AppStrings.toneStyleName(activeStyle, appLang)
-        val autoSuffix = if (isAutoStyle) tr(" · 自动", " · Auto", " · 自動") else ""
-        val activeStyleBadge = "${activeStyle.emoji} $localizedStyleName$autoSuffix"
-        PlaygroundEntryCard(
-            activeStyleLabel = activeStyleBadge,
             onOpenPlayground = { isPlaygroundSheetOpen = true }
         )
 
@@ -1137,357 +1141,503 @@ private fun TopBrandBar(
 
         Spacer(modifier = Modifier.width(8.dp))
 
-        // Right Custom API / Offline Engine Status Capsule
-        Surface(
-            onClick = onClickApiCapsule,
+        // Right Custom API / Offline Engine Status Capsule + Lightweight Search Entry
+        Row(
             modifier = Modifier.weight(1f, fill = false),
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(
-                1.dp,
-                capsuleAccent.copy(alpha = if (isFullReady) 0.45f else 0.6f)
-            )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Surface(
+                onClick = onClickApiCapsule,
+                modifier = Modifier.weight(1f, fill = false),
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    1.dp,
+                    capsuleAccent.copy(alpha = if (isFullReady) 0.45f else 0.6f)
+                )
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(capsuleAccent)
-                )
-                Text(
-                    text = capsuleLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(15.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(capsuleAccent)
+                    )
+                    Text(
+                        text = capsuleLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
             }
+            SettingsSearchIconButton()
         }
     }
+}
+
+private data class SevenDayDualPoint(
+    val dayLabel: String,
+    val keyChars: Int,
+    val voiceChars: Int,
+    val isToday: Boolean
+) {
+    val totalChars: Int get() = keyChars + voiceChars
 }
 
 @Composable
 private fun HeroMetricsCard(
     weekSnapshot: InsightsSnapshot,
     allSnapshot: InsightsSnapshot,
-    historyCount: Int = 0,
     onClickOpenInsights: () -> Unit,
     onClickOpenHistory: () -> Unit = {}
 ) {
     val appLang = LocalAppLanguage.current
-    val interactionSource = remember { MutableInteractionSource() }
     val streakDays = allSnapshot.streakDays
     val hasMeasuredWpm = weekSnapshot.hasMeasuredWpm || allSnapshot.hasMeasuredWpm
     val displayWpm = if (weekSnapshot.hasMeasuredWpm) weekSnapshot.averageWpm else allSnapshot.averageWpm
     val displayMultiplier = if (weekSnapshot.hasMeasuredWpm) weekSnapshot.speedMultiplier else allSnapshot.speedMultiplier
-    val wpmSubtitle = when {
-        !hasMeasuredWpm -> tr(
-            "口述 3 秒以上自动测算语速",
-            "Speak for 3s+ to measure live dictation speed",
-            "口述 3 秒以上自動測算語速"
-        )
+    val wpmPillText = when {
+        !hasMeasuredWpm -> null
         displayMultiplier > 1.05f -> String.format(
             Locale.US,
-            tr(
-                "实测口述语速 · 约为手指打字 %.1f 倍",
-                "Measured voice speed · ~%.1fx faster than thumb typing",
-                "實測口述語速 · 約為手指打字 %.1f 倍"
-            ),
+            tr("%d 字/分 · %.1fx", "%d cpm · %.1fx", "%d 字/分 · %.1fx"),
+            displayWpm,
             displayMultiplier
         )
-        else -> tr("实测语音口述语速", "Measured voice dictation speed", "實測語音口述語速")
+        else -> tr("$displayWpm 字/分", "$displayWpm cpm", "$displayWpm 字/分")
     }
-    val totalInputCount = allSnapshot.voiceCount + allSnapshot.keyCommits
 
-    Card(
-        onClick = onClickOpenInsights,
-        interactionSource = interactionSource,
-        modifier = Modifier
-            .fillMaxWidth()
-            .springPressScale(interactionSource = interactionSource),
-        shape = ContinuousRoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Speak, don't type.",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = FontWeight.Medium
-                        )
-                        if (streakDays > 0) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = TypeFreeAmber.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, TypeFreeAmber.copy(alpha = 0.36f))
-                            ) {
-                                Text(
-                                    text = tr("🔥 连续 $streakDays 天", "🔥 ${streakDays}d streak", "🔥 連續 $streakDays 天"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TypeFreeAmber,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            text = if (hasMeasuredWpm) "$displayWpm" else "—",
-                            fontSize = 38.sp,
-                            lineHeight = 40.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-1).sp,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = tr("字/分", "chars/min", "字/分"),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 5.dp)
-                        )
-                    }
-                    Text(
-                        text = wpmSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+    val isDark = LocalTypeFreeKeyboardPalette.current.isDark
+    val keySeriesColor = MaterialTheme.colorScheme.primary
+    val voiceSeriesColor = if (isDark) TypeFreeEmeraldLight else TypeFreeEmerald
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    MiniSevenDayWaveform(
-                        values = weekSnapshot.mini7DayChars,
-                        modifier = Modifier
-                            .width(88.dp)
-                            .height(48.dp)
-                    )
-                    Text(
-                        text = tr("近 7 日活跃", "7-Day Activity", "近 7 日活躍"),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // 3-Column Real Insights Metrics Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                HeroMiniStatBox(
-                    label = tr("本周总输出", "7-Day Output", "本週總輸出"),
-                    value = SetupStatsHelper.formatCharCount(weekSnapshot.totalChars, appLang),
-                    unit = tr("字", "chars", "字"),
-                    modifier = Modifier.weight(1f)
-                )
-                HeroMiniStatBox(
-                    label = tr("节省打字时间", "Time Saved", "節省打字時間"),
-                    value = allSnapshot.savedMinutes.toString(),
-                    unit = tr("分钟", "min", "分鐘"),
-                    modifier = Modifier.weight(1f)
-                )
-                if (allSnapshot.hasOfflineSplitData) {
-                    HeroMiniStatBox(
-                        label = tr("本机离线护航", "On-Device AI", "本機離線護航"),
-                        value = allSnapshot.offlinePercent.toString(),
-                        unit = "%",
-                        modifier = Modifier.weight(1f)
-                    )
-                } else {
-                    HeroMiniStatBox(
-                        label = tr("累计输入次数", "Total Inputs", "累計輸入次數"),
-                        value = SetupStatsHelper.formatCharCount(totalInputCount, appLang),
-                        unit = tr("次", "runs", "次"),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onClickOpenHistory)
-                        .padding(horizontal = 4.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = TypeFreeIcons.History,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = tr("识别历史 ($historyCount 条) ›", "History ($historyCount) ›", "識別歷史 ($historyCount 條) ›"),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onClickOpenInsights)
-                        .padding(horizontal = 4.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = TypeFreeIcons.Sparkles,
-                        contentDescription = null,
-                        tint = TypeFreeEmerald,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = tr("表达洞察 ›", "Insights ›", "表達洞察 ›"),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
+    val todayLabel = tr("今天", "Today", "今天")
+    val chartPoints = remember(weekSnapshot.heatmapDays, weekSnapshot.mini7DayChars, todayLabel) {
+        buildSevenDayDualPoints(
+            heatmapDays = weekSnapshot.heatmapDays,
+            mini7DayFallback = weekSnapshot.mini7DayChars,
+            todayLabel = todayLabel
+        )
     }
-}
 
-@Composable
-private fun HistoryEntryCard(
-    totalCount: Int,
-    latestSnippet: String,
-    onOpenHistory: () -> Unit
-) {
-    Card(
-        onClick = onOpenHistory,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+    MochiGroupedCard(
+        modifier = Modifier.settingSearchAnchor(SettingAnchorId.HOME_INSIGHTS_OVERVIEW, cornerRadius = 20.dp),
+        cornerRadius = 20.dp
     ) {
+        // Header Row: Title + Streak Pill on left; History › & Insights › on right
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(end = 10.dp),
+                    .padding(end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = TypeFreeIcons.History,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Text(
+                    text = tr("近 7 天输入概览", "7-Day Overview", "近 7 天輸入概覽"),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (streakDays > 0) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = TypeFreeAmber.copy(alpha = 0.14f),
+                        border = BorderStroke(0.8.dp, TypeFreeAmber.copy(alpha = 0.36f))
                     ) {
                         Text(
-                            text = tr("识别历史", "History", "識別歷史"),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            text = tr("连续 $streakDays 天", "${streakDays}d streak", "連續 $streakDays 天"),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TypeFreeAmber,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surfaceVariant
+                    }
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = tr("语音历史 ›", "History ›", "語音歷史 ›"),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onClickOpenHistory)
+                        .padding(horizontal = 4.dp, vertical = 3.dp)
+                )
+                Text(
+                    text = tr("统计手账 ›", "Insights ›", "統計手帳 ›"),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = voiceSeriesColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onClickOpenInsights)
+                        .padding(horizontal = 4.dp, vertical = 3.dp)
+                )
+            }
+        }
+
+        // Real 7-day Keyboard + Voice dual-series Canvas chart (clickable -> InsightsScreen)
+        val chartInteraction = remember { MutableInteractionSource() }
+        Surface(
+            onClick = onClickOpenInsights,
+            interactionSource = chartInteraction,
+            modifier = Modifier
+                .fillMaxWidth()
+                .springPressScale(interactionSource = chartInteraction),
+            shape = ContinuousRoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Slim Legend + Right-aligned Live WPM / Speed Multiplier
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(keySeriesColor)
+                            )
                             Text(
-                                text = tr("$totalCount 条", "$totalCount", "$totalCount 條"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                text = tr("键盘打字", "Typing", "鍵盤打字"),
+                                fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(voiceSeriesColor)
+                            )
+                            Text(
+                                text = tr("语音净写", "Voice", "語音淨寫"),
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
-                    Text(
-                        text = if (latestSnippet.isNotBlank()) {
-                            tr("最近：$latestSnippet", "Latest: $latestSnippet", "最近：$latestSnippet")
-                        } else {
-                            tr(
-                                "查看本机口述、帮写、改写与翻译历史记录",
-                                "Browse on-device dictation, rewrite, and translation history",
-                                "查看本機口述、幫寫、改寫與翻譯歷史紀錄"
-                            )
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+
+                    if (wpmPillText != null) {
+                        Text(
+                            text = wpmPillText,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                SevenDayDualActivityChart(
+                    points = chartPoints,
+                    keyBarColor = keySeriesColor,
+                    voiceBarColor = voiceSeriesColor,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        // 3-Column Compact Metrics Row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            HeroMiniStatBox(
+                label = tr("键盘字数", "Typed", "鍵盤字數"),
+                value = SetupStatsHelper.formatCharCount(weekSnapshot.keyChars, appLang),
+                unit = tr("字", "chars", "字"),
+                accentDotColor = keySeriesColor,
+                modifier = Modifier.weight(1f)
+            )
+            HeroMiniStatBox(
+                label = tr("语音净写", "Voice", "語音淨寫"),
+                value = SetupStatsHelper.formatCharCount(weekSnapshot.voiceChars, appLang),
+                unit = tr("字", "chars", "字"),
+                accentDotColor = voiceSeriesColor,
+                modifier = Modifier.weight(1f)
+            )
+            HeroMiniStatBox(
+                label = tr("累计省时", "Time Saved", "累計省時"),
+                value = allSnapshot.savedMinutes.toString(),
+                unit = tr("分钟", "min", "分鐘"),
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        val learnedLinks = allSnapshot.personalBigramCount + allSnapshot.personalTrigramCount
+        if (allSnapshot.autoLearnedDictCount > 0 || learnedLinks > 0) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = TypeFreeEmerald.copy(alpha = 0.08f)
+            ) {
+                Text(
+                    text = tr(
+                        "✦ 已沉淀 ${allSnapshot.autoLearnedDictCount} 条纠错词 · ${SetupStatsHelper.formatCharCount(learnedLinks, appLang)} 条连词记忆",
+                        "✦ Learned ${allSnapshot.autoLearnedDictCount} words · ${SetupStatsHelper.formatCharCount(learnedLinks, appLang)} phrase links",
+                        "✦ 已沉澱 ${allSnapshot.autoLearnedDictCount} 條糾錯詞 · ${SetupStatsHelper.formatCharCount(learnedLinks, appLang)} 條連詞記憶"
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = TypeFreeEmerald,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
+
+private fun buildSevenDayDualPoints(
+    heatmapDays: List<HeatmapDayCell>,
+    mini7DayFallback: List<Int>,
+    todayLabel: String
+): List<SevenDayDualPoint> {
+    if (heatmapDays.isNotEmpty()) {
+        val tail = heatmapDays.takeLast(7)
+        val padCount = (7 - tail.size).coerceAtLeast(0)
+        val padded = List(padCount) {
+            SevenDayDualPoint(dayLabel = "", keyChars = 0, voiceChars = 0, isToday = false)
+        }
+        val mapped = tail.mapIndexed { idx, cell ->
+            val isLast = idx == tail.lastIndex
+            val label = if (isLast) {
+                todayLabel
+            } else {
+                val month = (cell.dateKey % 10000) / 100
+                val day = cell.dateKey % 100
+                if (month in 1..12 && day in 1..31) "$month/$day" else ""
+            }
+            SevenDayDualPoint(
+                dayLabel = label,
+                keyChars = cell.keyChars.coerceAtLeast(0),
+                voiceChars = cell.voiceChars.coerceAtLeast(0),
+                isToday = isLast
+            )
+        }
+        return padded + mapped
+    }
+
+    val tailValues = mini7DayFallback.takeLast(7).map { it.coerceAtLeast(0) }
+    val normalized = List((7 - tailValues.size).coerceAtLeast(0)) { 0 } + tailValues
+    return normalized.mapIndexed { idx, total ->
+        SevenDayDualPoint(
+            dayLabel = if (idx == 6) todayLabel else "",
+            keyChars = total,
+            voiceChars = 0,
+            isToday = idx == 6
+        )
+    }
+}
+
+@Composable
+private fun SevenDayDualActivityChart(
+    points: List<SevenDayDualPoint>,
+    keyBarColor: Color,
+    voiceBarColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val safePoints = remember(points) {
+        val tail = points.takeLast(7)
+        if (tail.size == 7) tail
+        else List(7 - tail.size) { SevenDayDualPoint("", 0, 0, false) } + tail
+    }
+    val maxTotal = remember(safePoints) {
+        safePoints.maxOfOrNull { it.totalChars }?.coerceAtLeast(1) ?: 1
+    }
+    val animatedFractions = safePoints.mapIndexed { idx, pt ->
+        val target = if (pt.totalChars <= 0) 0f else (pt.totalChars.toFloat() / maxTotal.toFloat()).coerceIn(0.12f, 1f)
+        val animated by animateFloatAsState(
+            targetValue = target,
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = 360f),
+            label = "dualDayBar_$idx"
+        )
+        animated
+    }
+
+    val baselineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+    val guideLineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+    val emptyPillColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(68.dp)
+        ) {
+            if (size.width <= 1f || size.height <= 1f) return@Canvas
+            val count = 7
+            val colWidth = size.width / count
+            val barWidth = (colWidth * 0.42f).coerceIn(10.dp.toPx(), 18.dp.toPx())
+            val baselineY = size.height - 1.dp.toPx()
+            val chartTop = 4.dp.toPx()
+            val usableHeight = (baselineY - chartTop).coerceAtLeast(12.dp.toPx())
+            val minActiveHeight = 8.dp.toPx()
+            val emptyBarHeight = 4.dp.toPx()
+            val stackGap = 1.5.dp.toPx()
+            val minSegmentHeight = 4.dp.toPx()
+            val barRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+
+            // Midpoint subtle reference line & bottom baseline
+            drawLine(
+                color = guideLineColor,
+                start = Offset(0f, chartTop + usableHeight * 0.5f),
+                end = Offset(size.width, chartTop + usableHeight * 0.5f),
+                strokeWidth = 1.dp.toPx()
+            )
+            drawLine(
+                color = baselineColor,
+                start = Offset(0f, baselineY),
+                end = Offset(size.width, baselineY),
+                strokeWidth = 1.dp.toPx()
+            )
+
+            for (i in 0 until count) {
+                val pt = safePoints[i]
+                val frac = animatedFractions[i]
+                val x = i * colWidth + (colWidth - barWidth) / 2f
+
+                if (pt.totalChars <= 0) {
+                    drawRoundRect(
+                        color = emptyPillColor,
+                        topLeft = Offset(x, baselineY - emptyBarHeight),
+                        size = Size(barWidth, emptyBarHeight),
+                        cornerRadius = CornerRadius(emptyBarHeight / 2f, emptyBarHeight / 2f)
                     )
+                    continue
+                }
+
+                val totalHeight = (minActiveHeight + (usableHeight - minActiveHeight) * frac)
+                    .coerceAtMost(usableHeight)
+                val keyColorResolved = keyBarColor.copy(alpha = if (pt.isToday) 0.92f else 0.72f)
+                val voiceColorResolved = voiceBarColor.copy(alpha = if (pt.isToday) 1.0f else 0.84f)
+
+                when {
+                    pt.keyChars > 0 && pt.voiceChars > 0 -> {
+                        val availForTwo = (totalHeight - stackGap).coerceAtLeast(minSegmentHeight * 2f)
+                        val keyRatio = pt.keyChars.toFloat() / pt.totalChars.toFloat()
+                        val rawKeyH = availForTwo * keyRatio
+                        val keyH = rawKeyH.coerceIn(minSegmentHeight, (availForTwo - minSegmentHeight).coerceAtLeast(minSegmentHeight))
+                        val voiceH = (availForTwo - keyH).coerceAtLeast(minSegmentHeight)
+
+                        val keyTop = baselineY - keyH
+                        drawRoundRect(
+                            color = keyColorResolved,
+                            topLeft = Offset(x, keyTop),
+                            size = Size(barWidth, keyH),
+                            cornerRadius = barRadius
+                        )
+                        val voiceTop = (keyTop - stackGap - voiceH).coerceAtLeast(chartTop)
+                        drawRoundRect(
+                            color = voiceColorResolved,
+                            topLeft = Offset(x, voiceTop),
+                            size = Size(barWidth, (keyTop - stackGap - voiceTop).coerceAtLeast(minSegmentHeight)),
+                            cornerRadius = barRadius
+                        )
+                    }
+                    pt.voiceChars > 0 -> {
+                        drawRoundRect(
+                            color = voiceColorResolved,
+                            topLeft = Offset(x, baselineY - totalHeight),
+                            size = Size(barWidth, totalHeight),
+                            cornerRadius = barRadius
+                        )
+                    }
+                    else -> {
+                        drawRoundRect(
+                            color = keyColorResolved,
+                            topLeft = Offset(x, baselineY - totalHeight),
+                            size = Size(barWidth, totalHeight),
+                            cornerRadius = barRadius
+                        )
+                    }
                 }
             }
-            FilledTonalButton(
-                onClick = onOpenHistory,
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text(tr("查看", "Open", "查看"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+        }
+
+        // Day labels perfectly centered under each of the 7 bar columns
+        Row(modifier = Modifier.fillMaxWidth()) {
+            safePoints.forEach { pt ->
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = pt.dayLabel,
+                        fontSize = 10.sp,
+                        fontWeight = if (pt.isToday) FontWeight.Bold else FontWeight.Normal,
+                        color = if (pt.isToday) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                        },
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
     }
@@ -1498,56 +1648,235 @@ private fun HeroMiniStatBox(
     label: String,
     value: String,
     unit: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    accentDotColor: Color? = null
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(13.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f)
+        shape = ContinuousRoundedCornerShape(13.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.56f)
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
-            )
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = value,
-                            fontSize = if (value.length >= 5) 14.5.sp else 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text(
-                            text = unit,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(bottom = 1.dp)
-                        )
-                    }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (accentDotColor != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(accentDotColor)
+                    )
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = value,
+                    fontSize = if (value.length >= 5) 14.5.sp else 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Spacer(modifier = Modifier.width(3.dp))
+                Text(
+                    text = unit,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(bottom = 1.dp)
+                )
+            }
         }
     }
 }
 
-/**
- * V2.10 Flagship Card: Voice Input Without Switching Keyboards (TypeFree Floating Soundwave Bubble)
- * Aligned with `ref_typefree_bubble.png`.
- */
 @Composable
-private fun FloatingBubbleHeroCard(
+private fun HomeQuickTilesGrid(
+    schemeSubtitle: String,
+    styleSubtitle: String,
+    gestureSubtitle: String,
+    clipboardSubtitle: String,
+    onClickScheme: () -> Unit,
+    onClickStyle: () -> Unit,
+    onClickGesture: () -> Unit,
+    onClickClipboard: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            HomeQuickTile(
+                icon = TypeFreeIcons.KeyboardGrid,
+                title = tr("当前方案", "Input Scheme", "目前方案"),
+                subtitle = schemeSubtitle,
+                onClick = onClickScheme,
+                modifier = Modifier.weight(1f)
+            )
+            HomeQuickTile(
+                icon = TypeFreeIcons.Sparkles,
+                title = tr("AI 语气与助手", "AI Tone & Style", "AI 語氣與助手"),
+                subtitle = styleSubtitle,
+                onClick = onClickStyle,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            HomeQuickTile(
+                icon = TypeFreeIcons.Tune,
+                title = tr("手势与快捷键", "Gestures & Keys", "手勢與快捷鍵"),
+                subtitle = gestureSubtitle,
+                onClick = onClickGesture,
+                modifier = Modifier.weight(1f)
+            )
+            HomeQuickTile(
+                icon = TypeFreeIcons.Clipboard,
+                title = tr("常用语 · 剪贴板", "Phrases & Clips", "常用語 · 剪貼簿"),
+                subtitle = clipboardSubtitle,
+                onClick = onClickClipboard,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeQuickTile(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    statusDotColor: Color? = null,
+    accentHighlight: Boolean = false
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val borderColor = if (accentHighlight) {
+        TypeFreeEmerald.copy(alpha = 0.50f)
+    } else {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.42f)
+    }
+    val iconContainerColor = if (accentHighlight) {
+        TypeFreeEmerald.copy(alpha = 0.14f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+    }
+    val iconTint = if (accentHighlight) {
+        TypeFreeEmerald
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        modifier = modifier.springPressScale(interactionSource = interactionSource),
+        shape = ContinuousRoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(ContinuousRoundedCornerShape(10.dp))
+                        .background(iconContainerColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    if (statusDotColor != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(statusDotColor)
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (accentHighlight) TypeFreeEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (accentHighlight) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+private data class BubblePermissionItem(
+    val label: String,
+    val isGranted: Boolean,
+    val actionLabel: String,
+    val onClick: () -> Unit
+)
+
+@Composable
+private fun BottomVoiceAndSandboxCard(
+    showFloatingBubbleRow: Boolean,
     bubbleEnabled: Boolean,
     forcePreviewVisible: Boolean,
     temporarilyHidden: Boolean,
@@ -1559,346 +1888,288 @@ private fun FloatingBubbleHeroCard(
     onGrantMic: () -> Unit,
     onGrantOverlay: () -> Unit,
     onOpenAccessibility: () -> Unit,
-    onRestoreTemporarilyHidden: () -> Unit
+    onRestoreTemporarilyHidden: () -> Unit,
+    onOpenPlayground: () -> Unit
 ) {
-    var manualExpanded by rememberSaveable { mutableStateOf(false) }
-    val showDetails = bubbleEnabled || manualExpanded
+    var quickTrialText by rememberSaveable { mutableStateOf("") }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        border = BorderStroke(
-            width = if (bubbleEnabled) 1.4.dp else 1.dp,
-            color = if (bubbleEnabled) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.58f)
-            }
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Top Header with Miniature TypeFree Soundwave Orb Preview + Master Switch
-            Row(
+    MochiGroupedCard(cornerRadius = 20.dp) {
+        if (showFloatingBubbleRow) {
+            // Top Row: Compact Floating Voice Bubble (1 clean row when OFF; smoothly expands when ON)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { manualExpanded = !manualExpanded },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .settingSearchAnchor(SettingAnchorId.HOME_FLOATING_BUBBLE, cornerRadius = 12.dp)
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(Color(0x22000000))
-                            .padding(4.dp),
-                        contentAlignment = Alignment.Center
+                            .weight(1f)
+                            .padding(end = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .shadow(4.dp, CircleShape)
+                                .size(34.dp)
                                 .clip(CircleShape)
-                                .background(Color(0xFF141417)),
+                                .background(
+                                    if (bubbleEnabled) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = TypeFreeIcons.VoiceWaveform,
                                 contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(21.dp)
+                                tint = if (bubbleEnabled) {
+                                    MaterialTheme.colorScheme.onPrimary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Text(
-                                text = tr("无需切键盘语音", "Floating Voice", "無需切鍵盤語音"),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
+                                text = tr("跨应用悬浮语音球", "Floating Voice Bubble", "跨應用懸浮語音球"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.primary
-                            ) {
-                                Text(
-                                    text = tr("悬浮胶囊", "No Switch", "懸浮膠囊"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
+                            Text(
+                                text = tr(
+                                    "不切键盘，任意应用点按即可语音输入",
+                                    "Dictate in any app without switching keyboards",
+                                    "不切鍵盤，任意應用點按即可語音輸入"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Text(
-                            text = if (bubbleEnabled && temporarilyHidden) {
-                                tr(
-                                    "已临时隐藏 · 点击下方按钮或通知栏随时恢复",
-                                    "Temporarily hidden · Tap below or notification to restore",
-                                    "已臨時隱藏 · 點擊下方按鈕或通知欄隨時恢復"
-                                )
-                            } else if (bubbleEnabled) {
-                                tr(
-                                    "短按口述/切模式 · 按住说话松手发 · 闲置贴边 · 拖底隐藏",
-                                    "Tap to toggle · Hold to talk · Auto half-dock · Drag bottom to hide",
-                                    "短按口述/切模式 · 按住說話放手發 · 閒置貼邊 · 拖底隱藏"
-                                )
-                            } else {
-                                tr(
-                                    "可选特性：保留第三方键盘，输入框旁浮现声波球（点击展开权限说明）",
-                                    "Optional: Keep Gboard or your favorite keyboard and dictate anywhere with a floating capsule",
-                                    "可選特性：保留第三方鍵盤，輸入框旁浮現聲波球（點擊展開權限說明）"
-                                )
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = 18.sp
-                        )
                     }
+
+                    TypeFreeSwitch(
+                        checked = bubbleEnabled,
+                        onCheckedChange = onToggleBubbleEnabled
+                    )
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
-                Switch(
-                    checked = bubbleEnabled,
-                    onCheckedChange = onToggleBubbleEnabled
-                )
-            }
+                SmoothDisclosure(expanded = bubbleEnabled) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (temporarilyHidden) {
+                            Surface(
+                                onClick = onRestoreTemporarilyHidden,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = ContinuousRoundedCornerShape(12.dp),
+                                color = TypeFreeEmerald.copy(alpha = 0.12f),
+                                border = BorderStroke(1.dp, TypeFreeEmerald.copy(alpha = 0.40f))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = tr("悬浮球已临时隐藏", "Floating bubble is hidden", "懸浮球已臨時隱藏"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TypeFreeEmerald
+                                    )
+                                    Text(
+                                        text = tr("立即恢复 ›", "Restore ›", "立即恢復 ›"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = TypeFreeEmerald
+                                    )
+                                }
+                            }
+                        }
 
-            AnimatedVisibility(visible = showDetails) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+                        // Aligned 3-column permission status tiles (Mic / Overlay / A11y)
+                        val permissionItems = listOf(
+                            BubblePermissionItem(
+                                label = tr("麦克风", "Mic", "麥克風"),
+                                isGranted = hasMicPermission,
+                                actionLabel = tr("去授权", "Grant", "去授權"),
+                                onClick = onGrantMic
+                            ),
+                            BubblePermissionItem(
+                                label = tr("悬浮窗", "Overlay", "懸浮窗"),
+                                isGranted = hasOverlayPermission,
+                                actionLabel = tr("去开启", "Allow", "去開啟"),
+                                onClick = onGrantOverlay
+                            ),
+                            BubblePermissionItem(
+                                label = tr("无障碍直插", "Accessibility", "無障礙直插"),
+                                isGranted = isAccessibilityReady,
+                                actionLabel = tr("去开启", "Enable", "去開啟"),
+                                onClick = onOpenAccessibility
+                            )
+                        )
+                        val readyLabel = tr("已就绪", "Ready", "已就緒")
+                        AlignedSelectionGrid(
+                            items = permissionItems,
+                            columns = 3,
+                            horizontalSpacing = 8.dp,
+                            verticalSpacing = 8.dp
+                        ) { perm, itemModifier ->
+                            val accent = if (perm.isGranted) TypeFreeEmerald else TypeFreeAmber
+                            AlignedOptionTile(
+                                label = perm.label,
+                                subtitle = if (perm.isGranted) readyLabel else "${perm.actionLabel} ›",
+                                selected = true,
+                                statusDotColor = accent,
+                                accentColor = accent,
+                                onClick = { if (!perm.isGranted) perm.onClick() },
+                                modifier = itemModifier
+                            )
+                        }
 
-                    if (bubbleEnabled && temporarilyHidden) {
+                        // Force Preview Position toggle
                         Surface(
-                            onClick = onRestoreTemporarilyHidden,
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(13.dp),
-                            color = TypeFreeEmerald.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, TypeFreeEmerald.copy(alpha = 0.45f))
+                            shape = ContinuousRoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(
-                                    text = tr("悬浮球已临时隐藏", "Floating bubble is hidden", "懸浮球已臨時隱藏"),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TypeFreeEmerald
-                                )
-                                Text(
-                                    text = tr("立即恢复 →", "Restore →", "立即恢復 →"),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = TypeFreeEmerald
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = tr("强制预览定位", "Force Preview Position", "強制預覽定位"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = tr(
+                                            "无视焦点立即显示悬浮球，可拖拽吸边",
+                                            "Show orb immediately to drag and test placement",
+                                            "無視焦點立即顯示懸浮球，可拖曳吸邊"
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                TypeFreeSwitch(
+                                    checked = forcePreviewVisible,
+                                    onCheckedChange = onToggleForcePreview
                                 )
                             }
                         }
                     }
-
-                    BubblePermissionRow(
-                        stepLabel = "1",
-                        title = tr("麦克风录音权限", "Microphone Permission", "麥克風錄音權限"),
-                        subtitle = if (hasMicPermission) {
-                            tr("已授权 16kHz 清晰语音采集", "Granted · 16kHz clean voice capture", "已授權 16kHz 清晰語音擷取")
-                        } else {
-                            tr("采集跨应用语音输入必需权限", "Required to capture speech across apps", "擷取跨應用語音輸入必需權限")
-                        },
-                        isGranted = hasMicPermission,
-                        actionText = tr("去授权", "Grant", "去授權"),
-                        onClickAction = onGrantMic
-                    )
-
-                    BubblePermissionRow(
-                        stepLabel = "2",
-                        title = tr("悬浮窗显示权限", "Display Over Other Apps", "懸浮視窗顯示權限"),
-                        subtitle = if (hasOverlayPermission) {
-                            tr("允许在其他应用上方展示声波圆球", "Allowed to display the floating voice orb", "允許在其他應用上方顯示聲波圓球")
-                        } else {
-                            tr("开启后方可在微信/飞书等应用旁浮现声波球", "Required to show the floating voice capsule next to input fields", "開啟後方可在聊天與辦公應用旁浮現聲波球")
-                        },
-                        isGranted = hasOverlayPermission,
-                        actionText = tr("开启悬浮窗", "Allow", "開啟懸浮窗"),
-                        onClickAction = onGrantOverlay
-                    )
-
-                    BubblePermissionRow(
-                        stepLabel = "3",
-                        title = tr("无障碍光标直插服务", "Direct Cursor Insert (Accessibility)", "無障礙游標直插服務"),
-                        subtitle = if (isAccessibilityReady) {
-                            tr("已连接 · 自动感知焦点并将润色结果直插光标", "Connected · Inserts polished speech directly at the cursor", "已連線 · 自動感知焦點並將潤飾結果直插游標")
-                        } else {
-                            tr("识别输入框焦点并直接填入光标（未开启时自动回退剪贴板）", "Detects focused input fields for direct insertion (falls back to clipboard if off)", "識別輸入框焦點並直接填入游標（未開啟時自動回退剪貼簿）")
-                        },
-                        isGranted = isAccessibilityReady,
-                        actionText = tr("开启服务", "Enable", "開啟服務"),
-                        onClickAction = onOpenAccessibility
-                    )
-
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(13.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = 10.dp)
-                            ) {
-                                Text(
-                                    text = tr("在屏幕上预览悬浮球", "Preview Floating Bubble Now", "在螢幕上預覽懸浮球"),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = tr(
-                                        "无视输入框焦点立即在屏幕边缘显示悬浮声波球，可拖拽吸边并点击实测",
-                                        "Show the floating orb right now regardless of text focus — drag to snap and tap to test",
-                                        "無視輸入框焦點立即在螢幕邊緣顯示懸浮聲波球，可拖曳吸邊並點擊實測"
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = forcePreviewVisible,
-                                onCheckedChange = onToggleForcePreview
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = tr(
-                            "保活与恢复提示：允许通知权限后，临时隐藏可从通知栏一键恢复；若被系统杀后台导致无障碍断开，建议开启「自启动」、省电设为「无限制」并在最近任务加锁。",
-                            "Tip: Allow notifications to restore from the shade after hiding; disable battery restrictions to prevent the OS from disconnecting Accessibility.",
-                            "保活與恢復提示：允許通知權限後，臨時隱藏可從通知欄一鍵恢復；若被系統清後台導致無障礙中斷，建議開啟「自啟動」、省電設為「無限制」並在最近任務加鎖。"
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 16.sp
-                    )
                 }
             }
-        }
-    }
-}
 
-@Composable
-private fun BubblePermissionRow(
-    stepLabel: String,
-    title: String,
-    subtitle: String,
-    isGranted: Boolean,
-    actionText: String,
-    onClickAction: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(24.dp)
-                .clip(CircleShape)
-                .background(
-                    if (isGranted) TypeFreeEmerald else MaterialTheme.colorScheme.surfaceVariant
-                ),
-            contentAlignment = Alignment.Center
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+        }
+
+        // Bottom Section: Quick Typing / Voice Sandbox
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (isGranted) {
-                Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(14.dp)
-                )
-            } else {
-                Text(
-                    text = stepLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        if (isGranted) {
-            Text(
-                text = tr("已就绪", "Ready", "已就緒"),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = TypeFreeEmerald
-            )
-        } else {
-            FilledTonalButton(
-                onClick = onClickAction,
-                shape = RoundedCornerShape(9.dp),
-                contentPadding = PaddingValues(horizontal = 11.dp, vertical = 5.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = actionText,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold
+                    text = tr("快速试打 / 试说沙盒", "Quick Typing & Voice Sandbox", "快速試打 / 試說沙盒"),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = tr("展开语音沙盒 ›", "Voice Sandbox ›", "展開語音沙盒 ›"),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TypeFreeEmerald,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onOpenPlayground)
+                        .padding(horizontal = 4.dp, vertical = 3.dp)
                 )
             }
+
+            OutlinedTextField(
+                value = quickTrialText,
+                onValueChange = { quickTrialText = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = ContinuousRoundedCornerShape(14.dp),
+                placeholder = {
+                    Text(
+                        text = tr(
+                            "点此直接调起键盘试打，测试手感与词库…",
+                            "Tap here to test keyboard feel & lexicon…",
+                            "點此直接叫出鍵盤試打，測試手感與詞庫…"
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                trailingIcon = if (quickTrialText.isNotEmpty()) {
+                    {
+                        Icon(
+                            imageVector = TypeFreeIcons.Close,
+                            contentDescription = tr("清空", "Clear", "清空"),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable { quickTrialText = "" }
+                        )
+                    }
+                } else {
+                    null
+                },
+                textStyle = MaterialTheme.typography.bodyMedium
+            )
         }
     }
 }
 
 /**
- * Keyboard Setup Wizard:
- * Automatically collapses into a clean 1-line emerald status strip once IME enabled + selected + API ready!
+ * Self-Healing Keyboard Setup Wizard:
+ * Only surfaced on Home when a setup/permission/offline-restore issue needs action; completely hidden once all ready.
  */
 @Composable
 private fun KeyboardSetupWizardCard(
@@ -1918,18 +2189,16 @@ private fun KeyboardSetupWizardCard(
     onOpenAccessibility: () -> Unit = {}
 ) {
     val isApiReady = readiness !is ReadinessState.NotReady
-    val isDegradedRawOnly = readiness is ReadinessState.DegradedRawOnly
     val completedCount = listOf(isImeEnabled, isImeSelected, isApiReady).count { it }
     val allReady = isImeEnabled && isImeSelected && isApiReady && hasMicPermission
     var manualExpanded by rememberSaveable { mutableStateOf(false) }
-    var a11ySoftTipDismissed by rememberSaveable { mutableStateOf(false) }
 
     if (allReady && !manualExpanded) {
         if (hasPendingOfflineRestore) {
             Surface(
                 onClick = onOpenOfflineModels,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = ContinuousRoundedCornerShape(14.dp),
                 color = TypeFreeAmber.copy(alpha = 0.10f),
                 border = BorderStroke(1.dp, TypeFreeAmber.copy(alpha = 0.40f))
             ) {
@@ -1969,9 +2238,9 @@ private fun KeyboardSetupWizardCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = ContinuousRoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(
             modifier = Modifier
@@ -1992,9 +2261,9 @@ private fun KeyboardSetupWizardCard(
                     )
                     Text(
                         text = tr(
-                            "完成输入法启用、默认切换与 API 配置后将自动收起为单行就绪条",
-                            "Auto-collapses once TypeFree is enabled, selected, and paired with offline or cloud AI",
-                            "完成輸入法啟用、預設切換與 API 設定後將自動收起"
+                            "完成输入法启用、默认切换与 AI 配置后自动隐藏",
+                            "Auto-hides once TypeFree is enabled, selected, and paired with offline or cloud AI",
+                            "完成輸入法啟用、預設切換與 AI 設定後自動隱藏"
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2107,9 +2376,9 @@ private fun KeyboardSetupWizardCard(
                 ) {
                     Text(
                         text = tr(
-                            "📱 免 Key 体验：下载开源离线语音",
-                            "📱 Zero-Key Option: Download On-Device Offline Voice",
-                            "📱 免 Key 體驗：下載開源離線語音"
+                            "免 Key 体验：下载开源离线语音",
+                            "Zero-Key Option: Download On-Device Offline Voice",
+                            "免 Key 體驗：下載開源離線語音"
                         ),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
@@ -2261,172 +2530,6 @@ private fun WizardStepItem(
                 color = TypeFreeEmerald,
                 fontWeight = FontWeight.SemiBold
             )
-        }
-    }
-}
-
-/**
- * Real Growth Card (✦ 越来越懂你) powered by live end-side Insights signals.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PersonalizationReportCard(
-    allSnapshot: InsightsSnapshot,
-    dictionarySize: Int,
-    onOpenInsights: () -> Unit,
-    onOpenStyles: () -> Unit,
-    onOpenDictionary: () -> Unit
-) {
-    val appLang = LocalAppLanguage.current
-    val interactionSource = remember { MutableInteractionSource() }
-    val personalLinkMemoryCount = allSnapshot.personalBigramCount + allSnapshot.personalTrigramCount
-    val hasEnoughUsageToAutoExpand = (allSnapshot.voiceCount + allSnapshot.keyCommits) >= 5 ||
-        allSnapshot.autoLearnedDictCount > 0 ||
-        personalLinkMemoryCount > 0
-    var manualExpanded by rememberSaveable { mutableStateOf(false) }
-    val expanded = hasEnoughUsageToAutoExpand || manualExpanded
-
-    Card(
-        onClick = {
-            if (!expanded) {
-                manualExpanded = true
-            } else {
-                onOpenInsights()
-            }
-        },
-        interactionSource = interactionSource,
-        modifier = Modifier
-            .fillMaxWidth()
-            .springPressScale(interactionSource = interactionSource),
-        shape = ContinuousRoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = tr("✦ 越来越懂你", "✦ Learns Your Voice & Style", "✦ 越來越懂你"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (expanded) {
-                            tr(
-                                "本机沉淀你的语体习惯、纠错词库与私人连词记忆",
-                                "On-device adaptation of your phrasing style, personal vocabulary, and n-grams",
-                                "本機沉澱你的語體習慣、糾錯詞庫與私人連詞記憶"
-                            )
-                        } else {
-                            tr(
-                                "累计口述满 5 次自动展开语体与个人词库沉淀 · 点击预览",
-                                "Auto-expands after 5 inputs with on-device vocabulary & style insights · Tap to preview",
-                                "累計口述滿 5 次自動展開語體與個人詞庫沉澱 · 點擊預覽"
-                            )
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = if (expanded) tr("成长洞察", "Insights", "成長洞察") else tr("展开", "Expand", "展開"),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Icon(
-                        imageVector = if (expanded) {
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight
-                        } else {
-                            Icons.Default.KeyboardArrowDown
-                        },
-                        contentDescription = tr("查看表达洞察", "View Insights", "查看表達洞察"),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
-            }
-
-            SmoothDisclosure(expanded = expanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    // 3 Real End-Side Asset Counters
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        HeroMiniStatBox(
-                            label = tr("自动纠错词条", "Learned Words", "自動糾錯詞條"),
-                            value = allSnapshot.autoLearnedDictCount.toString(),
-                            unit = tr("条", "terms", "條"),
-                            modifier = Modifier.weight(1f)
-                        )
-                        HeroMiniStatBox(
-                            label = tr("私人连词记忆", "Phrase Memory", "私人連詞記憶"),
-                            value = SetupStatsHelper.formatCharCount(personalLinkMemoryCount, appLang),
-                            unit = tr("条", "links", "條"),
-                            modifier = Modifier.weight(1f)
-                        )
-                        HeroMiniStatBox(
-                            label = tr("个人词典总量", "Dictionary", "個人詞典總量"),
-                            value = dictionarySize.toString(),
-                            unit = tr("条", "terms", "條"),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
-
-                    // Quick Navigation Shortcuts to Styles & Dictionary
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        FilledTonalButton(
-                            onClick = onOpenStyles,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(11.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                        ) {
-                            Icon(
-                                imageVector = TypeFreeIcons.Sparkles,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(tr("场景风格规则 ›", "App Tone Rules ›", "場景風格規則 ›"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                        }
-
-                        OutlinedButton(
-                            onClick = onOpenDictionary,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(11.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-                        ) {
-                            Icon(
-                                imageVector = TypeFreeIcons.Book,
-                                contentDescription = null,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(tr("个人词典 ($dictionarySize) ›", "Dictionary ($dictionarySize) ›", "個人詞典 ($dictionarySize) ›"), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
         }
     }
 }

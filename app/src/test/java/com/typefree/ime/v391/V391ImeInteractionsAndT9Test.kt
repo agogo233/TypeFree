@@ -551,6 +551,92 @@ class V391ImeInteractionsAndT9Test {
         )
     }
 
+    @Test
+    fun `T9LongPressStripHelper builds symmetric uppercase-digit-lowercase options and slides deterministically`() {
+        val (opts2, def2) = com.typefree.ime.ime.T9LongPressStripHelper.buildLetterStripOptions("2", "ABC")
+        assertEquals(listOf("A", "B", "C", "2", "a", "b", "c"), opts2)
+        assertEquals(3, def2)
+        assertEquals("2", opts2[def2])
+
+        val (opts7, def7) = com.typefree.ime.ime.T9LongPressStripHelper.buildLetterStripOptions("7", "PQRS")
+        assertEquals(listOf("P", "Q", "R", "S", "7", "p", "q", "r", "s"), opts7)
+        assertEquals(4, def7)
+        assertEquals("7", opts7[def7])
+
+        // Center deadzone keeps center digit selected on slight finger wobble
+        val stepPx = 60f
+        assertEquals(3, com.typefree.ime.ime.T9LongPressStripHelper.computeSelectedIndex(dxPx = 0f, stepPx = stepPx, defaultIndex = 3, optionCount = 7))
+        assertEquals(3, com.typefree.ime.ime.T9LongPressStripHelper.computeSelectedIndex(dxPx = -25f, stepPx = stepPx, defaultIndex = 3, optionCount = 7))
+        assertEquals(3, com.typefree.ime.ime.T9LongPressStripHelper.computeSelectedIndex(dxPx = 25f, stepPx = stepPx, defaultIndex = 3, optionCount = 7))
+
+        // Slide left selects C -> B -> A and clamps cleanly at 0
+        assertEquals("C", opts2[com.typefree.ime.ime.T9LongPressStripHelper.computeSelectedIndex(dxPx = -60f, stepPx = stepPx, defaultIndex = 3, optionCount = 7)])
+        assertEquals("B", opts2[com.typefree.ime.ime.T9LongPressStripHelper.computeSelectedIndex(dxPx = -120f, stepPx = stepPx, defaultIndex = 3, optionCount = 7)])
+        assertEquals("A", opts2[com.typefree.ime.ime.T9LongPressStripHelper.computeSelectedIndex(dxPx = -180f, stepPx = stepPx, defaultIndex = 3, optionCount = 7)])
+        assertEquals("A", opts2[com.typefree.ime.ime.T9LongPressStripHelper.computeSelectedIndex(dxPx = -500f, stepPx = stepPx, defaultIndex = 3, optionCount = 7)])
+
+        // Slide right selects a -> b -> c and clamps cleanly at lastIndex
+        assertEquals("a", opts2[com.typefree.ime.ime.T9LongPressStripHelper.computeSelectedIndex(dxPx = 60f, stepPx = stepPx, defaultIndex = 3, optionCount = 7)])
+        assertEquals("b", opts2[com.typefree.ime.ime.T9LongPressStripHelper.computeSelectedIndex(dxPx = 120f, stepPx = stepPx, defaultIndex = 3, optionCount = 7)])
+        assertEquals("c", opts2[com.typefree.ime.ime.T9LongPressStripHelper.computeSelectedIndex(dxPx = 180f, stepPx = stepPx, defaultIndex = 3, optionCount = 7)])
+        assertEquals("c", opts2[com.typefree.ime.ime.T9LongPressStripHelper.computeSelectedIndex(dxPx = 500f, stepPx = stepPx, defaultIndex = 3, optionCount = 7)])
+
+        // Strip horizontal clamping keeps strip strictly inside [margin, rootWidth - stripWidth - margin]
+        val leftClamped = com.typefree.ime.ime.T9LongPressStripHelper.computeStripLeftPx(
+            anchorCenterXInRootPx = 280f,
+            defaultIndex = 4,
+            cellWidthPx = 80f,
+            horizPadPx = 14f,
+            stripWidthPx = 748f,
+            rootWidthPx = 1080f,
+            marginPx = 16f
+        )
+        assertEquals(16f, leftClamped, 0.01f)
+    }
+
+    @Test
+    fun `T9 top number row wires showNumberRow and keeps 4-row T9 pad at 210dp inside 252dp 5-row container`() {
+        val m4 = KeyboardMetrics.resolve(level = 0, bottomLiftDp = 0, showNumberRow = false)
+        val m5 = KeyboardMetrics.resolve(level = 0, bottomLiftDp = 0, showNumberRow = true)
+        assertEquals(210f, m4.keyAreaHeight.value, 0.01f)
+        assertEquals(252f, m5.keyAreaHeight.value, 0.01f)
+
+        // 0.80f top number row + 4.00f T9 pad = 4.80f total weight -> 42dp + 210dp = 252dp (zero bloat!)
+        val topRowDp = m5.keyAreaHeight.value * (0.80f / 4.80f)
+        val t9PadDp = m5.keyAreaHeight.value * (4.00f / 4.80f)
+        assertEquals(42f, topRowDp, 0.01f)
+        assertEquals(m4.keyAreaHeight.value, t9PadDp, 0.01f)
+
+        val kbScreenCandidates = listOf(
+            java.io.File("src/main/java/com/typefree/ime/ime/KeyboardScreen.kt"),
+            java.io.File("app/src/main/java/com/typefree/ime/ime/KeyboardScreen.kt")
+        )
+        val kbScreenFile = kbScreenCandidates.firstOrNull { it.exists() }
+        org.junit.Assert.assertNotNull("KeyboardScreen.kt must exist", kbScreenFile)
+        val kbScreenSrc = kbScreenFile!!.readText()
+        assertTrue(
+            "KeyboardScreen.kt must remain <= 650 lines",
+            kbScreenSrc.lines().size <= 650
+        )
+        assertTrue(
+            "BuiltInT9KeyboardHost must receive showNumberRow = settings.qwertyShowNumberRow",
+            kbScreenSrc.contains("BuiltInT9KeyboardHost(") &&
+                kbScreenSrc.contains("showNumberRow = settings.qwertyShowNumberRow")
+        )
+
+        val t9Candidates = listOf(
+            java.io.File("src/main/java/com/typefree/ime/ime/BuiltInT9Keyboard.kt"),
+            java.io.File("app/src/main/java/com/typefree/ime/ime/BuiltInT9Keyboard.kt")
+        )
+        val t9File = t9Candidates.firstOrNull { it.exists() }
+        org.junit.Assert.assertNotNull("BuiltInT9Keyboard.kt must exist", t9File)
+        val t9Src = t9File!!.readText()
+        assertTrue(
+            "BuiltInT9Keyboard must render T9TopNumberRow when showNumberRow is enabled",
+            t9Src.contains("if (showNumberRow && activeLayer != T9KeyboardLayer.NUMBER)") &&
+                t9Src.contains("T9TopNumberRow(")
+        )
+    }
     private class FakeT9RimeClient : com.typefree.rime.RimeSessionClient {
         override val isNativeLoaded: Boolean = false
         override var isDeployed: Boolean = true
@@ -655,11 +741,27 @@ class V391ImeInteractionsAndT9Test {
         )
         engine.clear()
 
-        // Bare `/` lists coded snippets first, followed by uncoded common phrases
+        // Bare `/` shows self-discovery built-in quick menu first, then coded snippets, followed by uncoded phrases
         engine.onKey(com.typefree.ime.ime.engine.KeyInput.CharKey('/'))
+        val bareSlashCandidates = engine.state.value.candidates
+        assertTrue(
+            "Bare `/` should include built-in /rq date self-discovery item",
+            bareSlashCandidates.any { it.codeHint.startsWith("/rq") }
+        )
+        assertTrue(
+            "Bare `/` should include built-in /sj time self-discovery item",
+            bareSlashCandidates.any { it.codeHint.startsWith("/sj") }
+        )
+        assertTrue(
+            "Bare `/` should include built-in /ai quick command",
+            bareSlashCandidates.any { it.codeHint == "/ai" }
+        )
+        val userSnippetSlice = bareSlashCandidates
+            .map { it.text }
+            .filter { it in setOf("dev@typefree.space", "北京市海淀区中关村", "这是一条无编码常用语") }
         assertEquals(
             listOf("dev@typefree.space", "北京市海淀区中关村", "这是一条无编码常用语"),
-            engine.state.value.candidates.map { it.text }
+            userSnippetSlice
         )
 
         // Typing `9` (`WXYZ`) then `9` (`WXYZ`) under `/` matches `/yx` ("dev@typefree.space")

@@ -164,6 +164,14 @@ class V362SettingsAndNavTest {
         )
         assertEquals(AppDestinations.TAB_VOICE_AI, stylesRoute.tab)
         assertEquals(AppDestinations.SUBTAB_VOICE_AI_STYLE, stylesRoute.voiceAiSubTab)
+
+        // Clicking Keyboard Dict subtab -> TAB_KEYBOARD + SUBTAB_KB_DICT (2)
+        val kbDictRoute = AppDestinations.resolveNavigationRoute(
+            openTabExtra = AppDestinations.TAB_KEYBOARD,
+            settingsSubTabExtra = AppDestinations.SUBTAB_KB_DICT
+        )
+        assertEquals(AppDestinations.TAB_KEYBOARD, kbDictRoute.tab)
+        assertEquals(AppDestinations.SUBTAB_KB_DICT, kbDictRoute.keyboardSubTab)
     }
 
     @Test

@@ -8,8 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -55,7 +53,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -85,7 +82,12 @@ import com.typefree.ime.i18n.AppLang
 import com.typefree.ime.i18n.AppStrings
 import com.typefree.ime.i18n.LocalAppLanguage
 import com.typefree.ime.i18n.tr
+import com.typefree.ime.ui.components.AlignedOptionTile
+import com.typefree.ime.ui.components.AlignedSelectionGrid
+import com.typefree.ime.ui.components.ContinuousRoundedCornerShape
 import com.typefree.ime.ui.components.TypeFreeIcons
+import com.typefree.ime.ui.components.TypeFreeSwitch
+import com.typefree.ime.ui.theme.TypeFreeEmerald
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -136,7 +138,7 @@ private fun localizedRuleAppName(rule: AppToneRule, lang: AppLang): String {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StylesAppAwareScreen(
     repository: AppRepository,
@@ -1149,7 +1151,7 @@ private fun AppToneRuleCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Switch(
+                    TypeFreeSwitch(
                         checked = rule.enabled,
                         onCheckedChange = onToggleEnabled
                     )
@@ -1254,7 +1256,6 @@ private fun AppToneRuleCard(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ToneStyleEditorDialog(
     initialStyle: ToneStyle?,
@@ -1303,30 +1304,35 @@ private fun ToneStyleEditorDialog(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    PRESET_EMOJIS.forEach { candidateEmoji ->
-                        val selected = emoji == candidateEmoji
-                        Surface(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .clickable { emoji = candidateEmoji },
-                            shape = RoundedCornerShape(9.dp),
+                AlignedSelectionGrid(
+                    items = PRESET_EMOJIS,
+                    columns = 6,
+                    horizontalSpacing = 6.dp,
+                    verticalSpacing = 6.dp
+                ) { candidateEmoji, itemModifier ->
+                    val selected = emoji == candidateEmoji
+                    Surface(
+                        modifier = itemModifier
+                            .height(38.dp)
+                            .clip(ContinuousRoundedCornerShape(10.dp))
+                            .clickable { emoji = candidateEmoji },
+                        shape = ContinuousRoundedCornerShape(10.dp),
+                        color = if (selected) {
+                            TypeFreeEmerald.copy(alpha = 0.14f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                        },
+                        border = BorderStroke(
+                            width = if (selected) 1.3.dp else 1.dp,
                             color = if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer
+                                TypeFreeEmerald
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            },
-                            border = if (selected) {
-                                BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                            } else null
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(text = candidateEmoji, fontSize = 17.sp)
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
                             }
+                        )
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(text = candidateEmoji, fontSize = 17.sp)
                         }
                     }
                 }
@@ -1446,7 +1452,7 @@ private fun ToneStyleEditorDialog(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddAppRuleDialog(
     styles: List<ToneStyle>,
@@ -1754,20 +1760,21 @@ private fun AddAppRuleDialog(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 125.dp)
+                        .heightIn(max = 156.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        styles.forEach { style ->
-                            FilterChip(
-                                selected = selectedStyleId == style.id,
-                                onClick = { selectedStyleId = style.id },
-                                label = { Text("${style.emoji} ${localizedStyleName(style, appLang)}") }
-                            )
-                        }
+                    AlignedSelectionGrid(
+                        items = styles,
+                        columns = 2,
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp
+                    ) { style, itemModifier ->
+                        AlignedOptionTile(
+                            label = "${style.emoji} ${localizedStyleName(style, appLang)}",
+                            selected = selectedStyleId == style.id,
+                            onClick = { selectedStyleId = style.id },
+                            modifier = itemModifier
+                        )
                     }
                 }
             }

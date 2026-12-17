@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.StateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -300,6 +301,8 @@ class HapticAndExpressionPanelTest {
         assertEquals("👍", ExpressionCatalog.resolveDisplayGlyph(thumbsUp, emptyMap()))
         assertEquals("👍🏽", ExpressionCatalog.resolveDisplayGlyph(thumbsUp, mapOf("👍" to "👍🏽")))
         assertEquals("👍", ExpressionCatalog.resolveDisplayGlyph(thumbsUp, mapOf("👍" to "INVALID")))
+        assertEquals("👍", ExpressionCatalog.resolveBaseGlyph("👍"))
+        assertEquals(null, ExpressionCatalog.resolveBaseGlyph("😂"))
 
         // Mood / keyword search (Chinese + English)
         val laughHits = ExpressionCatalog.searchEmojis("笑")
@@ -310,6 +313,18 @@ class HapticAndExpressionPanelTest {
         // Tofu filter strips unsupported glyphs
         val filtered = ExpressionCatalog.filterSupportedEmojis(laughHits) { glyph -> glyph != "😂" }
         assertFalse(filtered.any { it.glyph == "😂" })
+
+        val skinItem = ExpressionCatalog.ALL_SEARCHABLE_EMOJIS.first { it.skinVariants.isNotEmpty() }
+        val unsupportedVariant = skinItem.skinVariants.first()
+        assertTrue(
+            "Ordinary grid filtering must not eagerly inspect variants",
+            ExpressionCatalog.filterSupportedEmojis(listOf(skinItem)) { glyph -> glyph != unsupportedVariant }
+                .single().skinVariants.contains(unsupportedVariant)
+        )
+        assertFalse(
+            ExpressionCatalog.filterSupportedEmojiVariants(skinItem) { glyph -> glyph != unsupportedVariant }
+                .contains(unsupportedVariant)
+        )
 
         // Paired symbols have explicit open/close markers
         val commonCn = ExpressionCatalog.SYMBOLS_BY_CATEGORY[SymbolCategory.COMMON_CN].orEmpty()
@@ -455,10 +470,35 @@ class HapticAndExpressionPanelTest {
     // =========================================================================
 
     @Test
-    fun `Expanded ExpressionCatalog covers 800+ unique mainstream emojis with valid ZWJ skin tones`() {
+    fun `Expanded ExpressionCatalog covers the authoritative categories and official skin sequences`() {
         val all = ExpressionCatalog.ALL_SEARCHABLE_EMOJIS
-        assertTrue("Expected >= 800 curated emojis, actual=${all.size}", all.size >= 800)
+        assertEquals("Unicode 18.0 base row count changed", 1923, all.size)
+        assertEquals(
+            "Unicode 18.0 fully-qualified sequence count changed",
+            3963,
+            all.sumOf { 1 + it.skinVariants.size }
+        )
         assertEquals("Catalog must contain zero duplicate base glyphs", all.size, all.map { it.glyph }.distinct().size)
+
+        val expectedCategories = setOf(
+            EmojiCategory.SMILEYS,
+            EmojiCategory.GESTURES,
+            EmojiCategory.HEARTS_SYMBOLS,
+            EmojiCategory.ANIMALS_NATURE,
+            EmojiCategory.FOOD_DRINK,
+            EmojiCategory.TRAVEL_PLACES,
+            EmojiCategory.ACTIVITIES,
+            EmojiCategory.OBJECTS,
+            EmojiCategory.SYMBOLS,
+            EmojiCategory.FLAGS
+        )
+        assertEquals(expectedCategories, ExpressionCatalog.EMOJIS_BY_CATEGORY.keys)
+        for (category in expectedCategories) {
+            assertTrue(
+                "Authoritative Emoji category $category must not be empty",
+                ExpressionCatalog.EMOJIS_BY_CATEGORY.getValue(category).isNotEmpty()
+            )
+        }
 
         // Mainstream additions (facepalm, shrug, bow, burning heart, flags, travel)
         assertTrue(ExpressionCatalog.searchEmojis("捂脸").any { it.glyph == "🤦" })
@@ -466,20 +506,51 @@ class HapticAndExpressionPanelTest {
         assertTrue(ExpressionCatalog.searchEmojis("中国").any { it.glyph == "🇨🇳" })
         assertTrue(ExpressionCatalog.EMOJIS_BY_CATEGORY[EmojiCategory.TRAVEL_PLACES].orEmpty().any { it.glyph == "✈️" })
 
-        // ZWJ skin tone modifier MUST sit before U+200D (e.g. 🧑🏽‍💻, never 🧑‍💻🏽)
+        assertEquals("人物与手势", ExpressionCatalog.emojiCategoryLabel(EmojiCategory.GESTURES, AppLang.ZH_CN))
+        assertEquals("People & Body", ExpressionCatalog.emojiCategoryLabel(EmojiCategory.GESTURES, AppLang.EN))
+        assertEquals("人物與手勢", ExpressionCatalog.emojiCategoryLabel(EmojiCategory.GESTURES, AppLang.ZH_TW))
+        val gestureGlyphs = ExpressionCatalog.EMOJIS_BY_CATEGORY.getValue(EmojiCategory.GESTURES)
+            .map { it.glyph }
+            .toSet()
+        for (peopleGlyph in listOf("👯", "👯‍♂️", "👯‍♀️", "🤼", "🤼‍♂️", "🤼‍♀️")) {
+            assertTrue("$peopleGlyph must remain discoverable under People & Body", peopleGlyph in gestureGlyphs)
+        }
+        for (baseGlyph in listOf("🤝", "👫", "👭", "👬", "🧑‍🤝‍🧑")) {
+            assertTrue("$baseGlyph must remain under People & Body", baseGlyph in gestureGlyphs)
+        }
+        for (syntheticBase in listOf("🫱‍🫲", "👩‍🤝‍👨", "👩‍🤝‍👩", "👨‍🤝‍👨")) {
+            assertFalse("Unskinned synthetic $syntheticBase must not be a base item", syntheticBase in gestureGlyphs)
+        }
+        assertEquals("🤝", ExpressionCatalog.resolveBaseGlyph("🫱🏻‍🫲🏿"))
+        assertEquals("👫", ExpressionCatalog.resolveBaseGlyph("👩🏻‍🤝‍👨🏿"))
+        assertEquals("👭", ExpressionCatalog.resolveBaseGlyph("👩🏻‍🤝‍👩🏿"))
+        assertEquals("👬", ExpressionCatalog.resolveBaseGlyph("👨🏻‍🤝‍👨🏿"))
+
+        // ZWJ skin tone modifier MUST sit before U+200D (e.g. 🧑🏽‍💻, never 🧑‍💻🏽).
         val coder = all.first { it.glyph == "🧑‍💻" }
-        assertEquals(6, coder.skinVariants.size)
+        assertTrue("Unicode TSV must provide coder skin variants", coder.skinVariants.size >= 5)
+        assertFalse("The TSV input must not repeat the base glyph", coder.skinVariants.contains(coder.glyph))
         assertTrue(
             "ZWJ skin variant must place tone modifier before ZWJ",
             coder.skinVariants.contains("🧑🏽\u200D💻")
         )
         assertEquals("🧑‍💻", ExpressionCatalog.resolveBaseGlyph("🧑🏽\u200D💻"))
 
-        // Non-Emoji_Modifier_Base / Android 12L+ multi-person glyphs MUST NOT carry broken single skinVariants
-        for (forbidden in listOf("👯", "💑", "🤝")) {
-            val item = all.first { it.glyph == forbidden }
-            assertTrue("$forbidden must not have single skinVariants", item.skinVariants.isEmpty())
+        // Unicode 18.0 carries official variants for the former multi-person edge cases.
+        for (base in listOf("👯", "💑", "🤝")) {
+            val item = all.first { it.glyph == base }
+            assertTrue("$base must expose its official skin sequences", item.skinVariants.isNotEmpty())
+            assertEquals(item.skinVariants.size, item.skinVariants.distinct().size)
+            for (variant in item.skinVariants) {
+                assertNotEquals("Variant must differ from its base", base, variant)
+                assertEquals("$variant must map back to $base", base, ExpressionCatalog.resolveBaseGlyph(variant))
+            }
         }
+        val multiPersonItem = all.maxBy { it.skinVariants.size }
+        assertTrue(
+            "Mixed-person official variants must support the full 25-item row",
+            multiPersonItem.skinVariants.size >= 25
+        )
     }
 
     @Test

@@ -71,14 +71,14 @@ enum class ExecutionSource {
 }
 
 data class LocalModelDescriptor(
-    val id: String,
-    val slot: LocalModelSlot,
-    val displayName: String,
-    val subtitle: String,
-    val sizeBytes: Long,
-    val approxRamMb: Int,
-    val minRamMb: Int,
-    val isProOnly: Boolean,
+    val id: String = "",
+    val slot: LocalModelSlot = LocalModelSlot.ASR,
+    val displayName: String = "",
+    val subtitle: String = "",
+    val sizeBytes: Long = 0L,
+    val approxRamMb: Int = 0,
+    val minRamMb: Int = 0,
+    val isProOnly: Boolean = false,
     val asrArch: AsrModelArch? = null,
     val asrTierGroup: AsrTierGroup? = null,
     val supportsTrueStreaming: Boolean = false,
@@ -98,8 +98,8 @@ data class LocalModelDescriptor(
 
 object OfflineModelCatalog {
 
-    const val CURRENT_ENGINE_VERSION: Int = 1
-    const val CURRENT_PROMPT_TEMPLATE_VERSION: Int = 1
+    const val CURRENT_ENGINE_VERSION: Int = 2
+    const val CURRENT_PROMPT_TEMPLATE_VERSION: Int = 2
     const val IDLE_UNLOAD_TIMEOUT_SEC: Int = 180
     const val KEEP_SINGLE_MODEL_PER_SLOT: Boolean = false
 
@@ -109,10 +109,16 @@ object OfflineModelCatalog {
     const val SILERO_VAD_URL: String =
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.int8.onnx"
 
-    private fun githubReleaseMirrors(githubUrl: String): List<String> = listOf(
-        "https://gh-proxy.com/$githubUrl",
-        "https://ghfast.top/$githubUrl"
-    )
+    private fun githubReleaseMirrors(
+        githubUrl: String,
+        domesticDirectMirrors: List<String> = emptyList()
+    ): List<String> = buildList {
+        domesticDirectMirrors.forEach { if (it.isNotBlank()) add(it) }
+        add("https://edgeone.gh-proxy.org/$githubUrl")
+        add("https://cdn.gh-proxy.org/$githubUrl")
+        add("https://gh-proxy.org/$githubUrl")
+        add("https://gh-proxy.com/$githubUrl")
+    }
 
     val SILERO_VAD_MIRROR_URLS: List<String> = githubReleaseMirrors(SILERO_VAD_URL)
 
@@ -169,7 +175,10 @@ object OfflineModelCatalog {
             supportsNativeHotwords = false,
             downloadUrl = "$SHERPA_ASR_RELEASE_BASE_URL/sherpa-onnx-paraformer-zh-small-2024-03-09.tar.bz2",
             mirrorUrls = githubReleaseMirrors(
-                "$SHERPA_ASR_RELEASE_BASE_URL/sherpa-onnx-paraformer-zh-small-2024-03-09.tar.bz2"
+                githubUrl = "$SHERPA_ASR_RELEASE_BASE_URL/sherpa-onnx-paraformer-zh-small-2024-03-09.tar.bz2",
+                domesticDirectMirrors = listOf(
+                    "https://modelscope.cn/models/zhaochaoqun/sherpa-onnx-asr-models/resolve/master/sherpa-onnx-paraformer-zh-small-2024-03-09.tar.bz2"
+                )
             ),
             isTarBz2Archive = true,
             requiresSileroVad = true
@@ -251,7 +260,10 @@ object OfflineModelCatalog {
             isPendingVerification = false,
             downloadUrl = "$SHERPA_ASR_RELEASE_BASE_URL/sherpa-onnx-fire-red-asr2-ctc-zh_en-int8-2026-02-25.tar.bz2",
             mirrorUrls = githubReleaseMirrors(
-                "$SHERPA_ASR_RELEASE_BASE_URL/sherpa-onnx-fire-red-asr2-ctc-zh_en-int8-2026-02-25.tar.bz2"
+                githubUrl = "$SHERPA_ASR_RELEASE_BASE_URL/sherpa-onnx-fire-red-asr2-ctc-zh_en-int8-2026-02-25.tar.bz2",
+                domesticDirectMirrors = listOf(
+                    "https://modelscope.cn/models/csukuangfj/asr-models/resolve/master/sherpa-onnx-fire-red-asr2-ctc-zh_en-int8-2026-02-25.tar.bz2"
+                )
             ),
             isTarBz2Archive = true,
             requiresSileroVad = true
@@ -303,9 +315,9 @@ object OfflineModelCatalog {
             id = ID_SLM_CORE_0_8B,
             slot = LocalModelSlot.SLM,
             displayName = "轻巧净写版（0.8B）",
-            subtitle = "Qwen3.5-0.8B Q4_K_M：免费端侧净写与整句补全，断网兜底选中改写与润色，6GB 机型友好",
-            sizeBytes = 510L * MB,
-            approxRamMb = 680,
+            subtitle = "Qwen3.5-0.8B Q5_K_M：免费端侧净写与整句补全，断网兜底选中改写与润色，6GB 机型友好",
+            sizeBytes = 575L * MB,
+            approxRamMb = 740,
             minRamMb = 0,
             isProOnly = false,
             isDefaultRecommended = true,
@@ -325,7 +337,7 @@ object OfflineModelCatalog {
             slot = LocalModelSlot.SLM,
             displayName = "均衡三件套版（2B）",
             subtitle = "Qwen3.5-2B Q4_K_M：主接管净写/补全/选中改写，断网兜底翻译与帮写",
-            sizeBytes = 1260L * MB,
+            sizeBytes = 1242L * MB,
             approxRamMb = 1550,
             minRamMb = 7200,
             isProOnly = true,
@@ -347,7 +359,7 @@ object OfflineModelCatalog {
             slot = LocalModelSlot.SLM,
             displayName = "旗舰全能版（4B）",
             subtitle = "Qwen3.5-4B Q4_K_M：全能离线大脑，断网兜底翻译、帮写与长文润色",
-            sizeBytes = 2673L * MB,
+            sizeBytes = 2655L * MB,
             approxRamMb = 3100,
             minRamMb = 10500,
             isProOnly = true,
@@ -414,15 +426,19 @@ object OfflineModelCatalog {
 }
 
 data class LocalModelRecord(
-    val modelId: String,
+    val modelId: String = "",
     val status: LocalModelInstallStatus = LocalModelInstallStatus.NOT_INSTALLED,
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = 0L,
     val installedVersion: Int = 1,
     val sha256: String = "",
     val localDirPath: String = "",
-    val errorReason: String = ""
-)
+    val errorReason: String = "",
+    val promptTemplateVersion: Int = 1
+) {
+    val effectiveTemplateVersion: Int
+        get() = if (promptTemplateVersion >= 2) promptTemplateVersion else 1
+}
 
 data class LocalModelRegistrySnapshot(
     val records: Map<String, LocalModelRecord> = emptyMap(),

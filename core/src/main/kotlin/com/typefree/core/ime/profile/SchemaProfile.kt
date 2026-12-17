@@ -39,10 +39,14 @@ data class SchemaProfile(
     val reverseLookupDict: String? = null,       // 绑定的单字反查词库名（如 flypydz）
     val gt4GuardPrefixes: Set<String> = emptySet(), // 超四码引导前缀（如小鹤 ok, os）
     val spellerAlphabet: String = "abcdefghijklmnopqrstuvwxyz'",
-    val autoEncodePhrasesEnabled: Boolean = false
+    val autoEncodePhrasesEnabled: Boolean = false,
+    val allowAlphaDirectCommands: Boolean = false
 ) {
     val overlayEnabled: Boolean
         get() = overlayGuideKey != null && overlayGuideKey !in spellerAlphabet
+
+    val supportsAlphaDirectCommands: Boolean
+        get() = schemaId == "flypy" || allowAlphaDirectCommands
 
     fun isCodeAlphabetChar(ch: Char): Boolean = ch in spellerAlphabet
 
@@ -64,7 +68,8 @@ data class SchemaProfile(
             directCommandsEnabled = true,
             reverseLookupDict = "flypydz",
             gt4GuardPrefixes = setOf("ok", "os"),
-            spellerAlphabet = "abcdefghijklmnopqrstuvwxyz'"
+            spellerAlphabet = "abcdefghijklmnopqrstuvwxyz'",
+            allowAlphaDirectCommands = true
         )
 
         fun defaultSentencePinyin(

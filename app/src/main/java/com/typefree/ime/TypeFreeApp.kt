@@ -5,6 +5,7 @@ import android.util.Log
 import com.typefree.ime.bubble.TypeFreeBubbleController
 import com.typefree.ime.data.AppRepository
 import com.typefree.ime.diagnostics.ImeDiagnosticLogger
+import com.typefree.core.ime.enhancer.UserDirectCommandRegistry
 import com.typefree.ime.ime.engine.RimeDataManager
 import com.typefree.ime.ime.engine.RimeDeploymentState
 import com.typefree.ime.ime.engine.RimeInputEngine
@@ -35,6 +36,9 @@ class TypeFreeApp : Application() {
     lateinit var rimeDataManager: RimeDataManager
         private set
 
+    lateinit var userDirectCommandRegistry: UserDirectCommandRegistry
+        private set
+
     lateinit var rimeInputEngine: RimeInputEngine
         private set
 
@@ -47,6 +51,44 @@ class TypeFreeApp : Application() {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val flypyLoading = AtomicBoolean(false)
     private val rimeDeploying = AtomicBoolean(false)
+    @Volatile
+    private var lastScheduledFuzzyConfig: com.typefree.ime.data.FuzzyPinyinConfig? = null
+
+    @Volatile
+    private var lastScheduledPinyinTypoCorrectionEnabled: Boolean? = null
+
+    @Volatile
+    private var lastScheduledPinyinTypoDisabledRuleIds: List<String>? = null
+
+    fun scheduleFuzzyPinyinRebuild(
+        config: com.typefree.ime.data.FuzzyPinyinConfig,
+        pinyinTypoCorrectionEnabled: Boolean = repository.settings.value.pinyinTypoCorrectionEnabled,
+        pinyinTypoDisabledRuleIds: List<String> = repository.settings.value.safePinyinTypoDisabledRuleIds()
+    ) {
+        val normalizedDisabled = com.typefree.core.ime.enhancer.PinyinTypoCorrectionCatalog.normalizeRuleIds(
+            pinyinTypoDisabledRuleIds
+        )
+        if (lastScheduledFuzzyConfig == config &&
+            lastScheduledPinyinTypoCorrectionEnabled == pinyinTypoCorrectionEnabled &&
+            lastScheduledPinyinTypoDisabledRuleIds == normalizedDisabled
+        ) return
+        lastScheduledFuzzyConfig = config
+        lastScheduledPinyinTypoCorrectionEnabled = pinyinTypoCorrectionEnabled
+        lastScheduledPinyinTypoDisabledRuleIds = normalizedDisabled
+        appScope.launch {
+            runCatching {
+                val s = repository.settings.value
+                rimeDataManager.applyFuzzyPinyinConfig(
+                    config = config,
+                    activeScheme = s.inputScheme,
+                    doublePinyinLayout = s.doublePinyinLayout,
+                    pinyinTypoCorrectionEnabled = pinyinTypoCorrectionEnabled,
+                    pinyinTypoDisabledRuleIds = normalizedDisabled
+                )
+                rimeInputEngine.setInputScheme(s.inputScheme, s.doublePinyinLayout)
+            }
+        }
+    }
     private val _flypyDictionary = MutableStateFlow(FlypyDictionary.empty())
     val flypyDictionary: StateFlow<FlypyDictionary> = _flypyDictionary.asStateFlow()
 
@@ -70,13 +112,20 @@ class TypeFreeApp : Application() {
             localModelRegistry = localModelRegistry
         )
         rimeDataManager = RimeDataManager(this)
+        userDirectCommandRegistry = UserDirectCommandRegistry(rimeDataManager.sharedDir)
+        rimeDataManager.setFuzzyPinyinConfigOnly(repository.settings.value.fuzzyPinyinConfig)
+        rimeDataManager.setPinyinTypoCorrectionEnabledOnly(
+            enabled = repository.settings.value.pinyinTypoCorrectionEnabled,
+            disabledRuleIds = repository.settings.value.safePinyinTypoDisabledRuleIds()
+        )
         rimeInputEngine = RimeInputEngine(
             rimeBridge = rimeDataManager.rimeBridge,
             initialScheme = repository.settings.value.inputScheme,
             externalEnhancedSchemePredicate = { rimeDataManager.isSchemeHandledByEnhancedEngine(it) },
             customSchemaIdProvider = { rimeDataManager.resolveCustomSchemaId() },
             initialDoublePinyinLayout = repository.settings.value.doublePinyinLayout,
-            onEnsureSchemaDeployed = { rimeDataManager.ensureBuiltInSchemaDeployedSync(it) }
+            onEnsureSchemaDeployed = { rimeDataManager.ensureBuiltInSchemaDeployedSync(it) },
+            userDirectCommandRegistry = userDirectCommandRegistry
         )
         rimeInputEngine.setFixedCandidateOrder(repository.settings.value.fixedCandidateOrder)
         TypeFreeBubbleController.syncBubbleService(this)

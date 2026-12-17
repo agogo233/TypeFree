@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,8 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -34,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,22 +44,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.typefree.core.offline.AiTask
 import com.typefree.core.offline.LocalModelRegistrySnapshot
-import com.typefree.core.offline.OfflineMode
-import com.typefree.core.offline.OfflineModelCatalog
 import com.typefree.core.offline.ReadinessState
-import com.typefree.core.offline.TextRoute
 import com.typefree.ime.data.AppRepository
 import com.typefree.ime.data.AppSettings
 import com.typefree.ime.data.DefaultPresets
-import com.typefree.ime.data.OfflineRouteBridge
-import com.typefree.ime.data.PipelineMode
-import com.typefree.ime.data.stats.StatsTimeRange
 import com.typefree.ime.i18n.AppLang
 import com.typefree.ime.i18n.AppStrings
 import com.typefree.ime.i18n.LocalAppLanguage
@@ -71,11 +59,15 @@ import com.typefree.ime.i18n.tr
 import com.typefree.ime.network.AiPipelineEngine
 import com.typefree.ime.ui.AppDestinations
 import com.typefree.ime.ui.components.CompletionBackendHint
-import com.typefree.ime.ui.components.ContinuousRoundedCornerShape
 import com.typefree.ime.ui.components.MochiGroupedCard
 import com.typefree.ime.ui.components.SmoothDisclosure
 import com.typefree.ime.ui.components.SpringSegmentedControl
 import com.typefree.ime.ui.components.rememberLocalModelRegistrySnapshot
+import com.typefree.ime.ui.search.LocalSettingsSearchController
+import com.typefree.ime.ui.search.SettingAnchorId
+import com.typefree.ime.ui.search.SettingsExpandSectionIds
+import com.typefree.ime.ui.search.SettingsSearchIconButton
+import com.typefree.ime.ui.search.settingSearchAnchor
 import com.typefree.ime.ui.theme.TypeFreeAmber
 import com.typefree.ime.ui.theme.TypeFreeEmerald
 
@@ -108,6 +100,7 @@ fun VoiceAiStudioScreen(
             initialSubTab.coerceIn(AppDestinations.SUBTAB_VOICE_MAIN, AppDestinations.SUBTAB_VOICE_API)
         )
     }
+    var showOfflineModelsScreen by rememberSaveable { mutableStateOf(openOfflineModels) }
 
     LaunchedEffect(initialSubTab) {
         val coerced = initialSubTab.coerceIn(AppDestinations.SUBTAB_VOICE_MAIN, AppDestinations.SUBTAB_VOICE_API)
@@ -117,10 +110,20 @@ fun VoiceAiStudioScreen(
     }
 
     LaunchedEffect(openOfflineModels) {
-        if (openOfflineModels && activeSubTab != AppDestinations.SUBTAB_VOICE_API) {
+        if (openOfflineModels) {
             activeSubTab = AppDestinations.SUBTAB_VOICE_API
+            showOfflineModelsScreen = true
             onSubTabChanged?.invoke(AppDestinations.SUBTAB_VOICE_API)
+            onConsumeOpenOfflineModels()
         }
+    }
+
+    if (showOfflineModelsScreen) {
+        OfflineModelsScreen(
+            repository = repository,
+            onBack = { showOfflineModelsScreen = false }
+        )
+        return
     }
 
     fun selectSubTab(idx: Int) {
@@ -148,47 +151,61 @@ fun VoiceAiStudioScreen(
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.ExtraBold
                 )
-                Surface(
-                    onClick = { selectSubTab(AppDestinations.SUBTAB_VOICE_API) },
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isFullReady) TypeFreeEmerald.copy(alpha = 0.45f) else TypeFreeAmber.copy(alpha = 0.55f)
-                    )
+                Row(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    Surface(
+                        onClick = { selectSubTab(AppDestinations.SUBTAB_VOICE_API) },
+                        modifier = Modifier.weight(1f, fill = false),
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isFullReady) TypeFreeEmerald.copy(alpha = 0.45f) else TypeFreeAmber.copy(alpha = 0.55f)
+                        )
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(if (isFullReady) TypeFreeEmerald else TypeFreeAmber)
-                        )
-                        Text(
-                            text = when (readiness) {
-                                is ReadinessState.Ready ->
-                                    SetupStatsHelper.formatActivePipelineBadge(settings, registrySnapshot, appLang)
-                                is ReadinessState.DegradedRawOnly ->
-                                    if (appLang == AppLang.EN) "Local ASR Only" else readiness.badge.shortLabel
-                                is ReadinessState.NotReady ->
-                                    tr("未配置引擎", "Setup Required", "未設定引擎")
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isFullReady) TypeFreeEmerald else TypeFreeAmber)
+                            )
+                            Text(
+                                text = when (readiness) {
+                                    is ReadinessState.Ready ->
+                                        SetupStatsHelper.formatActivePipelineBadge(settings, registrySnapshot, appLang)
+                                            .removePrefix("⚡ ").removePrefix("📱 ").removePrefix("☁️ ").trim()
+                                    is ReadinessState.DegradedRawOnly ->
+                                        if (appLang == AppLang.EN) {
+                                            "Local ASR Only"
+                                        } else {
+                                            readiness.badge.shortLabel
+                                                .removePrefix("⚡ ").removePrefix("📱 ").removePrefix("☁️ ").trim()
+                                        }
+                                    is ReadinessState.NotReady ->
+                                        tr("未配置引擎", "Setup Required", "未設定引擎")
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
+                    SettingsSearchIconButton()
                 }
             }
 
             SpringSegmentedControl(
                 options = listOf(
-                    tr("语音与词典", "Voice", "語音與詞典"),
+                    tr("语音与热词", "Voice & Hotwords", "語音與熱詞"),
                     tr("AI 助手", "AI Assist", "AI 助手"),
                     tr("模型与 API", "Models", "模型與 API")
                 ),
@@ -215,8 +232,7 @@ fun VoiceAiStudioScreen(
                     AiAssistantAndTonePane(
                         repository = repository,
                         settings = settings,
-                        registrySnapshot = registrySnapshot,
-                        onJumpToApiSubTab = { selectSubTab(AppDestinations.SUBTAB_VOICE_API) }
+                        registrySnapshot = registrySnapshot
                     )
                 }
 
@@ -225,8 +241,9 @@ fun VoiceAiStudioScreen(
                         repository = repository,
                         aiEngine = aiEngine,
                         showScreenHeader = false,
-                        initialOpenOfflineModels = openOfflineModels,
+                        initialOpenOfflineModels = false,
                         onConsumeOpenOfflineModels = onConsumeOpenOfflineModels,
+                        onOpenOfflineModels = { showOfflineModelsScreen = true },
                         onOpenInsights = onOpenInsights
                     )
                 }
@@ -245,7 +262,7 @@ private fun VoiceAndHotwordsPane(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         MochiGroupedCard {
             Text(
@@ -257,14 +274,15 @@ private fun VoiceAndHotwordsPane(
             PreferenceSwitchRow(
                 title = tr("实时写入输入框", "Live Streaming into Text Box", "即時寫入輸入框"),
                 subtitle = tr(
-                    "边说边上屏，未定稿文字自动修正；部分应用不支持时自动回退",
-                    "Insert words into the editor in real time as you speak, with automatic fallback in unsupported apps",
-                    "邊說邊上屏，未定稿文字自動修正；部分應用不支援時自動回退"
+                    "边说边上屏，不支持的应用自动回退",
+                    "Stream words live into the editor with automatic fallback",
+                    "邊說邊上屏，不支援的應用自動回退"
                 ),
                 checked = settings.liveWriteToEditor,
                 onCheckedChange = { enabled ->
                     repository.updateSettings { it.copy(liveWriteToEditor = enabled) }
-                }
+                },
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.VOICE_LIVE_WRITE)
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
@@ -272,14 +290,15 @@ private fun VoiceAndHotwordsPane(
             PreferenceSwitchRow(
                 title = tr("录音时自动暂停外放媒体", "Pause Media While Recording", "錄音時自動暫停外放媒體"),
                 subtitle = tr(
-                    "按住说话时暂停正在播放的音乐或视频，松手恢复",
-                    "Temporarily pause background music or video while holding the mic and resume on release",
-                    "按住說話時暫停正在播放的音樂或影片，放開恢復"
+                    "按住说话暂停音乐视频，松手自动恢复",
+                    "Pause background music or video while speaking and resume on release",
+                    "按住說話暫停音樂影片，放開自動恢復"
                 ),
                 checked = settings.pauseMediaWhileRecording,
                 onCheckedChange = { enabled ->
                     repository.updateSettings { it.copy(pauseMediaWhileRecording = enabled) }
-                }
+                },
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.VOICE_PAUSE_MEDIA)
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
@@ -287,14 +306,15 @@ private fun VoiceAndHotwordsPane(
             PreferenceSwitchRow(
                 title = tr("轻声高灵敏收音", "Whisper High-Sensitivity Mode", "輕聲高靈敏收音"),
                 subtitle = tr(
-                    "适合安静环境下贴近麦克风轻声口述，语音面板也可随时切换",
-                    "Boost mic gain for quiet speaking close to the phone; can also be toggled from the voice panel",
-                    "適合安靜環境下貼近麥克風輕聲口述，語音面板也可隨時切換"
+                    "安静环境轻声口述，语音面板可随时切换",
+                    "Boost mic gain for quiet speaking; toggleable in the voice panel",
+                    "安靜環境輕聲口述，語音面板可隨時切換"
                 ),
                 checked = settings.whisperModeEnabled,
                 onCheckedChange = { enabled ->
                     repository.updateSettings { it.copy(whisperModeEnabled = enabled) }
-                }
+                },
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.VOICE_WHISPER_MODE)
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
@@ -302,18 +322,43 @@ private fun VoiceAndHotwordsPane(
             PreferenceSwitchRow(
                 title = tr("光标上文语境感知", "Surrounding Cursor Context", "游標上文語境感知"),
                 subtitle = tr(
-                    "读取光标前最多 80 字上下文，使标点衔接、人称代词与续写更自然",
-                    "Read up to 80 preceding characters before the cursor for natural punctuation, pronouns, and continuation",
-                    "讀取游標前最多 80 字上下文，使標點銜接、人稱代名詞與續寫更自然"
+                    "参考光标前文，让标点衔接与代词更自然",
+                    "Read preceding text before the cursor for natural punctuation and flow",
+                    "參考游標前文，讓標點銜接與代名詞更自然"
                 ),
                 checked = settings.useSurroundingContext,
                 onCheckedChange = { enabled ->
                     repository.updateSettings { it.copy(useSurroundingContext = enabled) }
-                }
+                },
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.VOICE_SURROUNDING_CONTEXT)
             )
         }
 
-        VoiceHotwordsManagementSection(repository = repository)
+        val searchController = LocalSettingsSearchController.current
+        var hotwordsExpanded by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(searchController?.expandRequestToken) {
+            if (searchController?.isExpandRequestActive(SettingsExpandSectionIds.VOICE_HOTWORDS) == true) {
+                hotwordsExpanded = true
+            }
+        }
+        val activeHotwordCount = remember(settings.dictionary) {
+            settings.dictionary.count { it.enabled && it.term.isNotBlank() }
+        }
+        val hotwordSummary = tr(
+            "已启用 $activeHotwordCount 条",
+            "$activeHotwordCount active",
+            "已啟用 $activeHotwordCount 筆"
+        )
+        SummaryCollapsibleCard(
+            title = tr("语音专属热词", "Voice Hotwords", "語音專屬熱詞"),
+            leadingBadge = null,
+            summary = hotwordSummary,
+            expanded = hotwordsExpanded,
+            onToggle = { hotwordsExpanded = !hotwordsExpanded },
+            modifier = Modifier.settingSearchAnchor(SettingAnchorId.VOICE_HOTWORDS, cornerRadius = 20.dp)
+        ) {
+            VoiceHotwordsManagementSection(repository = repository)
+        }
 
         Spacer(modifier = Modifier.height(10.dp))
     }
@@ -324,8 +369,7 @@ private fun VoiceAndHotwordsPane(
 private fun AiAssistantAndTonePane(
     repository: AppRepository,
     settings: AppSettings,
-    registrySnapshot: LocalModelRegistrySnapshot,
-    onJumpToApiSubTab: () -> Unit
+    registrySnapshot: LocalModelRegistrySnapshot
 ) {
     val appLang = LocalAppLanguage.current
     var detailPage by rememberSaveable { mutableStateOf(AiAssistantDetailPage.NONE) }
@@ -364,7 +408,7 @@ private fun AiAssistantAndTonePane(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         // Card 1: Keyboard Quick AI (Ask AI + Sentence Completion unified here)
         MochiGroupedCard {
@@ -375,31 +419,33 @@ private fun AiAssistantAndTonePane(
             )
 
             PreferenceSwitchRow(
-                title = tr("🔍 顶栏「问 AI」胶囊", "🔍 Top-Bar \"Ask AI\" Pill", "🔍 頂欄「問 AI」膠囊"),
+                title = tr("顶栏「问 AI」胶囊", "Top-Bar \"Ask AI\" Pill", "頂欄「問 AI」膠囊"),
                 subtitle = tr(
-                    "打字满 2 字浮现入口，在键盘内弹出解答卡",
-                    "Shows an Ask AI pill after typing 2+ characters to answer questions right inside the keyboard",
-                    "打字滿 2 字浮現入口，在鍵盤內彈出解答卡"
+                    "输入满 2 字浮现入口，键盘内直接解答",
+                    "Shows an Ask AI pill after 2+ chars right inside the keyboard",
+                    "輸入滿 2 字浮現入口，鍵盤內直接解答"
                 ),
                 checked = settings.equalEqualAskAiEnabled,
                 onCheckedChange = { enabled ->
                     repository.updateSettings { it.copy(equalEqualAskAiEnabled = enabled) }
-                }
+                },
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.AI_ASK_PILL)
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
 
             PreferenceSwitchRow(
-                title = tr("✨ AI 整句补全", "✨ AI Sentence Completion", "✨ AI 整句補全"),
+                title = tr("AI 整句补全", "AI Sentence Completion", "AI 整句補全"),
                 subtitle = tr(
-                    "停顿后给出续写建议（密码框与无痕模式永不触发）",
-                    "Suggest inline sentence continuations when you pause (never runs in passwords or Incognito)",
-                    "停頓後給出續寫建議（密碼框與無痕模式永不觸發）"
+                    "停顿后自动续写，密码与无痕模式不触发",
+                    "Suggest inline continuations on pause (never in passwords or Incognito)",
+                    "停頓後自動續寫，密碼與無痕模式不觸發"
                 ),
                 checked = settings.aiCompletionEnabled,
                 onCheckedChange = { enabled ->
                     repository.updateSettings { it.copy(aiCompletionEnabled = enabled) }
-                }
+                },
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.AI_SENTENCE_COMPLETION)
             )
 
             SmoothDisclosure(expanded = settings.aiCompletionEnabled) {
@@ -411,7 +457,9 @@ private fun AiAssistantAndTonePane(
         }
 
         // Card 2: Tone Style & Quick Translate Summary Hub
-        MochiGroupedCard {
+        MochiGroupedCard(
+            modifier = Modifier.settingSearchAnchor(SettingAnchorId.AI_TONE_STYLES, cornerRadius = 20.dp)
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = tr("润色语气与快译语言", "Tone Styles & Quick Translate", "潤飾語氣與快譯語言"),
@@ -434,9 +482,9 @@ private fun AiAssistantAndTonePane(
                             "自動比對宿主應用（已啟用 $enabledRuleCount 條規則）"
                         )
                         else -> tr(
-                            "当前使用「✨ 通用灵动」默认风格",
-                            "Using default '✨ Smart Default' tone",
-                            "目前使用「✨ 通用靈動」預設風格"
+                            "当前使用「通用灵动」默认风格",
+                            "Using default 'Smart Default' tone",
+                            "目前使用「通用靈動」預設風格"
                         )
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -459,7 +507,7 @@ private fun AiAssistantAndTonePane(
                                 )
                             }
                         },
-                        label = { Text(tr("🧭 自动匹配应用", "🧭 Auto-Match App", "🧭 自動比對應用")) },
+                        label = { Text(tr("自动匹配应用", "Auto-Match App", "自動比對應用")) },
                         leadingIcon = if (isAutoMatched) {
                             {
                                 Icon(

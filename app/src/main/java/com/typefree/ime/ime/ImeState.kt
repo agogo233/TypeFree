@@ -145,6 +145,10 @@ data class ImeUiState(
     val isToolPanelHeightExpanded: Boolean = false,
     val isToolPanelSchemeExpanded: Boolean = false,
     val isToolPanelDoublePinyinSubOpen: Boolean = false,
+    val isToolPanelTextEditExpanded: Boolean = false,
+    val isTextEditSelectionMode: Boolean = false,
+    val textEditSelectedCharCount: Int = 0,
+    val isInlinePreeditActiveInHost: Boolean = false,
     val freshClipboardBannerItem: ClipboardEntry? = null,
     val quickActionToast: String? = null,
     val streamingPartialPreview: String = "",
@@ -180,6 +184,11 @@ data class ImeUiState(
     val activeLiftLevel: Int = KeyboardMetrics.DEFAULT_LIFT_LEVEL,
     val activeBottomLiftDp: Int = KeyboardMetrics.DEFAULT_BOTTOM_LIFT_DP,
     val activeCandidateFontScale: CandidateFontScale = CandidateFontScale.STANDARD,
+    val isInlineResizeActive: Boolean = false,
+    val inlineResizePreviewHeightScale: Float = KeyboardMetrics.DEFAULT_HEIGHT_SCALE,
+    val inlineResizePreviewBottomLiftDp: Int = KeyboardMetrics.DEFAULT_BOTTOM_LIFT_DP,
+    val inlineResizeStageHeightDp: Int = 0,
+    val inlineResizeEntryFrameHeightDp: Int = 0,
     val systemBottomInsetPx: Int = 0,
     val reservedSystemBottomInsetPx: Int = 0,
     val isT9QuickPunctuationOpen: Boolean = false,
@@ -935,6 +944,20 @@ object ImeLogic {
             dyPx >= thresholdPx -> BackspaceVerticalSwipe.SWIPE_DOWN
             else -> BackspaceVerticalSwipe.NONE
         }
+    }
+
+    /**
+     * Progressive character deletion step per repeat tick while holding Backspace inside an active
+     * IME composing buffer (T9 / Pinyin / Shuangpin):
+     * - Ticks 1..6 (~0.3s): 1 digit/letter per tick for surgical single-character edits;
+     * - Ticks 7..14 (~0.4s): 3 digits/letters per tick (~1 Pinyin syllable per tick);
+     * - Ticks 15+ (>1.1s total hold): 8 digits/letters per tick (~2–3 syllables per tick),
+     *   clearing a 64-digit T9 buffer in < 0.9s with a single Rime recomputation per tick.
+     */
+    fun computeComposingBackspaceStep(repeatTick: Int): Int = when {
+        repeatTick <= 6 -> 1
+        repeatTick <= 14 -> 3
+        else -> 8
     }
 
     /**

@@ -68,11 +68,11 @@ class OfflineRoutePlannerTest {
         assertFalse(dictatePlan.badge.isPureOffline)
         assertFalse(dictatePlan.badge.isHybrid)
 
-        val askAiPlan = OfflineRoutePlanner.resolveRoute(
+        val askPlan = OfflineRoutePlanner.resolveRoute(
             RouteInput(task = AiTask.ASK_AI_CARD, offline = offline, registry = registry, cloud = cloud)
         )
-        assertEquals(AsrRoute.None, askAiPlan.asr)
-        assertEquals(TextRoute.Cloud, askAiPlan.text)
+        assertEquals(AsrRoute.None, askPlan.asr)
+        assertEquals(TextRoute.Cloud, askPlan.text)
         assertFalse(
             OfflineRoutePlanner.isModelEffective(
                 offline,
@@ -163,7 +163,7 @@ class OfflineRoutePlannerTest {
     }
 
     @Test
-    fun truthTable04_hybrid08bAskAiUsesCloudIfPresentElseBlockedAndEditFallsBackLocal() {
+    fun truthTable04_hybrid08bAskAiUsesCloudIfPresentElseBlocked() {
         val registry = LocalModelRegistrySnapshot(
             records = mapOf(installedRecord(OfflineModelCatalog.ID_SLM_CORE_0_8B)),
             localServiceAlive = true,
@@ -261,7 +261,7 @@ class OfflineRoutePlannerTest {
     }
 
     @Test
-    fun truthTable05_hybrid4bHelpMeWritePrefersCloudWhenOnlineAndFallsBackToLocal4bOffline() {
+    fun truthTable05_hybrid4bHelpWritePrefersCloudWhenOnlineAndFallsBackToLocal4bOffline() {
         val registry = LocalModelRegistrySnapshot(
             records = mapOf(
                 installedRecord(OfflineModelCatalog.ID_ASR_SENSEVOICE_SMALL),
@@ -733,5 +733,162 @@ class OfflineRoutePlannerTest {
                 RamTier.LOW_6GB
             )
         )
+    }
+
+    @Test
+    fun proExpiry_blocksDownloaded2bAnd4b_andAutoFallsBackToInstalled08b() {
+        val config4b = OfflineModelConfigData(
+            mode = OfflineMode.OFFLINE_ONLY,
+            asrSlotOn = true,
+            slmSlotOn = true,
+            selectedAsrModelId = OfflineModelCatalog.ID_ASR_SENSEVOICE_SMALL,
+            selectedSlmModelId = OfflineModelCatalog.ID_SLM_PRO_4B
+        )
+        val only4bRegistry = LocalModelRegistrySnapshot(
+            records = mapOf(
+                installedRecord(OfflineModelCatalog.ID_ASR_SENSEVOICE_SMALL),
+                installedRecord(OfflineModelCatalog.ID_SLM_PRO_4B)
+            ),
+            localServiceAlive = true,
+            slmEngineAvailable = true
+        )
+
+        // 1. Active Pro / 14-day early-bird trial: 4B is effective and serves HelpMeWrite + Dictate
+        assertTrue(
+            OfflineRoutePlanner.isModelEffective(
+                config = config4b,
+                registry = only4bRegistry,
+                slot = LocalModelSlot.SLM,
+                modelId = OfflineModelCatalog.ID_SLM_PRO_4B,
+                hasProAccess = true
+            )
+        )
+        val activeHelpWrite = OfflineRoutePlanner.resolveRoute(
+            RouteInput(
+                task = AiTask.HELP_ME_WRITE,
+                offline = config4b,
+                registry = only4bRegistry,
+                cloud = CloudAvailability(),
+                isNetworkAvailable = false,
+                hasProAccess = true
+            )
+        )
+        assertEquals(TextRoute.Local(OfflineModelCatalog.ID_SLM_PRO_4B, isFallbackTier = true), activeHelpWrite.text)
+
+        // 2. Pro expired (hasProAccess = false) with ONLY 4B on disk: 4B is blocked, never marked corrupted
+        assertFalse(
+            OfflineRoutePlanner.isModelEffective(
+                config = config4b,
+                registry = only4bRegistry,
+                slot = LocalModelSlot.SLM,
+                modelId = OfflineModelCatalog.ID_SLM_PRO_4B,
+                hasProAccess = false
+            )
+        )
+        val expiredHelpWriteNo08b = OfflineRoutePlanner.resolveRoute(
+            RouteInput(
+                task = AiTask.HELP_ME_WRITE,
+                offline = config4b,
+                registry = only4bRegistry,
+                cloud = CloudAvailability(),
+                isNetworkAvailable = false,
+                hasProAccess = false
+            )
+        )
+        assertEquals(TextRoute.Blocked(RouteBlockReason.OFFLINE_ONLY_NO_MODEL), expiredHelpWriteNo08b.text)
+
+        val expiredDictateNo08b = OfflineRoutePlanner.resolveRoute(
+            RouteInput(
+                task = AiTask.DICTATE,
+                offline = config4b,
+                registry = only4bRegistry,
+                cloud = CloudAvailability(),
+                isNetworkAvailable = false,
+                hasProAccess = false
+            )
+        )
+        assertEquals(TextRoute.RawPassthrough, expiredDictateNo08b.text)
+
+        // Same check for 2B
+        val config2b = config4b.copy(selectedSlmModelId = OfflineModelCatalog.ID_SLM_PLUS_2B)
+        val only2bRegistry = LocalModelRegistrySnapshot(
+            records = mapOf(
+                installedRecord(OfflineModelCatalog.ID_ASR_SENSEVOICE_SMALL),
+                installedRecord(OfflineModelCatalog.ID_SLM_PLUS_2B)
+            ),
+            localServiceAlive = true,
+            slmEngineAvailable = true
+        )
+        assertFalse(
+            OfflineRoutePlanner.isModelEffective(
+                config = config2b,
+                registry = only2bRegistry,
+                slot = LocalModelSlot.SLM,
+                modelId = OfflineModelCatalog.ID_SLM_PLUS_2B,
+                hasProAccess = false
+            )
+        )
+
+        // 3. Pro expired while free 0.8B IS also installed alongside 4B -> auto-fallback to 0.8B
+        val both4bAnd08bRegistry = LocalModelRegistrySnapshot(
+            records = mapOf(
+                installedRecord(OfflineModelCatalog.ID_ASR_SENSEVOICE_SMALL),
+                installedRecord(OfflineModelCatalog.ID_SLM_CORE_0_8B),
+                installedRecord(OfflineModelCatalog.ID_SLM_PRO_4B)
+            ),
+            localServiceAlive = true,
+            slmEngineAvailable = true
+        )
+        assertEquals(
+            OfflineModelCatalog.ID_SLM_CORE_0_8B,
+            OfflineRoutePlanner.resolveEffectiveModelId(
+                config = config4b,
+                registry = both4bAnd08bRegistry,
+                slot = LocalModelSlot.SLM,
+                hasProAccess = false
+            )
+        )
+        assertFalse(
+            OfflineRoutePlanner.isModelEffective(
+                config = config4b,
+                registry = both4bAnd08bRegistry,
+                slot = LocalModelSlot.SLM,
+                modelId = OfflineModelCatalog.ID_SLM_PRO_4B,
+                hasProAccess = false
+            )
+        )
+        assertTrue(
+            OfflineRoutePlanner.isModelEffective(
+                config = config4b,
+                registry = both4bAnd08bRegistry,
+                slot = LocalModelSlot.SLM,
+                modelId = OfflineModelCatalog.ID_SLM_CORE_0_8B,
+                hasProAccess = false
+            )
+        )
+        val expiredDictateWith08b = OfflineRoutePlanner.resolveRoute(
+            RouteInput(
+                task = AiTask.DICTATE,
+                offline = config4b,
+                registry = both4bAnd08bRegistry,
+                cloud = CloudAvailability(),
+                isNetworkAvailable = false,
+                hasProAccess = false
+            )
+        )
+        assertEquals(TextRoute.Local(OfflineModelCatalog.ID_SLM_CORE_0_8B, isFallbackTier = false), expiredDictateWith08b.text)
+
+        // 4. Re-unlocking Pro immediately restores 4B without re-downloading
+        val restoredHelpWrite = OfflineRoutePlanner.resolveRoute(
+            RouteInput(
+                task = AiTask.HELP_ME_WRITE,
+                offline = config4b,
+                registry = both4bAnd08bRegistry,
+                cloud = CloudAvailability(),
+                isNetworkAvailable = false,
+                hasProAccess = true
+            )
+        )
+        assertEquals(TextRoute.Local(OfflineModelCatalog.ID_SLM_PRO_4B, isFallbackTier = true), restoredHelpWrite.text)
     }
 }

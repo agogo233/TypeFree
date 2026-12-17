@@ -7,9 +7,10 @@ import java.nio.charset.StandardCharsets
  * Edits Rime `custom_phrase` user files (`<schemaId>_top.txt` for top-pinned entries and
  * `<schemaId>_user.txt` for user-created phrases) in UTF-8 while preserving `# ...` header lines.
  */
-class CustomUserPhraseFileEditor(
+class CustomUserPhraseFileEditor @JvmOverloads constructor(
     private val schemaDir: File,
-    private val schemaId: String
+    private val schemaId: String,
+    private val onPhraseMutated: ((fileName: String, code: String, word: String, added: Boolean) -> Unit)? = null
 ) {
     data class UserPhraseEntry(
         val word: String,
@@ -116,6 +117,47 @@ class CustomUserPhraseFileEditor(
         parsed.bodyLines.add("$cleanWord\t$cleanCode")
         parsed.entries.add(UserPhraseEntry(word = cleanWord, code = cleanCode, isTopPinned = isTopPinned))
         writeParsedFile(isTopPinned, parsed)
+        onPhraseMutated?.invoke(targetFile(isTopPinned).name, cleanCode, cleanWord, true)
+    }
+
+    /**
+     * Batch-appends `(word, code)` pairs in a single disk read/write pass, deduplicating against
+     * existing entries and within [items]. Returns the count of newly inserted phrases.
+     */
+    fun addPhrasesBatch(items: List<Pair<String, String>>, isTopPinned: Boolean): Int {
+        if (items.isEmpty()) return 0
+        val parsed = readParsedFile(isTopPinned)
+        val seen = HashSet<String>(parsed.entries.size + items.size)
+        for (e in parsed.entries) {
+            seen.add("${e.word}\t${e.code}")
+        }
+        var added = 0
+        val addedItems = if (onPhraseMutated != null) ArrayList<Pair<String, String>>() else null
+        for ((rawWord, rawCode) in items) {
+            val cleanWord = rawWord.trim()
+            val cleanCode = rawCode.trim()
+            if (cleanWord.isEmpty() || cleanCode.isEmpty()) continue
+            if (cleanWord.contains('\r') || cleanWord.contains('\n') || cleanWord.contains('\t')) continue
+            if (cleanCode.contains('\r') || cleanCode.contains('\n') || cleanCode.contains('\t')) continue
+            val key = "$cleanWord\t$cleanCode"
+            if (seen.add(key)) {
+                parsed.bodyLines.add(key)
+                parsed.entries.add(UserPhraseEntry(word = cleanWord, code = cleanCode, isTopPinned = isTopPinned))
+                addedItems?.add(cleanCode to cleanWord)
+                added++
+            }
+        }
+        if (added > 0) {
+            writeParsedFile(isTopPinned, parsed)
+            val listener = onPhraseMutated
+            if (listener != null && addedItems != null) {
+                val fileName = targetFile(isTopPinned).name
+                for ((code, word) in addedItems) {
+                    listener.invoke(fileName, code, word, true)
+                }
+            }
+        }
+        return added
     }
 
     fun removePhrase(word: String, code: String, isTopPinned: Boolean): Boolean {
@@ -141,6 +183,7 @@ class CustomUserPhraseFileEditor(
         parsed.bodyLines.clear()
         parsed.bodyLines.addAll(keptBody)
         writeParsedFile(isTopPinned, parsed)
+        onPhraseMutated?.invoke(file.name, cleanCode, cleanWord, false)
         return true
     }
 }

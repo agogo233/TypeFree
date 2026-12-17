@@ -17,6 +17,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
@@ -309,11 +310,53 @@ class TypeFreeBubbleService :
         super.onDestroy()
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        repositionOverlayForConfigurationChange()
+    }
+
+    private fun currentOverlayBoundsPx(): Pair<Int, Int> {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && ::windowManager.isInitialized) {
+            val bounds = runCatching { windowManager.currentWindowMetrics.bounds }.getOrNull()
+            if (bounds != null && bounds.width() > 0 && bounds.height() > 0) {
+                return bounds.width() to bounds.height()
+            }
+        }
+        val metrics = resources.displayMetrics
+        return metrics.widthPixels to metrics.heightPixels
+    }
+
+    private fun repositionOverlayForConfigurationChange() {
+        val orb = orbOverlayView ?: return
+        if (!::orbWindowParams.isInitialized) return
+        val density = resources.displayMetrics.density
+        val (_, screenHeight) = currentOverlayBoundsPx()
+        if (screenHeight <= 0) return
+        val orbSizePx = (ORB_WINDOW_DP * density).roundToInt()
+        val settings = repository.settings.value
+        val dockLeft = settings.bubbleDockLeft
+        _dockedLeft.value = dockLeft
+        val targetGravity = Gravity.TOP or if (dockLeft) Gravity.START else Gravity.END
+        val targetY = BubbleInteractionPolicy.computeKeyboardAvoidanceY(
+            preferredY = (screenHeight * settings.bubbleYRatio).roundToInt(),
+            orbHeightPx = orbSizePx,
+            screenHeightPx = screenHeight,
+            imeTopPx = TypeFreeBubbleController.focusedInput.value.imeTopPx,
+            clearancePx = (IME_CLEARANCE_DP * density).roundToInt()
+        )
+        edgeSnapAnimator?.cancel()
+        yAvoidanceAnimator?.cancel()
+        orbWindowParams.gravity = targetGravity
+        orbWindowParams.x = 0
+        orbWindowParams.y = targetY
+        runCatching { windowManager.updateViewLayout(orb, orbWindowParams) }
+        syncCapsuleWindowPositionFromOrb(0, targetY, targetGravity)
+    }
+
     private fun attachOverlayWindow() {
         if (orbOverlayView != null || capsuleOverlayView != null) return
-        val metrics = resources.displayMetrics
-        val density = metrics.density
-        val screenHeight = metrics.heightPixels
+        val density = resources.displayMetrics.density
+        val (_, screenHeight) = currentOverlayBoundsPx()
         val settings = repository.settings.value
         val orbSizePx = (ORB_WINDOW_DP * density).roundToInt()
         val capsuleWidthPx = (CAPSULE_WINDOW_WIDTH_DP * density).roundToInt()
@@ -671,9 +714,8 @@ class TypeFreeBubbleService :
 
     private fun applyPreferredYWithImeAvoidance(imeTopPx: Int) {
         val orb = orbOverlayView ?: return
-        val metrics = resources.displayMetrics
-        val density = metrics.density
-        val screenHeight = metrics.heightPixels
+        val density = resources.displayMetrics.density
+        val (_, screenHeight) = currentOverlayBoundsPx()
         val orbSizePx = (ORB_WINDOW_DP * density).roundToInt()
         val preferredY = (screenHeight * repository.settings.value.bubbleYRatio).roundToInt()
         val targetY = BubbleInteractionPolicy.computeKeyboardAvoidanceY(
@@ -747,11 +789,11 @@ class TypeFreeBubbleService :
                     downRawY = ev.rawY
                     lastRawX = downRawX
                     lastRawY = downRawY
-                    val metrics = resources.displayMetrics
+                    val (screenWidth, _) = currentOverlayBoundsPx()
                     val orbW = (ORB_WINDOW_DP * density).roundToInt()
                     startRightAnchored = (orbWindowParams.gravity and Gravity.END) == Gravity.END
                     startOrbLeftPx = if (startRightAnchored) {
-                        (metrics.widthPixels - orbW - orbWindowParams.x).coerceAtLeast(0)
+                        (screenWidth - orbW - orbWindowParams.x).coerceAtLeast(0)
                     } else {
                         orbWindowParams.x
                     }
@@ -912,8 +954,8 @@ class TypeFreeBubbleService :
         isRightAnchored: Boolean
     ) {
         val orb = orbOverlayView ?: return
-        val metrics = resources.displayMetrics
-        val density = metrics.density
+        val density = resources.displayMetrics.density
+        val (screenWidth, screenHeight) = currentOverlayBoundsPx()
         val orbW = (ORB_WINDOW_DP * density).roundToInt()
         val pos = BubbleInteractionPolicy.computeAbsoluteDragPosition(
             startOrbLeftPx = startOrbLeftPx,
@@ -924,8 +966,8 @@ class TypeFreeBubbleService :
             currentRawY = currentRawY,
             orbWidthPx = orbW,
             orbHeightPx = orbW,
-            screenWidthPx = metrics.widthPixels,
-            screenHeightPx = metrics.heightPixels,
+            screenWidthPx = screenWidth,
+            screenHeightPx = screenHeight,
             isRightAnchored = isRightAnchored
         )
         if (orbWindowParams.x != pos.windowX || orbWindowParams.y != pos.windowY) {
@@ -938,8 +980,8 @@ class TypeFreeBubbleService :
         val nowInDismiss = BubbleInteractionPolicy.isInBottomDismissZone(
             orbCenterXPx = pos.centerXPx,
             orbCenterYPx = pos.centerYPx,
-            screenWidthPx = metrics.widthPixels,
-            screenHeightPx = metrics.heightPixels,
+            screenWidthPx = screenWidth,
+            screenHeightPx = screenHeight,
             dismissRadiusPx = DISMISS_HIT_RADIUS_DP * density,
             bottomMarginPx = (DISMISS_BOTTOM_MARGIN_DP + DISMISS_WINDOW_HEIGHT_DP / 2f) * density
         )
@@ -988,10 +1030,8 @@ class TypeFreeBubbleService :
 
     private fun snapWindowToEdge(persistYRatio: Boolean = true, animate: Boolean = true) {
         val orb = orbOverlayView ?: return
-        val metrics = resources.displayMetrics
-        val density = metrics.density
-        val screenWidth = metrics.widthPixels
-        val screenHeight = metrics.heightPixels
+        val density = resources.displayMetrics.density
+        val (screenWidth, screenHeight) = currentOverlayBoundsPx()
         val orbW = (ORB_WINDOW_DP * density).roundToInt()
         val maxLeft = (screenWidth - orbW).coerceAtLeast(0)
         val isRightAnchored = (orbWindowParams.gravity and Gravity.END) == Gravity.END
@@ -1204,7 +1244,14 @@ class TypeFreeBubbleService :
                 null
             },
             pauseMediaPlayback = settingsSnap.pauseMediaWhileRecording,
-            whisperMode = settingsSnap.whisperModeEnabled
+            whisperMode = settingsSnap.whisperModeEnabled,
+            onAudioFocusLost = {
+                serviceScope.launch {
+                    _holdGestureActive.value = false
+                    _holdCancelArmed.value = false
+                    finishBubbleRecordingAndInject()
+                }
+            }
         )
         res.fold(
             onSuccess = {

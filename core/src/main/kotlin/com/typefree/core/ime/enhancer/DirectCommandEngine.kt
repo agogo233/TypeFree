@@ -3,6 +3,8 @@ package com.typefree.core.ime.enhancer
 import com.typefree.core.ime.coordinator.CommitAction
 import com.typefree.core.ime.coordinator.DirectCommandType
 import com.typefree.core.ime.coordinator.EnhancedCandidate
+import com.typefree.core.ime.coordinator.SafeEditorAction
+import com.typefree.core.spi.SystemClockProvider
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.nio.charset.StandardCharsets
@@ -95,7 +97,13 @@ data class PassiveMathSuggestion(
 )
 
 /**
- * Lua-free direct command engine strictly for Xiaohe Flypy (`orq`, `ouj`, `ofi`, `oqm`, `ovy`, `ojf`, `oai`, `odz`).
+ * Lua-free direct command engine supporting:
+ * 1. `FLYPY_DIRECT` built-ins (`orq`, `ouj`, `ofi`, `oqm`, `ovy`, `ojf`, `oai`, `odz`) strictly
+ *    scoped to `flypy` (or schemas explicitly setting `allow_alpha_direct_commands = true`).
+ * 2. `SLASH_GLOBAL` zero-conflict universal commands (`/rq`, `/nl`, `/sj`, `/fi`, `/dz`, `/ai`, `/jc`)
+ *    available across every schema archetype.
+ * 3. User-registered commands persisted via [UserDirectCommandRegistry] across `FLYPY_DIRECT`,
+ *    `SLASH_GLOBAL`, and `SCHEMA_BOUND` scopes.
  */
 class DirectCommandEngine(
     private var reverseLookupMap: Map<String, List<String>> = emptyMap(),
@@ -103,16 +111,34 @@ class DirectCommandEngine(
     private val fullCodeEnabledStateProvider: () -> Boolean = { true },
     private val asciiPunctStateProvider: () -> Boolean = { false },
     private val simplificationStateProvider: () -> Boolean = { false },
-    private val zoneId: ZoneId = ZoneId.of("Asia/Shanghai"),
+    internal val zoneId: ZoneId = ZoneId.of("Asia/Shanghai"),
     private val activeSchemaIdProvider: () -> String = DEFAULT_SCHEMA_ID_PROVIDER,
     private val singleCharModeStateProvider: () -> Boolean = DEFAULT_SINGLE_CHAR_PROVIDER,
-    private val dateProvider: () -> LocalDate = DEFAULT_DATE_PROVIDER
+    private val dateProvider: () -> LocalDate = DEFAULT_DATE_PROVIDER,
+    val userCommandRegistry: UserDirectCommandRegistry? = null,
+    private val allowAlphaDirectProvider: () -> Boolean = DEFAULT_ALLOW_ALPHA_PROVIDER,
+    private val lastCommittedTextProvider: () -> String = DEFAULT_LAST_COMMITTED_PROVIDER,
+    private val incognitoStateProvider: () -> Boolean = DEFAULT_INCOGNITO_PROVIDER,
+    private val userCommandFilter: (UserDirectCommand) -> Boolean = { true }
 ) {
     internal var boundSchemaIdProvider: (() -> String)? = null
     internal var boundSingleCharModeProvider: (() -> Boolean)? = null
+    internal var boundAllowAlphaDirectProvider: (() -> Boolean)? = null
+    internal var boundLastCommittedTextProvider: (() -> String)? = null
+    internal var boundIncognitoStateProvider: (() -> Boolean)? = null
+    internal var boundSupportsWildcardProvider: (() -> Boolean)? = null
 
     @Volatile
     private var cachedWildcardEntries: List<Pair<String, String>>? = null
+
+    private fun isWildcardSchemaSupported(): Boolean {
+        boundSupportsWildcardProvider?.let { return it.invoke() }
+        val sid = currentSchemaId().lowercase(Locale.ROOT)
+        if (sid == "rime_ice" || sid.startsWith("double_pinyin") || sid == "t9" || sid == "xkjd6" || sid == "yi") {
+            return false
+        }
+        return true
+    }
 
     private fun currentSchemaId(): String =
         if (activeSchemaIdProvider !== DEFAULT_SCHEMA_ID_PROVIDER) activeSchemaIdProvider()
@@ -122,10 +148,28 @@ class DirectCommandEngine(
         if (singleCharModeStateProvider !== DEFAULT_SINGLE_CHAR_PROVIDER) singleCharModeStateProvider()
         else boundSingleCharModeProvider?.invoke() ?: singleCharModeStateProvider()
 
+    private fun isAlphaDirectAllowed(): Boolean =
+        when {
+            allowAlphaDirectProvider !== DEFAULT_ALLOW_ALPHA_PROVIDER -> allowAlphaDirectProvider()
+            activeSchemaIdProvider !== DEFAULT_SCHEMA_ID_PROVIDER -> activeSchemaIdProvider() == "flypy"
+            boundAllowAlphaDirectProvider != null -> boundAllowAlphaDirectProvider!!.invoke()
+            else -> currentSchemaId() == "flypy"
+        }
+
+    private fun currentLastCommittedText(): String =
+        if (lastCommittedTextProvider !== DEFAULT_LAST_COMMITTED_PROVIDER) lastCommittedTextProvider()
+        else boundLastCommittedTextProvider?.invoke().orEmpty()
+
+    private fun isIncognito(): Boolean =
+        if (incognitoStateProvider !== DEFAULT_INCOGNITO_PROVIDER) incognitoStateProvider()
+        else boundIncognitoStateProvider?.invoke() ?: false
+
     fun updateReverseLookupMap(newMap: Map<String, List<String>>) {
         reverseLookupMap = newMap
         cachedWildcardEntries = null
     }
+
+    fun snapshotReverseLookupMap(): Map<String, List<String>> = reverseLookupMap
 
     fun hasReverseLookupLoaded(): Boolean = reverseLookupMap.isNotEmpty()
 
@@ -135,8 +179,9 @@ class DirectCommandEngine(
         for ((charText, codes) in reverseLookupMap) {
             if (!Utf8Safety.isSingleCharacter(charText)) continue
             for (code in codes) {
-                if (code.length == 4 && code.all { it in 'a'..'z' }) {
-                    built.add(charText to code)
+                val clean = code.trim().lowercase(Locale.ROOT)
+                if (clean.length in 3..4 && clean.all { it in 'a'..'z' }) {
+                    built.add(charText to clean)
                 }
             }
         }
@@ -144,11 +189,19 @@ class DirectCommandEngine(
         return built
     }
 
+    /**
+     * Fixed-length codetable wildcard reverse lookup (`FIXED_YINXING` / `FIXED_SHAPECODE`, e.g. Xiaohe Flypy,
+     * Wubi 86, Tiger) triggered via backtick `` ` ``:
+     * - `ji\`` / `oq\`` -> prefix match (`ji..`, `oq..`)
+     * - `\`bo` / `\`\`bo` -> suffix / shape match (`..bo`)
+     * - `j\`bo` / `o\`i` -> positional 3-to-4-slot wildcard
+     * Strictly disabled on `SENTENCE_PINYIN` (where `` ` `` is reserved for auxiliary shape filtering).
+     */
     fun evaluateWildcardReverseLookup(
         pattern: String,
         maxResults: Int = 64
     ): List<EnhancedCandidate> {
-        if (currentSchemaId() != "flypy") return emptyList()
+        if (!isWildcardSchemaSupported()) return emptyList()
         val norm = pattern.trim().lowercase(Locale.ROOT)
         if (norm.isEmpty() || !norm.contains('`') || norm.all { it == '`' }) {
             return emptyList()
@@ -159,7 +212,8 @@ class DirectCommandEngine(
         val matched: Sequence<Pair<String, String>> = when {
             norm.length == 4 -> {
                 entries.asSequence().filter { (_, c) ->
-                    (norm[0] == '`' || norm[0] == c[0]) &&
+                    c.length == 4 &&
+                        (norm[0] == '`' || norm[0] == c[0]) &&
                         (norm[1] == '`' || norm[1] == c[1]) &&
                         (norm[2] == '`' || norm[2] == c[2]) &&
                         (norm[3] == '`' || norm[3] == c[3])
@@ -170,19 +224,19 @@ class DirectCommandEngine(
                 when {
                     norm.startsWith("``") && letters.length == 1 -> {
                         val lastCh = letters[0]
-                        entries.asSequence().filter { (_, c) -> c[3] == lastCh }
+                        entries.asSequence().filter { (_, c) -> c.length >= 3 && c.last() == lastCh }
                     }
                     letters.length == 2 -> {
                         val suffixExact = entries.asSequence().filter { (_, c) -> c.endsWith(letters) }
                         val midShape = entries.asSequence().filter { (_, c) ->
-                            !c.endsWith(letters) && c.substring(1, 3) == letters
+                            !c.endsWith(letters) && c.length >= 3 && c.substring(1, 3) == letters
                         }
                         suffixExact + midShape
                     }
                     letters.length == 1 -> {
                         val ch = letters[0]
-                        val firstShape = entries.asSequence().filter { (_, c) -> c[2] == ch }
-                        val secondShape = entries.asSequence().filter { (_, c) -> c[2] != ch && c[3] == ch }
+                        val firstShape = entries.asSequence().filter { (_, c) -> c.length >= 3 && c[2] == ch }
+                        val secondShape = entries.asSequence().filter { (_, c) -> c.length >= 4 && c[2] != ch && c[3] == ch }
                         firstShape + secondShape
                     }
                     else -> {
@@ -198,7 +252,11 @@ class DirectCommandEngine(
             norm.length == 3 && norm[0] in 'a'..'z' && norm[1] == '`' && norm[2] in 'a'..'z' -> {
                 val initCh = norm[0]
                 val shape1 = norm[2]
-                entries.asSequence().filter { (_, c) -> c[0] == initCh && c[2] == shape1 }
+                val primary = entries.asSequence().filter { (_, c) -> c.length >= 3 && c[0] == initCh && c[2] == shape1 }
+                val secondary = entries.asSequence().filter { (_, c) ->
+                    c.length >= 4 && !(c[0] == initCh && c[2] == shape1) && c[0] == initCh && c[3] == shape1
+                }
+                primary + secondary
             }
             else -> {
                 val regex = compileWildcardRegex(norm)
@@ -230,33 +288,351 @@ class DirectCommandEngine(
         while (idx < pattern.length) {
             val ch = pattern[idx]
             if (ch == '`') {
-                while (idx < pattern.length && pattern[idx] == '`') idx++
-                sb.append("[a-z]+")
+                while (idx + 1 < pattern.length && pattern[idx + 1] == '`') {
+                    idx++
+                }
+                sb.append("[a-z]*")
             } else if (ch in 'a'..'z') {
                 sb.append(ch)
-                idx++
-            } else {
-                idx++
             }
+            idx++
         }
-        sb.append("$")
+        if (!pattern.endsWith('`')) {
+            sb.append("[a-z]*")
+        }
+        sb.append('$')
         return Regex(sb.toString())
     }
 
     fun isCommandPrefixOrMatch(code: String, enabled: Boolean = true): Boolean {
-        if (!enabled || code.isEmpty() || currentSchemaId() != "flypy") return false
-        return code in DIRECT_COMMAND_CODES
+        if (!enabled || code.isEmpty()) return false
+        val alphaAllowed = isAlphaDirectAllowed()
+        if (alphaAllowed && code in DIRECT_COMMAND_CODES) return true
+        if (currentSchemaId() == "flypy" && isXiaoheRootLookupCode(code)) return true
+        val reg = userCommandRegistry ?: return false
+        return reg.matchAlphaDirect(code, currentSchemaId(), alphaAllowed).isNotEmpty()
+    }
+
+    fun hasUserAlphaDirectPrefix(codePrefix: String, enabled: Boolean = true): Boolean {
+        if (codePrefix.isEmpty()) return false
+        val reg = userCommandRegistry ?: return false
+        val alphaAllowed = enabled && isAlphaDirectAllowed()
+        return reg.hasAlphaDirectPrefix(codePrefix, currentSchemaId(), alphaAllowed)
+    }
+
+    private fun isXiaoheRootLookupCode(code: String): Boolean {
+        if (code == "ob" || code == "ox") return true
+        return code.length == 3 && (code.startsWith("ob") || code.startsWith("ox")) && code[2] in 'a'..'z'
     }
 
     @JvmOverloads
     fun evaluate(
         code: String,
-        nowMillis: Long = System.currentTimeMillis(),
+        nowMillis: Long = SystemClockProvider.nowMs(),
         enabled: Boolean = true,
         dateOffsetDays: Int = 0
     ): List<EnhancedCandidate> {
-        if (!enabled || code.isEmpty() || currentSchemaId() != "flypy") return emptyList()
+        if (code.isEmpty()) return emptyList()
 
+        val schemaId = currentSchemaId()
+        val alphaAllowed = enabled && isAlphaDirectAllowed()
+        val results = ArrayList<EnhancedCandidate>()
+
+        if (alphaAllowed) {
+            val zdt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMillis), zoneId)
+            val baseDate = if (dateProvider !== DEFAULT_DATE_PROVIDER) {
+                dateProvider()
+            } else {
+                zdt.toLocalDate()
+            }
+
+            val builtin = when (code) {
+                "orq" -> formatDateCandidates(baseDate, dateOffsetDays)
+
+                "ouj" -> formatTimeCandidates(zdt, nowMillis)
+
+                "ofi" -> evaluateClipboardReverseLookup()
+
+                "oqm" -> {
+                    if (schemaId != "flypy") emptyList()
+                    else {
+                        val currentOn = fullCodeEnabledStateProvider()
+                        val statusLabel = if (currentOn) "已开启 → 点击关闭" else "已关闭 → 点击开启"
+                        listOf(
+                            EnhancedCandidate(
+                                displayText = "[全码字: ${if (currentOn) "已开启" else "已关闭"}]",
+                                commitText = "",
+                                codeHint = statusLabel,
+                                action = CommitAction.Command(DirectCommandType.TOGGLE_FULL_CODE_DICT)
+                            )
+                        )
+                    }
+                }
+
+                "ovy" -> {
+                    val ascii = asciiPunctStateProvider()
+                    listOf(
+                        EnhancedCandidate(
+                            displayText = "[中英标点切换]",
+                            commitText = "",
+                            codeHint = if (ascii) "当前英文标点" else "当前中文标点",
+                            action = CommitAction.Command(DirectCommandType.TOGGLE_ASCII_PUNCT)
+                        )
+                    )
+                }
+
+                "ojf" -> {
+                    val simp = simplificationStateProvider()
+                    listOf(
+                        EnhancedCandidate(
+                            displayText = "[简繁切换]",
+                            commitText = "",
+                            codeHint = if (simp) "当前繁体" else "当前简体",
+                            action = CommitAction.Command(DirectCommandType.TOGGLE_SIMPLIFICATION)
+                        )
+                    )
+                }
+
+                "oai" -> {
+                    listOf(
+                        EnhancedCandidate(
+                            displayText = "[💡 问 AI]",
+                            commitText = "",
+                            codeHint = "oai · 随手问 AI",
+                            action = CommitAction.Command(DirectCommandType.OPEN_ASK_AI)
+                        )
+                    )
+                }
+
+                "odz" -> {
+                    val singleOn = currentSingleCharMode()
+                    val label = if (singleOn) "关闭单字模式" else "开启单字模式"
+                    listOf(
+                        EnhancedCandidate(
+                            displayText = label,
+                            commitText = "",
+                            codeHint = if (singleOn) "当前仅单字" else "当前字词混排",
+                            action = CommitAction.Command(DirectCommandType.TOGGLE_SINGLE_CHAR_MODE)
+                        )
+                    )
+                }
+
+                "ojc" -> {
+                    listOf(
+                        EnhancedCandidate(
+                            displayText = "[快捷造词]",
+                            commitText = "",
+                            codeHint = "ojc · 添加用户词条",
+                            action = CommitAction.Command(DirectCommandType.OPEN_QUICK_ADD_WORD)
+                        )
+                    )
+                }
+
+                "oiu" -> {
+                    listOf(
+                        EnhancedCandidate(
+                            displayText = "[删除整行]",
+                            commitText = "",
+                            codeHint = "oiu · 清空当前行",
+                            action = CommitAction.EditorAction(SafeEditorAction.DELETE_LINE)
+                        )
+                    )
+                }
+
+                "ob" -> {
+                    if (schemaId != "flypy") emptyList()
+                    else listOf(
+                        EnhancedCandidate(
+                            displayText = "[小鹤部件字根速查 ob+a..z]",
+                            commitText = "",
+                            codeHint = "继续敲键位字母",
+                            action = CommitAction.PlainText("")
+                        )
+                    )
+                }
+
+                "ox" -> {
+                    if (schemaId != "flypy") emptyList()
+                    else listOf(
+                        EnhancedCandidate(
+                            displayText = "[小鹤小字字根速查 ox+a..z]",
+                            commitText = "",
+                            codeHint = "继续敲键位字母",
+                            action = CommitAction.PlainText("")
+                        )
+                    )
+                }
+
+                else -> {
+                    if (schemaId == "flypy" && code.length == 3 && code[2] in 'a'..'z') {
+                        val key = code[2]
+                        when {
+                            code.startsWith("ob") -> {
+                                val roots = XIAOHE_COMPONENT_ROOTS[key].orEmpty()
+                                if (roots.isNotEmpty()) {
+                                    listOf(
+                                        EnhancedCandidate(
+                                            displayText = "[部件 ${key.uppercaseChar()}] $roots",
+                                            commitText = roots,
+                                            codeHint = "小鹤部件 · $code",
+                                            action = CommitAction.PlainText(roots, fromRimeNative = false)
+                                        )
+                                    )
+                                } else emptyList()
+                            }
+                            code.startsWith("ox") -> {
+                                val roots = XIAOHE_SMALL_CHAR_ROOTS[key].orEmpty()
+                                if (roots.isNotEmpty()) {
+                                    listOf(
+                                        EnhancedCandidate(
+                                            displayText = "[小字 ${key.uppercaseChar()}] $roots",
+                                            commitText = roots,
+                                            codeHint = "小鹤小字 · $code",
+                                            action = CommitAction.PlainText(roots, fromRimeNative = false)
+                                        )
+                                    )
+                                } else emptyList()
+                            }
+                            else -> emptyList()
+                        }
+                    } else {
+                        emptyList()
+                    }
+                }
+            }
+            // Rank user-registered same-code commands ahead of built-ins so custom `orq`/`ouj`
+            // templates take position #1 while keeping built-ins as deduplicated fallbacks.
+            val reg = userCommandRegistry
+            val seenCommits = HashSet<String>(8)
+            if (reg != null) {
+                val matchedUserCmds = reg.matchAlphaDirect(
+                    code = code,
+                    schemaId = schemaId,
+                    allowAlphaDirectCommands = alphaAllowed
+                )
+                if (matchedUserCmds.isNotEmpty()) {
+                    val clip = runCatching { clipboardReader() }.getOrDefault("")
+                    val last = currentLastCommittedText()
+                    val incognito = isIncognito()
+                    val effectiveOffset = if (code == "orq") dateOffsetDays else 0
+                    for (cmd in matchedUserCmds) {
+                        if (!userCommandFilter(cmd)) continue
+                        reg.buildCandidate(
+                            command = cmd,
+                            nowMillis = nowMillis,
+                            clipboardText = clip,
+                            lastCommittedText = last,
+                            incognito = incognito,
+                            zoneId = zoneId,
+                            dateOffsetDays = effectiveOffset
+                        )?.let { cand ->
+                            results.add(cand)
+                            if (cand.commitText.isNotEmpty()) seenCommits.add(cand.commitText)
+                        }
+                    }
+                }
+            }
+            for (cand in builtin) {
+                if (cand.commitText.isEmpty() || seenCommits.add(cand.commitText)) {
+                    results.add(cand)
+                }
+            }
+        } else {
+            val reg = userCommandRegistry
+            if (reg != null) {
+                val matchedUserCmds = reg.matchAlphaDirect(
+                    code = code,
+                    schemaId = schemaId,
+                    allowAlphaDirectCommands = alphaAllowed
+                )
+                if (matchedUserCmds.isNotEmpty()) {
+                    val clip = runCatching { clipboardReader() }.getOrDefault("")
+                    val last = currentLastCommittedText()
+                    val incognito = isIncognito()
+                    val effectiveOffset = if (code == "orq") dateOffsetDays else 0
+                    for (cmd in matchedUserCmds) {
+                        if (!userCommandFilter(cmd)) continue
+                        reg.buildCandidate(
+                            command = cmd,
+                            nowMillis = nowMillis,
+                            clipboardText = clip,
+                            lastCommittedText = last,
+                            incognito = incognito,
+                            zoneId = zoneId,
+                            dateOffsetDays = effectiveOffset
+                        )?.let { results.add(it) }
+                    }
+                }
+            }
+        }
+
+        return results
+    }
+
+    /**
+     * Builds the 5-slot self-discovery guide menu surfaced immediately upon pressing bare `/`
+     * (`isSlashSnippetMode && slashBuffer == ""`), ensuring built-in universal capabilities remain
+     * discoverable even when the user already has custom snippets or direct commands.
+     */
+    @JvmOverloads
+    fun buildSlashDiscoveryMenu(
+        nowMillis: Long = SystemClockProvider.nowMs(),
+        dateOffsetDays: Int = 0
+    ): List<EnhancedCandidate> {
+        val zdt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMillis), zoneId)
+        val baseDate = if (dateProvider !== DEFAULT_DATE_PROVIDER) {
+            dateProvider()
+        } else {
+            zdt.toLocalDate()
+        }
+        val dateFirst = formatDateCandidates(baseDate, dateOffsetDays).first()
+        val timeFirst = formatTimeCandidates(zdt, nowMillis).first()
+        val fiFirst = evaluateClipboardReverseLookup().firstOrNull()
+        val fiAction = fiFirst?.action ?: CommitAction.PlainText("")
+        val fiCommit = fiFirst?.commitText.orEmpty()
+        return listOf(
+            dateFirst.copy(codeHint = "/rq · 日期与农历"),
+            timeFirst.copy(codeHint = "/sj · 时间"),
+            EnhancedCandidate(
+                displayText = "[💡 随手问 AI]",
+                commitText = "",
+                codeHint = "/ai",
+                action = CommitAction.Command(DirectCommandType.OPEN_ASK_AI)
+            ),
+            EnhancedCandidate(
+                displayText = "[➕ 快捷造词]",
+                commitText = "",
+                codeHint = "/jc",
+                action = CommitAction.Command(DirectCommandType.OPEN_QUICK_ADD_WORD)
+            ),
+            EnhancedCandidate(
+                displayText = "[🔍 剪贴板查码]",
+                commitText = fiCommit,
+                codeHint = "/fi",
+                action = fiAction
+            )
+        )
+    }
+
+    /**
+     * Evaluates universal `/` commands (`SLASH_GLOBAL` built-ins: `/rq`, `/nl`, `/sj`, `/fi`,
+     * `/dz`, `/ai`, `/jc`) across ALL schemas without colliding with alpha code spaces.
+     */
+    @JvmOverloads
+    fun evaluateSlashGlobalBuiltin(
+        query: String,
+        nowMillis: Long = SystemClockProvider.nowMs(),
+        dateOffsetDays: Int = 0,
+        includePrefixHints: Boolean = false
+    ): List<EnhancedCandidate> {
+        val clean = query.trim().trimStart('/').lowercase(Locale.ROOT)
+        if (clean.isEmpty()) {
+            return if (includePrefixHints) {
+                buildSlashDiscoveryMenu(nowMillis = nowMillis, dateOffsetDays = dateOffsetDays)
+            } else {
+                emptyList()
+            }
+        }
         val zdt = ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMillis), zoneId)
         val baseDate = if (dateProvider !== DEFAULT_DATE_PROVIDER) {
             dateProvider()
@@ -264,118 +640,157 @@ class DirectCommandEngine(
             zdt.toLocalDate()
         }
 
-        return when (code) {
-            "orq" -> formatDateCandidates(baseDate, dateOffsetDays)
-
-            "ouj" -> {
-                val hm = zdt.format(HM_FMT)
-                val hmsCn = zdt.format(HMS_CN_FMT)
-                val unixSec = (nowMillis / 1000L).toString()
-                listOf(
-                    EnhancedCandidate(displayText = hm, commitText = hm),
-                    EnhancedCandidate(displayText = hmsCn, commitText = hmsCn),
-                    EnhancedCandidate(displayText = unixSec, commitText = unixSec, codeHint = "时间戳")
+        when (clean) {
+            "rq" -> return formatDateCandidates(baseDate, dateOffsetDays)
+            "nl" -> {
+                val lunar = ChineseLunarCalendar.formatGanZhiLunar(baseDate)
+                val cnDate = baseDate.format(CN_DATE_FMT)
+                return listOf(
+                    EnhancedCandidate(displayText = lunar, commitText = lunar, codeHint = "/nl · 农历"),
+                    EnhancedCandidate(displayText = "$cnDate（$lunar）", commitText = "$cnDate（$lunar）", codeHint = "/nl")
                 )
             }
-
-            "ofi" -> {
-                val clip = clipboardReader().trim()
-                val hanziList = Utf8Safety.extractHanziCodePoints(clip, limit = 12)
-                if (hanziList.isEmpty()) {
-                    listOf(
-                        EnhancedCandidate(
-                            displayText = "[剪贴板无待查汉字]",
-                            commitText = "",
-                            codeHint = "反查",
-                            action = CommitAction.PlainText("")
-                        )
-                    )
-                } else {
-                    hanziList.map { ch ->
-                        val codes = reverseLookupMap[ch].orEmpty()
-                        val joined = if (codes.isNotEmpty()) codes.joinToString("/") else "未收录"
-                        val primaryCode = codes.firstOrNull().orEmpty()
-                        EnhancedCandidate(
-                            displayText = "[$ch: $joined]",
-                            commitText = primaryCode,
-                            codeHint = "点选复制编码",
-                            action = if (primaryCode.isNotEmpty()) {
-                                CommitAction.CopyToClipboard(
-                                    text = primaryCode,
-                                    toastMessage = "✓ 已复制「$ch」编码: $primaryCode"
-                                )
-                            } else {
-                                CommitAction.PlainText("")
-                            }
-                        )
-                    }
-                }
-            }
-
-            "oqm" -> {
-                if (currentSchemaId() != "flypy") return emptyList()
-                val currentOn = fullCodeEnabledStateProvider()
-                val statusLabel = if (currentOn) "已开启 → 点击关闭" else "已关闭 → 点击开启"
-                listOf(
-                    EnhancedCandidate(
-                        displayText = "[全码字: ${if (currentOn) "已开启" else "已关闭"}]",
-                        commitText = "",
-                        codeHint = statusLabel,
-                        action = CommitAction.Command(DirectCommandType.TOGGLE_FULL_CODE_DICT)
-                    )
-                )
-            }
-
-            "ovy" -> {
-                val ascii = asciiPunctStateProvider()
-                listOf(
-                    EnhancedCandidate(
-                        displayText = "[中英标点切换]",
-                        commitText = "",
-                        codeHint = if (ascii) "当前英文标点" else "当前中文标点",
-                        action = CommitAction.Command(DirectCommandType.TOGGLE_ASCII_PUNCT)
-                    )
-                )
-            }
-
-            "ojf" -> {
-                val simp = simplificationStateProvider()
-                listOf(
-                    EnhancedCandidate(
-                        displayText = "[简繁切换]",
-                        commitText = "",
-                        codeHint = if (simp) "当前繁体" else "当前简体",
-                        action = CommitAction.Command(DirectCommandType.TOGGLE_SIMPLIFICATION)
-                    )
-                )
-            }
-
-            "oai" -> {
-                listOf(
-                    EnhancedCandidate(
-                        displayText = "[✍️ AI 帮写]",
-                        commitText = "",
-                        codeHint = "252dp平滑联动",
-                        action = CommitAction.Command(DirectCommandType.OPEN_HELP_ME_WRITE)
-                    )
-                )
-            }
-
-            "odz" -> {
+            "sj" -> return formatTimeCandidates(zdt, nowMillis)
+            "fi" -> return evaluateClipboardReverseLookup()
+            "dz" -> {
                 val singleOn = currentSingleCharMode()
                 val label = if (singleOn) "关闭单字模式" else "开启单字模式"
-                listOf(
+                return listOf(
                     EnhancedCandidate(
                         displayText = label,
                         commitText = "",
-                        codeHint = if (singleOn) "当前仅单字" else "当前字词混排",
+                        codeHint = if (singleOn) "/dz · 当前仅单字" else "/dz · 当前字词混排",
                         action = CommitAction.Command(DirectCommandType.TOGGLE_SINGLE_CHAR_MODE)
                     )
                 )
             }
-
-            else -> emptyList()
+            "ai" -> {
+                return listOf(
+                    EnhancedCandidate(
+                        displayText = "[💡 问 AI]",
+                        commitText = "",
+                        codeHint = "/ai · 随手问 AI",
+                        action = CommitAction.Command(DirectCommandType.OPEN_ASK_AI)
+                    )
+                )
+            }
+            "jc" -> {
+                return listOf(
+                    EnhancedCandidate(
+                        displayText = "[快捷造词]",
+                        commitText = "",
+                        codeHint = "/jc · 添加用户词条",
+                        action = CommitAction.Command(DirectCommandType.OPEN_QUICK_ADD_WORD)
+                    )
+                )
+            }
+            "ul" -> {
+                return listOf(
+                    EnhancedCandidate(
+                        displayText = "[⚡ 双检展开]",
+                        commitText = "",
+                        codeHint = "/ul · 触发上下文双检索",
+                        action = CommitAction.Command(DirectCommandType.TRIGGER_DUAL_LOOKUP, "ocul")
+                    )
+                )
+            }
         }
+
+        if (!includePrefixHints) return emptyList()
+
+        val hints = ArrayList<EnhancedCandidate>()
+        for (code in SLASH_GLOBAL_BUILTIN_CODES) {
+            if (!code.startsWith(clean)) continue
+            val first = evaluateSlashGlobalBuiltin(
+                query = code,
+                nowMillis = nowMillis,
+                dateOffsetDays = if (code == "rq") dateOffsetDays else 0,
+                includePrefixHints = false
+            ).firstOrNull() ?: continue
+            hints.add(
+                first.copy(
+                    codeHint = if (first.codeHint.startsWith("/")) first.codeHint else "/$code"
+                )
+            )
+        }
+        return hints
+    }
+
+    @JvmOverloads
+    fun evaluateSlashUserCommands(
+        query: String,
+        nowMillis: Long = SystemClockProvider.nowMs(),
+        includePrefix: Boolean = true,
+        dateOffsetDays: Int = 0
+    ): List<EnhancedCandidate> {
+        val reg = userCommandRegistry ?: return emptyList()
+        val matched = reg.matchSlashCommands(
+            query = query,
+            schemaId = currentSchemaId(),
+            includePrefix = includePrefix
+        )
+        if (matched.isEmpty()) return emptyList()
+        val clip = runCatching { clipboardReader() }.getOrDefault("")
+        val last = currentLastCommittedText()
+        val incognito = isIncognito()
+        return matched.mapNotNull { cmd ->
+            if (!userCommandFilter(cmd)) return@mapNotNull null
+            reg.buildCandidate(
+                command = cmd,
+                nowMillis = nowMillis,
+                clipboardText = clip,
+                lastCommittedText = last,
+                incognito = incognito,
+                zoneId = zoneId,
+                codePrefixHint = "/",
+                dateOffsetDays = if (cmd.code == "rq" || cmd.code == "orq") dateOffsetDays else 0
+            )
+        }
+    }
+
+    fun evaluateClipboardReverseLookup(): List<EnhancedCandidate> {
+        val clip = clipboardReader().trim()
+        val hanziList = Utf8Safety.extractHanziCodePoints(clip, limit = 12)
+        return if (hanziList.isEmpty()) {
+            listOf(
+                EnhancedCandidate(
+                    displayText = "[剪贴板无待查汉字]",
+                    commitText = "",
+                    codeHint = "反查",
+                    action = CommitAction.PlainText("")
+                )
+            )
+        } else {
+            hanziList.map { ch ->
+                val codes = reverseLookupMap[ch].orEmpty()
+                val joined = if (codes.isNotEmpty()) codes.joinToString("/") else "未收录"
+                val primaryCode = codes.firstOrNull().orEmpty()
+                EnhancedCandidate(
+                    displayText = "[$ch: $joined]",
+                    commitText = primaryCode,
+                    codeHint = "点选复制编码",
+                    action = if (primaryCode.isNotEmpty()) {
+                        CommitAction.CopyToClipboard(
+                            text = primaryCode,
+                            toastMessage = "✓ 已复制「$ch」编码: $primaryCode"
+                        )
+                    } else {
+                        CommitAction.PlainText("")
+                    }
+                )
+            }
+        }
+    }
+
+    private fun formatTimeCandidates(zdt: ZonedDateTime, nowMillis: Long): List<EnhancedCandidate> {
+        val hm = zdt.format(HM_FMT)
+        val hmsCn = zdt.format(HMS_CN_FMT)
+        val unixSec = (nowMillis / 1000L).toString()
+        return listOf(
+            EnhancedCandidate(displayText = hm, commitText = hm),
+            EnhancedCandidate(displayText = hmsCn, commitText = hmsCn),
+            EnhancedCandidate(displayText = unixSec, commitText = unixSec, codeHint = "时间戳")
+        )
     }
 
     private fun formatDateCandidates(baseDate: LocalDate, dateOffsetDays: Int = 0): List<EnhancedCandidate> {
@@ -427,9 +842,80 @@ class DirectCommandEngine(
         internal val DEFAULT_SCHEMA_ID_PROVIDER: () -> String = { "flypy" }
         internal val DEFAULT_SINGLE_CHAR_PROVIDER: () -> Boolean = { false }
         internal val DEFAULT_DATE_PROVIDER: () -> LocalDate = { LocalDate.now() }
+        internal val DEFAULT_ALLOW_ALPHA_PROVIDER: () -> Boolean = { false }
+        internal val DEFAULT_LAST_COMMITTED_PROVIDER: () -> String = { "" }
+        internal val DEFAULT_INCOGNITO_PROVIDER: () -> Boolean = { false }
 
         val DIRECT_COMMAND_CODES = setOf(
-            "orq", "ouj", "ofi", "oqm", "ovy", "ojf", "oai", "odz"
+            "orq", "ouj", "ofi", "oqm", "ovy", "ojf", "oai", "odz", "ojc", "oiu"
+        )
+
+        val SLASH_GLOBAL_BUILTIN_CODES = listOf(
+            "rq", "nl", "sj", "fi", "dz", "ai", "jc"
+        )
+
+        /**
+         * Xiaohe Flypy (`flypy`-only) key-to-component root quick reference (`oba..obz`).
+         */
+        val XIAOHE_COMPONENT_ROOTS: Map<Char, String> = mapOf(
+            'a' to "匚 厂 𠂊 虍",
+            'b' to "阝(左) 卩 勹 癶 疒",
+            'c' to "艹 寸 车 虫 辰 采 彳",
+            'd' to "丶 刀 刂 丁 歹 斗 豆 鼎",
+            'e' to "彐 彑 衤 阝(右) 儿 耳",
+            'f' to "丰 夫 方 缶 父 甫 阝",
+            'g' to "广 弓 戈 瓜 鬼 骨 艮",
+            'h' to "禾 火 灬 户 虎 虍 黑",
+            'i' to "氵 冫 厂 彳 虫",
+            'j' to "钅 斤 巾 几 己 见 臼 角",
+            'k' to "口 囗 凵",
+            'l' to "亻 力 立 龙 鹿 卤 耒",
+            'm' to "木 目 马 门 米 皿 矛 毛",
+            'n' to "女 鸟 牛 牜 廿 农 乃",
+            'o' to "囗 口 广 宀 穴",
+            'p' to "丿 攵 攴 片 皮 疋 殳",
+            'q' to "犭 欠 气 青 齐 且 七",
+            'r' to "人 亻 入 日 曰 肉 ⺼",
+            's' to "纟 糸 尸 示 礻 石 矢 舌 鼠 巳",
+            't' to "扌 土 士 田 亠 ⺮ 竹",
+            'u' to "讠 言 氵 水 山 尸 示 礻 石 手 扌 矢 舌 鼠",
+            'v' to "⺮ 竹 舟 爪 爫 隹 止 至 耂 走 足 豸",
+            'w' to "王 瓦 韦 文 戊 勿 兀 亡 罒",
+            'x' to "忄 心 ⺗ 辛 穴 夕 血 廴 辶 彐 匚",
+            'y' to "讠 又 幺 弋 业 羊 ⺶ 羽 月 ⺝ 鱼 雨 衣 衤 酉 页 音",
+            'z' to "辶 廴 子 孑 卩 阝 爪 爫 自 走 足 豸"
+        )
+
+        /**
+         * Xiaohe Flypy (`flypy`-only) key-to-small-character root quick reference (`oxa..oxz`).
+         */
+        val XIAOHE_SMALL_CHAR_ROOTS: Map<Char, String> = mapOf(
+            'a' to "凹 敖",
+            'b' to "巴 白 百 办 半 包 北 本 必 边 卜 不",
+            'c' to "才 册 叉 产 厂 车 臣 辰 成 承 虫 出 串 川 寸",
+            'd' to "大 歹 丹 刀 电 丁 东 冬 斗 豆 盾",
+            'e' to "尔 耳 而 儿 二",
+            'f' to "乏 反 方 飞 非 丰 夫 弗 甫 父",
+            'g' to "干 甘 戈 艮 工 弓 公 广 鬼 龟 果",
+            'h' to "亥 禾 黑 户 互 华 化 火",
+            'i' to "尺 斥 赤 虫 出 串 川 垂",
+            'j' to "几 己 夹 甲 见 巾 斤 井 九 久 臼 巨",
+            'k' to "卡 开 亢 考 口",
+            'l' to "来 乐 离 里 力 立 良 两 了 龙 鹿 卵",
+            'm' to "马 买 矛 毛 么 门 米 免 面 民 皿 母 木 目",
+            'n' to "乃 廿 鸟 牛 农 女",
+            'o' to "凹 毌 殴",
+            'p' to "匕 皮 片 平 乒 乓 甫 攴",
+            'q' to "七 齐 气 千 欠 且 丘 求 曲 犬",
+            'r' to "冉 人 壬 刃 日 肉 入",
+            's' to "册 丧 桑 色 巳 四 肃 素 司 丝 死",
+            't' to "太 天 田 土 兔 屯",
+            'u' to "山 上 少 舌 申 身 升 生 尸 失 师 十 石 矢 世 事 氏 示 手 守 首 书 束 水 顺",
+            'v' to "丈 兆 折 者 正 之 支 只 止 至 制 中 舟 州 朱 竹 主 专 爪 子 自",
+            'w' to "瓦 丸 万 亡 王 韦 为 未 卫 文 乌 无 五 午 戊 勿",
+            'x' to "夕 西 习 下 乡 小 心 辛 兄 血 熏",
+            'y' to "丫 牙 亚 严 央 羊 夭 业 页 一 衣 义 亦 弋 易 乙 已 以 音 尹 永 用 尤 由 酉 又 于 与 予 羽 雨 玉 元 月 云",
+            'z' to "匝 乍 占 丈 兆 折 者 正 之 支 只 止 至 中 舟 主 专 爪 子 自 走 足 卒"
         )
 
         private val CN_DATE_FMT = DateTimeFormatter.ofPattern("yyyy年MM月dd日", Locale.CHINA)

@@ -65,13 +65,16 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.typefree.ime.data.AppSettings
+import com.typefree.ime.data.ExpressionTab
 import com.typefree.ime.data.ToneStyle
+import com.typefree.ime.data.TopBarToolIds
 import com.typefree.ime.diagnostics.ImeDiagnosticLogger
 import com.typefree.ime.i18n.AppLang
 import com.typefree.ime.i18n.AppStrings
 import com.typefree.ime.i18n.LocalAppLanguage
 import com.typefree.ime.i18n.tr
 import com.typefree.ime.ime.ImeLogic
+import com.typefree.ime.ime.ImeUiAction
 import com.typefree.ime.ime.ImeUiState
 import com.typefree.ime.ime.autofill.InflatedInlineChip
 import java.util.IdentityHashMap
@@ -345,7 +348,8 @@ fun TypeFreeTopBar(
     onDismissInlineAutofill: () -> Unit = {},
     isNumberLayerActive: Boolean = false,
     isNineGridNumberPad: Boolean = false,
-    onSelectNineGridNumberPad: (Boolean) -> Unit = {}
+    onSelectNineGridNumberPad: (Boolean) -> Unit = {},
+    onAction: (ImeUiAction) -> Unit = {}
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
     val appLang = LocalAppLanguage.current
@@ -453,6 +457,15 @@ fun TypeFreeTopBar(
             .fillMaxWidth()
             .height(metrics.topBarHeight)
     ) {
+        if (uiState.isToolPanelOpen && (uiState.isToolPanelTextEditExpanded || uiState.isToolPanelHeightExpanded)) {
+            ToolPanelSubViewTopBarHeader(
+                uiState = uiState,
+                onCloseToolPanel = onToggleToolPanel,
+                onAction = onAction
+            )
+            return@BoxWithConstraints
+        }
+
         if (isNumberLayerActive && !uiState.isFlypyComposing && !uiState.isToolPanelOpen) {
             val isUltraNarrow = maxWidth < 300.dp
             Box(
@@ -556,6 +569,7 @@ fun TypeFreeTopBar(
         }
         val showClipboardBtn = qwertyPlan?.showClipboardIconButton ?: slotState.showClipboardButton
         val allowInlineBanner = qwertyPlan?.showLeftInlineBanner ?: true
+        val leftTools = remember(settings.topBarLeftToolsCsv) { settings.resolvedTopBarLeftTools() }
 
         Row(
             modifier = Modifier
@@ -597,18 +611,58 @@ fun TypeFreeTopBar(
                 onClick = onToggleToolPanel
             )
 
-            // 1. Always-visible Undo button when undoSnapshot != null (never swallowed by freshClip!)
-            if (slotState.showUndoButton) {
-                TopBarUndoIconButton(onClick = onPerformUndo)
+            // 1. Stationary Left Shortcut Slots (defaults to [clipboard], never shifted when Undo pops in)
+            leftTools.forEach { toolId ->
+                when (toolId) {
+                    TopBarToolIds.CLIPBOARD -> if (showClipboardBtn) {
+                        TopBarClipboardIconButton(
+                            isOpen = uiState.isClipboardOpen,
+                            hasFreshClip = freshClip != null,
+                            onClick = onToggleClipboard
+                        )
+                    }
+                    TopBarToolIds.EMOJI -> TopBarPinnedToolIconButton(
+                        icon = TypeFreeIcons.EmojiSmile,
+                        contentDesc = tr("表情符号", "Emoji", "表情符號"),
+                        active = uiState.isExpressionPanelOpen,
+                        onClick = { onAction(ImeUiAction.OpenExpressionPanel(ExpressionTab.EMOJI)) }
+                    )
+                    TopBarToolIds.TEXT_EDIT -> TopBarPinnedToolIconButton(
+                        icon = TypeFreeIcons.TextCursorEdit,
+                        contentDesc = tr("文本编辑", "Text Edit", "文字編輯"),
+                        active = uiState.isToolPanelOpen && uiState.isToolPanelTextEditExpanded,
+                        onClick = { onAction(ImeUiAction.ToggleToolPanelTextEdit) }
+                    )
+                    TopBarToolIds.INCOGNITO -> TopBarPinnedToolIconButton(
+                        icon = TypeFreeIcons.IncognitoMask,
+                        contentDesc = tr("无痕模式", "Incognito", "無痕模式"),
+                        active = uiState.isIncognitoMode || settings.manualIncognitoMode,
+                        onClick = onToggleManualIncognito
+                    )
+                    TopBarToolIds.WHISPER -> TopBarPinnedToolIconButton(
+                        icon = TypeFreeIcons.WhisperWave,
+                        contentDesc = tr("轻声模式", "Whisper", "輕聲模式"),
+                        active = settings.whisperModeEnabled,
+                        onClick = { onAction(ImeUiAction.ToggleWhisperMode) }
+                    )
+                    TopBarToolIds.SCHEME -> TopBarPinnedToolIconButton(
+                        icon = TypeFreeIcons.KeyboardGrid,
+                        contentDesc = tr("输入方案", "Scheme", "輸入方案"),
+                        active = false,
+                        onClick = { onAction(ImeUiAction.CycleInputScheme) }
+                    )
+                    TopBarToolIds.ADJUST -> TopBarPinnedToolIconButton(
+                        icon = TypeFreeIcons.Tune,
+                        contentDesc = tr("键盘调节", "Adjust", "鍵盤調節"),
+                        active = uiState.isInlineResizeActive || uiState.isToolPanelHeightExpanded,
+                        onClick = { onAction(ImeUiAction.OpenTopBarAdjust) }
+                    )
+                }
             }
 
-            // 2. Permanent 1-Tap 26.dp Clipboard Button ([📋]) with green badge dot on fresh clip
-            if (showClipboardBtn) {
-                TopBarClipboardIconButton(
-                    isOpen = uiState.isClipboardOpen,
-                    hasFreshClip = freshClip != null,
-                    onClick = onToggleClipboard
-                )
+            // 2. Always-visible Undo button when undoSnapshot != null (never swallowed by freshClip!)
+            if (slotState.showUndoButton) {
+                TopBarUndoIconButton(onClick = onPerformUndo)
             }
 
             // In VOICE / TRANSLATE / ToolPanel mode, render [✍️ 帮写/改写] on the left
@@ -1993,5 +2047,218 @@ private object Api30InlineAutofillViewHost {
                 }
             }
         )
+    }
+}
+@Composable
+private fun TopBarPinnedToolIconButton(
+    icon: ImageVector? = null,
+    glyph: String? = null,
+    contentDesc: String,
+    active: Boolean,
+    onClick: () -> Unit
+) {
+    val palette = LocalTypeFreeKeyboardPalette.current
+    val activeTint = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+    Box(
+        modifier = Modifier
+            .requiredSize(26.dp)
+            .clip(CircleShape)
+            .background(if (active) TypeFreeEmerald.copy(alpha = 0.16f) else palette.keyCapBg)
+            .border(1.dp, if (active) TypeFreeEmerald.copy(alpha = 0.6f) else palette.keyBorder, CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDesc,
+                tint = if (active) activeTint else palette.keyTextPrimary,
+                modifier = Modifier.size(13.5.dp)
+            )
+        } else if (glyph != null) {
+            Text(
+                text = glyph,
+                color = if (active) activeTint else palette.keyTextPrimary,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun ToolPanelSubViewTopBarHeader(
+    uiState: ImeUiState,
+    onCloseToolPanel: () -> Unit,
+    onAction: (ImeUiAction) -> Unit
+) {
+    val palette = LocalTypeFreeKeyboardPalette.current
+    if (uiState.isToolPanelTextEditExpanded) {
+        val activeAccent = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+        val toastText = uiState.quickActionToast?.takeIf { it.isNotBlank() }
+        val isSelectHighlighted = uiState.isTextEditSelectionMode || uiState.textEditSelectedCharCount > 0
+        val statusText = when {
+            toastText != null -> toastText
+            uiState.textEditSelectedCharCount > 0 -> tr(
+                "已选 ${uiState.textEditSelectedCharCount} 字",
+                "${uiState.textEditSelectedCharCount} sel",
+                "已選 ${uiState.textEditSelectedCharCount} 字"
+            )
+            uiState.isTextEditSelectionMode -> tr("选择模式", "Select Mode", "選擇模式")
+            else -> tr("移动光标", "Move Cursor", "移動游標")
+        }
+        val useEmeraldPill = toastText == null && isSelectHighlighted
+        val pillBg = when {
+            toastText != null -> palette.capsuleSelectedBg
+            useEmeraldPill -> TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
+            else -> palette.capsuleTrackBg
+        }
+        val pillBorder = when {
+            useEmeraldPill -> TypeFreeEmerald.copy(alpha = 0.65f)
+            else -> palette.keyBorder
+        }
+        val pillFg = when {
+            toastText != null -> palette.keyTextPrimary
+            useEmeraldPill -> activeAccent
+            else -> palette.keyTextMuted
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .requiredSize(26.dp)
+                        .clip(CircleShape)
+                        .background(palette.keyCapBg)
+                        .border(1.dp, palette.keyBorder, CircleShape)
+                        .clickable { onAction(ImeUiAction.ToggleToolPanelTextEdit) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = TypeFreeIcons.ChevronLeft,
+                        contentDescription = tr("返回上一级", "Back", "返回上一層"),
+                        tint = palette.keyTextPrimary,
+                        modifier = Modifier.size(13.5.dp)
+                    )
+                }
+
+                Text(
+                    text = tr("文本编辑", "Text Edit", "文字編輯"),
+                    color = palette.keyTextPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
+                )
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .height(23.dp)
+                        .clip(RoundedCornerShape(11.5.dp))
+                        .background(pillBg)
+                        .border(0.8.dp, pillBorder, RoundedCornerShape(11.5.dp))
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = statusText,
+                        color = pillFg,
+                        fontSize = 10.5.sp,
+                        fontWeight = if (useEmeraldPill || toastText != null) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(6.dp))
+
+            Box(
+                modifier = Modifier
+                    .height(26.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(palette.keyCapBg)
+                    .border(1.dp, palette.keyBorder, RoundedCornerShape(13.dp))
+                    .clickable(onClick = onCloseToolPanel)
+                    .padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = tr("返回", "Back", "返回"),
+                    color = palette.keyTextPrimary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+        }
+        return
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .requiredSize(26.dp)
+                    .clip(CircleShape)
+                    .background(palette.keyCapBg)
+                    .border(1.dp, palette.keyBorder, CircleShape)
+                    .clickable { onAction(ImeUiAction.ToggleToolPanelHeight) },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = TypeFreeIcons.ChevronLeft,
+                    contentDescription = tr("返回上一级", "Back", "返回上一層"),
+                    tint = palette.keyTextPrimary,
+                    modifier = Modifier.size(13.5.dp)
+                )
+            }
+
+            Text(
+                text = tr("键盘调节", "Keyboard Size", "鍵盤調節"),
+                color = palette.keyTextPrimary,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .requiredSize(28.dp)
+                .clip(CircleShape)
+                .background(palette.capsuleSelectedBg)
+                .border(1.dp, palette.keyBorder, CircleShape)
+                .clickable(onClick = onCloseToolPanel),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = TypeFreeIcons.Close,
+                contentDescription = tr("关闭面板", "Close", "關閉面板"),
+                tint = palette.keyTextPrimary,
+                modifier = Modifier.size(14.dp)
+            )
+        }
     }
 }

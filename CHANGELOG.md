@@ -4,6 +4,35 @@ All notable releases of **TypeFree** are documented here. For binary downloads a
 
 ---
 
+## v4.0.9
+
+- **Settings UI Overhaul, Instant Search, Inline Dual-Edge Resize & 123/Symbol/Emoji Redesign (Shared Open-Source Core & Official Full Edition)**
+  - Overhauled Android settings layout across Keyboard, Voice & AI, API Pipeline, Clipboard & Phrases, Local/Cloud Snapshots, Offline Models, and unified visual Quick Symbols + Gestures, plus global instant Settings Search (Chinese, pinyin initials, and feature keywords).
+  - Added WeChat-style inline dual-edge continuous keyboard height (`85%..125%`, default `108%`) and bottom-lift (`0..64dp`, default `36dp`) resize overlay with fixed outer stage anti-jitter.
+  - Redesigned horizontal and 9-grid `123` number panels with dedicated split Emoji (Emoji + Kaomoji) and categorized Symbol panels, restored regular T9 letter weight, added official `wechat-split-symbol-emoji` layout, customizable spacebar side symbols, dedicated Text-Edit tool panel, inline preedit (QQ compatible), and per-rule toggles for 28 safe full-Pinyin typo corrections.
+- **Desktop-Aligned Mobile Direct Commands & Unified Theme Spec (Shared Core & Full Edition)**
+  - Aligned mobile direct commands with the desktop registry (multiline `$cmd(...)` templates, `ddcmd` editor action sequences, safe URL actions, same-code multi-command preservation, and management UI / batch import detection).
+  - Unified cross-platform `.tftheme.json` / `.tfpack` / `TF2:` spec (`desktop` candidate window extension) and synced the official Bazaar snapshot to 24 themes, 7 layouts, and 6 open-source schemas.
+- **Clock-Skew-Safe Tombstone Incremental Sync (Official Full Edition)**
+  - Upgraded WebDAV and LAN sync with field-level LWW, a content tombstone ledger, local/cloud rolling encrypted snapshots, and clock-skew protection so cross-device deletions stay deleted without stale-peer resurrection.
+
+---
+
+## v4.0.8
+
+- **T9 Long-Sentence Smoothness, 1,200-Candidate Pagination & T9 Slash Commands (Shared Open-Source Core & Official Full Edition)**
+  - Expanded candidate grid pagination from a fixed 60-item ceiling to 80 initial + 80-item steps up to 1,200 candidates (`祎` and other lower-frequency homophones now reachable), auto-resetting to compact window on collapse.
+  - Tuned T9 octagram beam width, expanded `spelling_hints` to 64, eliminated redundant JNI `getContext` calls, and added reversible 28-digit sliding clause checkpoints plus 3-tier progressive Backspace acceleration (`1 -> 3 -> 8` chars/tick while composing).
+  - Enabled T9 numeric `/77` (`/rq`), `/75` (`/sj`), `/65` (`/nl`), `/97` (`/xq`), `/24` (`/ai`) and custom snippet digit matching.
+- **41448 Big Charset, Single-Tap `/` Menu, 4-Format Batch Phrases & R8 APK Slimming (Shared Core & Full Edition)**
+  - Added on-demand `41448` big charset download/uninstall and 3-tier grammar model comparison (including Wanxiang LTS direct mirror) in onboarding and lexicon settings.
+  - Added single-key `/` discovery menu, dynamic template variables (`{{date}}`, `{{time}}`, `{{lunar}}`, `{{clipboard}}`, `{{cursor}}`), starter phrase packs, redesigned Common Phrases toolbar, and auto-detected 4-format batch phrase import/export (TSV, Rime, JSON, CSV).
+  - Added native PangIME context-trigger dark dicts, `ocul` dual-lookup, `shadow.yaml` disambiguation, flicker-free LCP prefix replacement, Unicode Emoji 18.0, toggleable full-Pinyin typo correction, GitHub Issues `#31/#35/#36/#54/#56/#58/#60` fixes, and AGP 8.10.1 + R8 optimization (~10 MB smaller APK).
+- **QR Full Lossless Sync & `.tfsync` Coverage Completion (Official Full Edition)**
+  - Closed `.tfsync` gaps for Rime user/pinned/blocked rules and custom themes/layouts, and added chunked mTLS LAN full lossless migration after QR pairing.
+
+---
+
 ## v4.0.7
 
 - **Floating Voice Capsule 2.0 UX Overhaul (Shared Open-Source Core & Official Full Edition)**

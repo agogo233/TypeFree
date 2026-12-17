@@ -1,7 +1,8 @@
 package com.typefree.ime.ime.flypy
 
+import com.typefree.core.ime.coordinator.DirectCommandType
 import com.typefree.ime.data.SnippetEntry
-import com.typefree.ime.data.SnippetMatcher
+import com.typefree.ime.ime.engine.CandidateMerger
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -14,7 +15,13 @@ sealed interface FlypyAction {
     /** Commits [committed] to the host editor; if [remainComposing] is true, a new code is already active. */
     data class CommitText(
         val committed: String,
-        val remainComposing: Boolean = false
+        val remainComposing: Boolean = false,
+        val cursorLeftOffset: Int = 0
+    ) : FlypyAction
+
+    /** Dispatches an IME direct command (e.g. `/ai`, `/jc`) from the slash quick menu. */
+    data class Command(
+        val commandType: DirectCommandType
     ) : FlypyAction
 }
 
@@ -30,7 +37,9 @@ sealed interface FlypyAction {
  * - Shift clear-code (`有码清码`) & Enter raw-code commit (`回车上屏编码`)
  */
 class FlypyEngine(
-    initialDictionary: FlypyDictionary = FlypyDictionary.empty()
+    initialDictionary: FlypyDictionary = FlypyDictionary.empty(),
+    var clipboardReader: () -> String = { "" },
+    var incognitoProvider: () -> Boolean = { false }
 ) {
 
     var dictionary: FlypyDictionary = initialDictionary
@@ -63,11 +72,7 @@ class FlypyEngine(
     }
 
     fun updateSnippets(snippets: List<SnippetEntry>, nowMillis: Long = System.currentTimeMillis()) {
-        customSnippets = snippets.mapNotNull { entry ->
-            if (!entry.enabled || entry.content.isBlank()) return@mapNotNull null
-            val normCode = SnippetMatcher.normalizeFlypyCode(entry.flypyCode)
-            if (normCode.isEmpty()) null else entry.copy(flypyCode = normCode)
-        }
+        customSnippets = CandidateMerger.normalizeSnippets(snippets)
         if (composingCode.isNotEmpty()) {
             candidates = resolveCandidates(composingCode, nowMillis)
         }
@@ -96,10 +101,17 @@ class FlypyEngine(
     }
 
     fun selectCandidate(index: Int): FlypyAction {
-        val picked = candidates.getOrNull(index)?.text ?: return FlypyAction.ConsumedComposing
+        val picked = candidates.getOrNull(index) ?: return FlypyAction.ConsumedComposing
         resetComposing()
-        lastCommittedText = picked
-        return FlypyAction.CommitText(picked, remainComposing = false)
+        if (picked.directCommand != null) {
+            return FlypyAction.Command(picked.directCommand)
+        }
+        lastCommittedText = picked.text
+        return FlypyAction.CommitText(
+            committed = picked.text,
+            remainComposing = false,
+            cursorLeftOffset = picked.cursorLeftOffset
+        )
     }
 
     fun onBackspace(nowMillis: Long = System.currentTimeMillis()): Boolean {
@@ -122,11 +134,15 @@ class FlypyEngine(
             lastCommittedText = "/"
             return FlypyAction.CommitText("/", remainComposing = false)
         }
-        val top = candidates.firstOrNull()?.text
+        val top = candidates.firstOrNull()
         resetComposing()
         return if (top != null) {
-            lastCommittedText = top
-            FlypyAction.CommitText(top, remainComposing = false)
+            if (top.directCommand != null) {
+                FlypyAction.Command(top.directCommand)
+            } else {
+                lastCommittedText = top.text
+                FlypyAction.CommitText(top.text, remainComposing = false, cursorLeftOffset = top.cursorLeftOffset)
+            }
         } else {
             // Empty code (`空码`): clear composing without inserting an unwanted space
             FlypyAction.ConsumedComposing
@@ -344,10 +360,14 @@ class FlypyEngine(
             val hasMoreSnippet = hasCustomSnippetContinuation(nextCode)
             return when {
                 nextCands.size == 1 && !hasMoreSnippet -> {
-                    val committed = nextCands[0].text
+                    val only = nextCands[0]
                     resetComposing()
-                    lastCommittedText = committed
-                    FlypyAction.CommitText(committed, remainComposing = false)
+                    if (only.directCommand != null) {
+                        FlypyAction.Command(only.directCommand)
+                    } else {
+                        lastCommittedText = only.text
+                        FlypyAction.CommitText(only.text, remainComposing = false, cursorLeftOffset = only.cursorLeftOffset)
+                    }
                 }
                 nextCands.isEmpty() && !hasMoreSnippet -> {
                     if (composingCode == ";") {
@@ -441,9 +461,11 @@ class FlypyEngine(
             is FlypyAction.CommitText -> {
                 FlypyAction.CommitText(
                     committed = pushed + follow.committed,
-                    remainComposing = follow.remainComposing
+                    remainComposing = follow.remainComposing,
+                    cursorLeftOffset = follow.cursorLeftOffset
                 )
             }
+            is FlypyAction.Command -> follow
             FlypyAction.ConsumedComposing -> {
                 if (pushed.isNotEmpty()) {
                     FlypyAction.CommitText(committed = pushed, remainComposing = isComposing)
@@ -459,34 +481,40 @@ class FlypyEngine(
             return dictionary.queryWildcard(code)
         }
 
-        val exactSnippets = customSnippets
-            .filter { it.flypyCode == code }
-            .map { entry ->
-                val hint = entry.title.trim().take(6).let { if (it.isNotEmpty()) "⚡$it" else "⚡短语" }
-                FlypyCandidate(text = entry.content, codeHint = hint)
-            }
-
-        val prefixSnippets = if (code == "/") {
-            customSnippets
-                .filter { it.flypyCode.startsWith("/") }
-                .map { entry ->
-                    val label = entry.title.trim().take(6)
-                    val hint = if (label.isNotEmpty()) "${entry.flypyCode} $label" else entry.flypyCode
-                    FlypyCandidate(text = entry.content, codeHint = hint)
-                }
-        } else if ((code.startsWith("/") || code.startsWith(";")) && code.length >= 2) {
-            customSnippets
-                .filter { it.flypyCode.length > code.length && it.flypyCode.startsWith(code) }
-                .map { entry ->
-                    FlypyCandidate(text = entry.content, codeHint = entry.flypyCode)
-                }
-        } else {
-            emptyList()
-        }
+        val incognito = runCatching { incognitoProvider() }.getOrDefault(false)
+        val clipText = if (incognito) "" else runCatching { clipboardReader() }.getOrDefault("")
 
         if (code.startsWith("/")) {
-            return exactSnippets + prefixSnippets
+            return CandidateMerger.mergeCandidates(
+                rawCode = code,
+                engineCandidates = emptyList(),
+                normalizedSnippets = customSnippets,
+                lastCommittedText = lastCommittedText,
+                nowMillis = nowMillis,
+                includeBuiltInQuickSymbols = false,
+                clipboardText = clipText,
+                incognito = incognito
+            )
         }
+
+        val exactSnippets = CandidateMerger.exactSnippetsForCode(
+            code = code,
+            normalizedSnippets = customSnippets,
+            nowMillis = nowMillis,
+            allowSlashAlias = (code == "orq" || code == "ouj"),
+            clipboardText = clipText,
+            incognito = incognito,
+            lastCommittedText = lastCommittedText
+        )
+
+        val prefixSnippets = CandidateMerger.prefixSnippetsForCode(
+            code = code,
+            normalizedSnippets = customSnippets,
+            nowMillis = nowMillis,
+            clipboardText = clipText,
+            incognito = incognito,
+            lastCommittedText = lastCommittedText
+        )
 
         if (code == ";f") {
             val repeatList = if (lastCommittedText.isNotEmpty()) {

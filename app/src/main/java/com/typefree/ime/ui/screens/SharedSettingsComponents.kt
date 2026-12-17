@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -53,6 +54,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -69,9 +71,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -89,6 +95,9 @@ import com.typefree.ime.i18n.LocalAppLanguage
 import com.typefree.ime.i18n.tr
 import com.typefree.ime.network.AppUpdateChecker
 import com.typefree.ime.network.UpdateCheckInfo
+import com.typefree.ime.ui.components.ContinuousRoundedCornerShape
+import com.typefree.ime.ui.components.SmoothDisclosure
+import com.typefree.ime.ui.components.TypeFreeSwitch
 import com.typefree.ime.ui.components.TypeFreeIcons
 import com.typefree.ime.ui.theme.LocalTypeFreeKeyboardPalette
 import com.typefree.ime.ui.theme.TypeFreeAmber
@@ -134,10 +143,11 @@ fun PreferenceSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -160,7 +170,7 @@ fun PreferenceSwitchRow(
                 lineHeight = 18.sp
             )
         }
-        Switch(
+        TypeFreeSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange
         )
@@ -168,498 +178,6 @@ fun PreferenceSwitchRow(
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun SlashSnippetsManagementSection(
-    repository: AppRepository,
-    snippets: List<SnippetEntry>
-) {
-    val context = LocalContext.current
-    val appLang = LocalAppLanguage.current
-    var showSnippetDialog by remember { mutableStateOf(false) }
-    var editingSnippet by remember { mutableStateOf<SnippetEntry?>(null) }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    var expandedAll by rememberSaveable { mutableStateOf(false) }
-
-    val filteredSnippets = remember(snippets, searchQuery) {
-        val q = searchQuery.trim()
-        if (q.isEmpty()) {
-            snippets
-        } else {
-            snippets.filter { s ->
-                s.title.contains(q, ignoreCase = true) ||
-                    s.flypyCode.contains(q, ignoreCase = true) ||
-                    s.content.contains(q, ignoreCase = true) ||
-                    s.voiceTriggers.contains(q, ignoreCase = true)
-            }
-        }
-    }
-    val visibleSnippets = if (expandedAll || searchQuery.isNotBlank() || filteredSnippets.size <= 6) {
-        filteredSnippets
-    } else {
-        filteredSnippets.take(6)
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.52f))
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = tr(
-                            "/ 编码短语 (${snippets.count { it.enabled }}/${snippets.size})",
-                            "/ Snippets (${snippets.count { it.enabled }}/${snippets.size})",
-                            "/ 編碼片語 (${snippets.count { it.enabled }}/${snippets.size})"
-                        ),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    FilledTonalButton(
-                        onClick = {
-                            editingSnippet = null
-                            showSnippetDialog = true
-                        },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(tr("新建", "New", "新增"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-                Text(
-                    text = tr(
-                        "空闲态上滑句号（.）出 / 触发短码（如 /sd、/yx），亦可语音口令展开；点击下方卡片可编辑或删除",
-                        "Swipe up on period (.) when idle to type `/` codes (e.g. /sd, /yx) or trigger by voice; tap any card to edit or delete",
-                        "閒置時上滑句號（.）輸入 / 觸發短碼（如 /sd、/yx），亦可語音口令展開；點選下方卡片可編輯或刪除"
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 17.sp
-                )
-
-                if (snippets.size > 4) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        singleLine = true,
-                        placeholder = {
-                            Text(
-                                tr("搜索短码、标题或内容…", "Search code, title, or content…", "搜尋短碼、標題或內容…"),
-                                fontSize = 12.sp
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        },
-                        trailingIcon = if (searchQuery.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = tr("清除", "Clear", "清除"),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        } else null,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                if (snippets.isEmpty()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                repository.updateSettings {
-                                    it.copy(snippets = DefaultPresets.defaultSnippets())
-                                }
-                                Toast.makeText(
-                                    context,
-                                    AppStrings.pick(appLang, "已载入示例短语模板", "Sample snippet templates loaded", "已載入範例片語範本"),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(tr("载入示例短语模板", "Load Sample Snippets", "載入範例片語範本"))
-                        }
-                    }
-                } else if (visibleSnippets.isEmpty()) {
-                    Text(
-                        text = tr(
-                            "未找到匹配「$searchQuery」的编码短语",
-                            "No snippets matching \"$searchQuery\"",
-                            "未找到符合「$searchQuery」的編碼片語"
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 6.dp)
-                    )
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        visibleSnippets.chunked(2).forEach { pair ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                pair.forEach { snip ->
-                                    CompactSnippetGridTile(
-                                        snippet = snip,
-                                        onToggleEnabled = { enabled ->
-                                            repository.updateSettings { curr ->
-                                                curr.copy(
-                                                    snippets = curr.snippets.map {
-                                                        if (it.id == snip.id) it.copy(enabled = enabled) else it
-                                                    }
-                                                )
-                                            }
-                                        },
-                                        onEdit = {
-                                            editingSnippet = snip
-                                            showSnippetDialog = true
-                                        },
-                                        onDelete = {
-                                            repository.updateSettings { curr ->
-                                                curr.copy(snippets = curr.snippets.filterNot { it.id == snip.id })
-                                            }
-                                            Toast.makeText(
-                                                context,
-                                                AppStrings.pick(
-                                                    appLang,
-                                                    "已删除短语「${snip.title}」",
-                                                    "Deleted snippet \"${snip.title}\"",
-                                                    "已刪除片語「${snip.title}」"
-                                                ),
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                if (pair.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-
-                        if (searchQuery.isBlank() && filteredSnippets.size > 6) {
-                            TextButton(
-                                onClick = { expandedAll = !expandedAll },
-                                modifier = Modifier.align(Alignment.CenterHorizontally)
-                            ) {
-                                Text(
-                                    text = if (expandedAll) {
-                                        tr("收起列表", "Collapse", "收起清單")
-                                    } else {
-                                        tr(
-                                            "展开全部 ${filteredSnippets.size} 条短语",
-                                            "Show all ${filteredSnippets.size} snippets",
-                                            "展開全部 ${filteredSnippets.size} 條片語"
-                                        )
-                                    },
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showSnippetDialog) {
-        SharedSnippetEditorDialog(
-            initialSnippet = editingSnippet,
-            onDismiss = { showSnippetDialog = false },
-            onSave = { saved ->
-                repository.updateSettings { curr ->
-                    val exists = curr.snippets.any { it.id == saved.id }
-                    val updated = if (exists) {
-                        curr.snippets.map { if (it.id == saved.id) saved else it }
-                    } else {
-                        listOf(saved) + curr.snippets
-                    }
-                    curr.copy(snippets = updated)
-                }
-                showSnippetDialog = false
-                Toast.makeText(
-                    context,
-                    if (editingSnippet == null) {
-                        AppStrings.pick(appLang, "已新建短语「${saved.title}」", "Created snippet \"${saved.title}\"", "已新增片語「${saved.title}」")
-                    } else {
-                        AppStrings.pick(appLang, "已更新短语「${saved.title}」", "Updated snippet \"${saved.title}\"", "已更新片語「${saved.title}」")
-                    },
-                    Toast.LENGTH_SHORT
-                ).show()
-            }
-        )
-    }
-}
-
-@Composable
-private fun CompactSnippetGridTile(
-    snippet: SnippetEntry,
-    onToggleEnabled: (Boolean) -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val normCode = remember(snippet.flypyCode) {
-        SnippetMatcher.normalizeFlypyCode(snippet.flypyCode)
-    }
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onEdit),
-        shape = RoundedCornerShape(12.dp),
-        color = if (snippet.enabled) {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
-        },
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (snippet.enabled) {
-                TypeFreeEmerald.copy(alpha = 0.45f)
-            } else {
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)
-            }
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = if (snippet.enabled) {
-                        TypeFreeEmerald.copy(alpha = 0.16f)
-                    } else {
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
-                    }
-                ) {
-                    Text(
-                        text = normCode.ifEmpty { tr("语音", "Voice", "語音") },
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        color = if (snippet.enabled) TypeFreeEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = tr("删除短语", "Delete snippet", "刪除片語"),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clickable(onClick = onDelete)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Checkbox(
-                        checked = snippet.enabled,
-                        onCheckedChange = onToggleEnabled,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-            Text(
-                text = snippet.title.ifBlank { normCode.ifEmpty { tr("未命名短语", "Untitled Snippet", "未命名片語") } },
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = if (snippet.enabled) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            )
-            Text(
-                text = snippet.content.replace('\n', ' '),
-                style = MaterialTheme.typography.bodySmall,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun SharedSnippetEntryCard(
-    snippet: SnippetEntry,
-    onToggleEnabled: (Boolean) -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val appLang = LocalAppLanguage.current
-    val voiceList = remember(snippet.voiceTriggers) {
-        SnippetMatcher.parseTriggerList(snippet.voiceTriggers)
-    }
-    val normCode = remember(snippet.flypyCode) {
-        SnippetMatcher.normalizeFlypyCode(snippet.flypyCode)
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (snippet.enabled) {
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.52f)
-            } else {
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-            }
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = snippet.title.ifBlank { tr("未命名短语", "Untitled Snippet", "未命名片語") },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (normCode.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Text(
-                                text = normCode,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-
-                Switch(
-                    checked = snippet.enabled,
-                    onCheckedChange = onToggleEnabled
-                )
-            }
-
-            if (voiceList.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    voiceList.forEach { trig ->
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
-                        ) {
-                            Text(
-                                text = if (appLang == AppLang.EN) "🎙️ \"$trig\"" else "🎙️ 「$trig」",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-            ) {
-                Text(
-                    text = snippet.content,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 4,
-                    modifier = Modifier.padding(10.dp)
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                TextButton(onClick = onEdit) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(tr("编辑", "Edit", "編輯"))
-                }
-                TextButton(onClick = onDelete) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(tr("删除", "Delete", "刪除"), color = MaterialTheme.colorScheme.error)
-                }
-            }
-        }
-    }
-}
-
 @Composable
 fun SharedSnippetEditorDialog(
     initialSnippet: SnippetEntry?,
@@ -682,15 +200,28 @@ fun SharedSnippetEditorDialog(
     } else ""
     val canSave = expandedContent.trim().isNotEmpty()
 
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = TypeFreeEmerald,
+        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.42f),
+        focusedLabelColor = TypeFreeEmerald,
+        cursorColor = TypeFreeEmerald,
+        focusedContainerColor = MaterialTheme.colorScheme.surface,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f)
+    )
+
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = ContinuousRoundedCornerShape(22.dp),
         title = {
             Text(
-                if (initialSnippet == null) {
+                text = if (initialSnippet == null) {
                     tr("新建常用语", "New Common Phrase", "新增常用語")
                 } else {
                     tr("编辑常用语", "Edit Common Phrase", "編輯常用語")
-                }
+                },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
             )
         },
         text = {
@@ -706,19 +237,82 @@ fun SharedSnippetEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 3,
                     maxLines = 6,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = ContinuousRoundedCornerShape(12.dp),
+                    colors = fieldColors,
                     label = { Text(tr("常用语正文 *", "Phrase Content *", "常用語內文 *")) },
-                    placeholder = { Text(tr("输入要点选粘贴或触发上屏的完整内容…", "Enter the full text to paste or expand…", "輸入要點選貼上或觸發上屏的完整內容…")) }
+                    placeholder = { Text(tr("输入常用语内容，可点按下方芯片插入动态变量", "Type phrase text, or tap a chip below for dynamic variables", "輸入常用語內容，可點按下方標籤插入動態變數")) }
                 )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = tr(
+                            "快捷插入动态变量（输出时自动展开）",
+                            "Quick-insert dynamic variables (auto-expanded on output)",
+                            "快捷插入動態變數（輸出時自動展開）"
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val quickVars = listOf(
+                            "{{date}}" to tr("日期", "Date", "日期"),
+                            "{{time}}" to tr("时间", "Time", "時間"),
+                            "{{lunar}}" to tr("农历", "Lunar", "農曆"),
+                            "{{clipboard}}" to tr("剪贴板", "Clipboard", "剪貼簿"),
+                            "{{cursor}}" to tr("光标居中", "Cursor", "游標置中")
+                        )
+                        quickVars.forEach { (token, label) ->
+                            Surface(
+                                modifier = Modifier
+                                    .clip(ContinuousRoundedCornerShape(8.dp))
+                                    .clickable { expandedContent += token },
+                                shape = ContinuousRoundedCornerShape(8.dp),
+                                color = TypeFreeEmerald.copy(alpha = 0.10f),
+                                border = BorderStroke(0.8.dp, TypeFreeEmerald.copy(alpha = 0.34f))
+                            ) {
+                                Text(
+                                    text = "+ $label",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TypeFreeEmerald,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = tr(
+                            "支持 {{date}} / {{time}} / {{lunar}} / {{clipboard}}，{{cursor}} 可定位落位光标；键盘空缓冲敲 / 即可展开常用语菜单。",
+                            "Supports {{date}}, {{time}}, {{lunar}}, {{clipboard}}, and {{cursor}} caret placement; type / on an empty buffer to open the phrase menu.",
+                            "支援 {{date}} / {{time}} / {{lunar}} / {{clipboard}}，{{cursor}} 可定位落位游標；鍵盤空緩衝敲 / 即可展開常用語選單。"
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                        lineHeight = 16.sp
+                    )
+                }
 
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = ContinuousRoundedCornerShape(12.dp),
+                    colors = fieldColors,
                     label = { Text(tr("备注名称（选填）", "Label (optional)", "備註名稱（選填）")) },
-                    placeholder = { Text(tr("如：工作邮箱、默认收货地址", "e.g. Work Email, Shipping Address", "如：工作信箱、預設收件地址")) }
+                    placeholder = { Text(tr("如：工作邮箱、默认收货地址、自定义日期", "e.g. Work Email, Shipping Address, Custom Date", "如：工作信箱、預設收件地址、自訂日期")) }
                 )
 
                 OutlinedTextField(
@@ -726,9 +320,10 @@ fun SharedSnippetEditorDialog(
                     onValueChange = { flypyCode = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    label = { Text(tr("编码快捷码（选填，如 `/yx`、`/dz`）", "Shortcut Code (optional, e.g. `/yx`, `/dz`)", "編碼快捷碼（選填，如 `/yx`、`/dz`）")) },
-                    placeholder = { Text(tr("留空仅在面板点选；填 /yx 后九键敲 /99 也能出", "Leave blank for tap-only; /yx also matches /99 on 9-key", "留空僅在面板點選；填 /yx 後九鍵敲 /99 也能出")) },
+                    shape = ContinuousRoundedCornerShape(12.dp),
+                    colors = fieldColors,
+                    label = { Text(tr("编码快捷码（选填，如 /yx、/rq、/orq）", "Shortcut Code (optional, e.g. /yx, /rq, /orq)", "編碼快捷碼（選填，如 /yx、/rq、/orq）")) },
+                    placeholder = { Text(tr("留空仅在面板点选；填 /rq 或 /orq 可置顶自定义日期格式", "Leave blank for tap-only; /rq or /orq overrides #1 date format", "留空僅在面板點選；填 /rq 或 /orq 可置頂自訂日期格式")) },
                     supportingText = if (normCode.isNotEmpty()) {
                         {
                             val suffix = if (t9Digits.isNotEmpty()) "（九键敲 $t9Digits）" else ""
@@ -742,7 +337,8 @@ fun SharedSnippetEditorDialog(
                     onValueChange = { voiceTriggers = it },
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 2,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = ContinuousRoundedCornerShape(12.dp),
+                    colors = fieldColors,
                     label = { Text(tr("语音触发口令（逗号分隔，选填）", "Voice Triggers (comma-separated, optional)", "語音觸發口令（逗號分隔，選填）")) },
                     placeholder = { Text(tr("如：发我的邮箱, 我的工作邮箱", "e.g. send my email, my work email", "如：發我的信箱, 我的工作信箱")) }
                 )
@@ -751,6 +347,11 @@ fun SharedSnippetEditorDialog(
         confirmButton = {
             Button(
                 enabled = canSave,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = TypeFreeEmerald,
+                    contentColor = Color.White
+                ),
+                shape = ContinuousRoundedCornerShape(10.dp),
                 onClick = {
                     val cleanTitle = title.trim()
                     val base = initialSnippet ?: SnippetEntry(
@@ -770,7 +371,7 @@ fun SharedSnippetEditorDialog(
                     )
                 }
             ) {
-                Text(tr("保存并启用", "Save & Enable", "儲存並啟用"))
+                Text(tr("保存并启用", "Save & Enable", "儲存並啟用"), fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
@@ -940,7 +541,7 @@ fun VoiceHotwordsManagementSection(
                     )
                 }
 
-                Switch(
+                TypeFreeSwitch(
                     checked = settings.autoLearnDictionary,
                     onCheckedChange = { enabled ->
                         repository.updateSettings { it.copy(autoLearnDictionary = enabled) }
@@ -1435,7 +1036,7 @@ private fun SharedHotwordEntryCard(
 
                 if (!isBatchMode) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Switch(checked = entry.enabled, onCheckedChange = onToggleEnabled)
+                        TypeFreeSwitch(checked = entry.enabled, onCheckedChange = onToggleEnabled)
                         IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
                             Icon(imageVector = Icons.Default.Edit, contentDescription = tr("编辑热词", "Edit hotword", "編輯熱詞"), modifier = Modifier.size(18.dp))
                         }
@@ -2271,5 +1872,238 @@ fun openExternalBrowserUrl(context: Context, url: String) {
             ),
             Toast.LENGTH_SHORT
         ).show()
+    }
+}
+
+/**
+ * Clean borderless inset form container (iOS / WeType style) replacing clunky stacked `OutlinedTextField` boxes.
+ */
+@Composable
+fun SoftInsetFormGroup(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f),
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            content()
+        }
+    }
+}
+
+@Composable
+fun SoftInsetFormRow(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String = "",
+    monospace: Boolean = false,
+    isPassword: Boolean = false,
+    showPasswordPlain: Boolean = false,
+    onTogglePasswordVisibility: (() -> Unit)? = null,
+    showBottomDivider: Boolean = false,
+    trailingSlot: (@Composable () -> Unit)? = null
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.width(68.dp)
+            )
+
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (value.isEmpty() && placeholder.isNotEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.52f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 13.sp,
+                        fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default
+                    ),
+                    cursorBrush = SolidColor(TypeFreeEmerald),
+                    visualTransformation = if (isPassword && !showPasswordPlain) {
+                        PasswordVisualTransformation()
+                    } else {
+                        VisualTransformation.None
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            if (isPassword && onTogglePasswordVisibility != null) {
+                Text(
+                    text = if (showPasswordPlain) tr("隐藏", "Hide", "隱藏") else tr("显示", "Show", "顯示"),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = TypeFreeEmerald,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onTogglePasswordVisibility)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                )
+            } else if (trailingSlot != null) {
+                trailingSlot()
+            }
+        }
+        if (showBottomDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 14.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            )
+        }
+    }
+}
+
+@Composable
+fun SoftInsetMultilineInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    maxLines: Int = 3,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f),
+        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 13.dp, vertical = 10.dp),
+            contentAlignment = Alignment.TopStart
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                maxLines = maxLines,
+                textStyle = TextStyle(
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 13.sp
+                ),
+                cursorBrush = SolidColor(TypeFreeEmerald),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+/**
+ * Progressive collapsible settings card that displays a 1-line live status summary on the right when collapsed.
+ */
+@Composable
+fun SummaryCollapsibleCard(
+    title: String,
+    summary: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingBadge: String? = null,
+    content: @Composable () -> Unit
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = ContinuousRoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.42f))
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        if (!leadingBadge.isNullOrBlank()) {
+                            Text(text = leadingBadge, fontSize = 14.sp)
+                        }
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (!expanded && summary.isNotBlank()) {
+                        Text(
+                            text = summary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Text(
+                    text = if (expanded) "▴" else "▸",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            SmoothDisclosure(expanded = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+                    content()
+                }
+            }
+        }
     }
 }

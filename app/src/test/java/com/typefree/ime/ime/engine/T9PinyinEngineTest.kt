@@ -199,4 +199,109 @@ class T9PinyinEngineTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun composingBackspaceAccelerationCurve_andSlidingSplitUnitLogic() {
+        assertEquals(1, com.typefree.ime.ime.ImeLogic.computeComposingBackspaceStep(1))
+        assertEquals(1, com.typefree.ime.ime.ImeLogic.computeComposingBackspaceStep(6))
+        assertEquals(3, com.typefree.ime.ime.ImeLogic.computeComposingBackspaceStep(7))
+        assertEquals(3, com.typefree.ime.ime.ImeLogic.computeComposingBackspaceStep(14))
+        assertEquals(8, com.typefree.ime.ime.ImeLogic.computeComposingBackspaceStep(15))
+        assertEquals(8, com.typefree.ime.ime.ImeLogic.computeComposingBackspaceStep(25))
+
+        // 9 syllables / 28 digits -> freezes leading 4 syllables ("只需要沾" / "944989269426")
+        val split = RimeInputEngine.computeT9LeadingClauseSplit(
+            rawCode = "9449892694267426454894645362",
+            topText = "只需要沾上就行了吗",
+            topComment = "zhi xu yao zhan shang jiu xing le ma"
+        )
+        assertTrue("Expected valid leading clause split on 28-digit T9 buffer", split != null)
+        assertEquals("只需要沾", split!!.frozenText)
+        assertEquals("944989269426", split.frozenRaw)
+        assertEquals("7426454894645362", split.remainingRaw)
+        assertEquals(0, split.consumedLockCount)
+    }
+
+    @Test
+    fun nativeLibrime_t9UltraLong70DigitSlidingWindowAndAcceleratedBackspace() {
+        val bridge = RimeBridge()
+        assumeTrue("Host native librime_jni must be available", bridge.isNativeLoaded)
+
+        val root = Files.createTempDirectory("typefree_t9_70digit_test_").toFile()
+        try {
+            val dm = RimeDataManager(
+                sharedDir = File(root, "shared"),
+                userDir = File(root, "user"),
+                rimeBridge = bridge,
+                appContext = null
+            )
+            assertTrue(dm.deployDefaultSync(InputScheme.RIME_T9_PINYIN) is RimeDeploymentState.Ready)
+
+            val engine = RimeInputEngine(
+                rimeBridge = bridge,
+                initialScheme = InputScheme.RIME_T9_PINYIN,
+                externalEnhancedSchemePredicate = { false }
+            )
+
+            // 2.5x repeats of a 28-digit sentence = 70 continuous T9 digits (exceeding old 64-digit ceiling)
+            val digits70 = "9449892694267426454894645362" + "9449892694267426454894645362" + "54684268426740".dropLast(1)
+            assertEquals(69, digits70.length)
+
+            var maxKeyMs = 0L
+            for (ch in digits70) {
+                val t0 = System.nanoTime()
+                engine.onKey(KeyInput.CharKey(ch))
+                val ms = (System.nanoTime() - t0) / 1_000_000L
+                if (ms > maxKeyMs) maxKeyMs = ms
+                assertTrue(
+                    "Active Rime rawCode must remain bounded (<= 38), got len=${engine.state.value.rawCode.length}",
+                    engine.state.value.rawCode.length <= RimeInputEngine.T9_SLIDING_HARD_CAP_LEN
+                )
+            }
+
+            val after70 = engine.state.value
+            assertTrue(after70.isComposing)
+            assertFalse(
+                "70-digit T9 preedit must not contain raw digit garble: '${after70.preedit}'",
+                after70.preedit.any { it in '2'..'9' }
+            )
+            assertTrue(
+                "70-digit T9 max single-key latency must stay fast (< 120ms), got ${maxKeyMs}ms",
+                maxKeyMs < 120L
+            )
+
+            // Verify expand -> collapse resets candidate fetch window back to compact DEFAULT_PAGE_SIZE
+            engine.requestMoreCandidates(RimeInputEngine.INITIAL_EXPANDED_CANDIDATES)
+            assertEquals(RimeInputEngine.INITIAL_EXPANDED_CANDIDATES, bridge.pageSize)
+            engine.resetCandidateWindowToCompact()
+            assertEquals(RimeInputEngine.DEFAULT_PAGE_SIZE, bridge.pageSize)
+
+            // Simulate holding Backspace with progressive acceleration until completely cleared
+            var ticks = 0
+            val bsStart = System.nanoTime()
+            while (engine.state.value.isComposing && ticks < 40) {
+                ticks++
+                val step = com.typefree.ime.ime.ImeLogic.computeComposingBackspaceStep(ticks)
+                engine.onKey(KeyInput.Backspace(count = step))
+            }
+            val bsTotalMs = (System.nanoTime() - bsStart) / 1_000_000L
+            assertFalse("69-digit T9 buffer must clear completely on accelerated Backspace", engine.state.value.isComposing)
+            assertTrue("Accelerated Backspace should clear 69 digits in <= 20 ticks, took $ticks ticks", ticks <= 20)
+            assertTrue("Accelerated Backspace total engine time must stay < 250ms, took ${bsTotalMs}ms", bsTotalMs < 250L)
+
+            // Re-type 69 digits, tap single Backspace across checkpoint thaw, then commit full sentence via Space
+            for (ch in digits70) {
+                engine.onKey(KeyInput.CharKey(ch))
+            }
+            repeat(18) {
+                engine.onKey(KeyInput.Backspace(count = 1))
+            }
+            assertTrue("Must remain composing with thawed checkpoint digits", engine.state.value.isComposing)
+            val committed = (engine.onKey(KeyInput.Space) as? EngineResult.Commit)?.text.orEmpty()
+            assertTrue("Committed long T9 sentence must have >= 14 Hanzi, got '$committed'", committed.length >= 14)
+            assertFalse(engine.state.value.isComposing)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }

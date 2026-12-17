@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
@@ -19,9 +20,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,9 +42,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -71,7 +72,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -92,6 +92,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.SpanStyle
@@ -110,7 +111,6 @@ import com.typefree.ime.data.HistoryRetention
 import com.typefree.ime.data.ToneStyle
 import com.typefree.ime.data.VoiceIntentMode
 import com.typefree.ime.data.VoiceLatencyTrace
-import com.typefree.ime.data.VoiceTraceStage
 import com.typefree.ime.data.stats.TokenFeatureKeys
 import com.typefree.ime.i18n.AppLang
 import com.typefree.ime.i18n.AppStrings
@@ -123,6 +123,7 @@ import com.typefree.ime.network.VoiceLatencyTraceAssembler
 import com.typefree.ime.ui.components.ContinuousRoundedCornerShape
 import com.typefree.ime.ui.components.RollingDigitCounter
 import com.typefree.ime.ui.components.SmoothDisclosure
+import com.typefree.ime.ui.components.SpringSegmentedControl
 import com.typefree.ime.ui.components.TypeFreeIcons
 import com.typefree.ime.ui.components.springPressScale
 import com.typefree.ime.ui.theme.LocalTypeFreeKeyboardPalette
@@ -211,8 +212,13 @@ private fun formatHistoryChars(chars: Int, lang: AppLang): String {
 fun HistoryScreen(
     repository: AppRepository,
     aiEngine: AiPipelineEngine,
-    initialDateKey: Int? = null
+    initialDateKey: Int? = null,
+    onBack: (() -> Unit)? = null
 ) {
+    if (onBack != null) {
+        BackHandler(onBack = onBack)
+    }
+
     val context = LocalContext.current
     val appLang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
@@ -236,19 +242,6 @@ fun HistoryScreen(
     var activeBusyRecordId by remember { mutableStateOf<String?>(null) }
     var activeBusyLabel by remember { mutableStateOf<String?>(null) }
     var repolishDialogState by remember { mutableStateOf<RepolishDialogState?>(null) }
-
-    val dictateCount = remember(history) {
-        history.count { resolveRecordIntent(it) == VoiceIntentMode.DICTATE }
-    }
-    val writeAndEditCount = remember(history) {
-        history.count {
-            val mode = resolveRecordIntent(it)
-            mode == VoiceIntentMode.HELP_ME_WRITE || mode == VoiceIntentMode.SPEAK_TO_EDIT
-        }
-    }
-    val translateCount = remember(history) {
-        history.count { resolveRecordIntent(it) == VoiceIntentMode.TRANSLATE }
-    }
 
     val filteredHistory = remember(history, searchQuery, selectedFilter, activeDateFilterKey) {
         val q = searchQuery.trim()
@@ -440,455 +433,470 @@ fun HistoryScreen(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        // 1. Official TypeFree History Header
-        item(key = "history_header") {
+        // Seamless Unified Top Bar (painted with background — ZERO status-bar seam / ZERO shadow divider)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+        ) {
+            // Row 1: Back + Title + Count Pill (left) | Retention Dropdown Pill + Clear Icon (right)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = if (onBack != null) 6.dp else 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = 6.dp
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = tr("历史记录", "History", "歷史記錄"),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.ExtraBold
-                )
-
-                if (history.isNotEmpty()) {
-                    OutlinedButton(
-                        onClick = {
-                            alsoResetStats = false
-                            showClearAllConfirm = true
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (onBack != null) {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = tr("返回首页", "Back to Home", "返回首頁"),
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(2.dp))
+                    }
+                    Text(
+                        text = tr("识别历史", "History", "識別歷史"),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(modifier = Modifier.width(7.dp))
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceVariant
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = tr("清空历史", "Clear All", "清空歷史"),
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold
+                            text = "${history.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
                 }
-            }
-        }
 
-        // 2. Official Keep History + Zero Data Retention Privacy Card (Aligned with history_overview.webp)
-        item(key = "history_privacy_retention_card") {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.52f))
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    // Row A: Keep history selector
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                    Box {
+                        Surface(
+                            onClick = { retentionMenuExpanded = true },
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            border = BorderStroke(
+                                0.8.dp,
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                            )
                         ) {
                             Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
                             ) {
-                                Icon(
-                                    imageVector = TypeFreeIcons.History,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(17.dp)
-                                )
                                 Text(
-                                    text = tr("保留周期", "History Retention", "保留週期"),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
+                                    text = AppStrings.historyRetentionLabel(settings.historyRetention, appLang),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.KeyboardArrowDown,
+                                    contentDescription = tr("选择保留周期", "Select retention period", "選擇保留週期"),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
-                            Text(
-                                text = tr(
-                                    "口述与润色历史在当前设备上保留多长时间？",
-                                    "How long should dictation and polish history stay on this device?",
-                                    "口述與潤飾歷史在目前裝置上保留多長時間？"
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
 
-                        Box {
-                            Surface(
-                                onClick = { retentionMenuExpanded = true },
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                border = BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                        DropdownMenu(
+                            expanded = retentionMenuExpanded,
+                            onDismissRequest = { retentionMenuExpanded = false }
+                        ) {
+                            HistoryRetention.entries.forEach { option ->
+                                val selected = settings.historyRetention == option
+                                val optLabel = AppStrings.historyRetentionLabel(option, appLang)
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = optLabel,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    },
+                                    trailingIcon = if (selected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    } else null,
+                                    onClick = {
+                                        retentionMenuExpanded = false
+                                        repository.updateSettings {
+                                            it.copy(historyRetention = option)
+                                        }
+                                        Toast.makeText(
+                                            context,
+                                            AppStrings.pick(
+                                                appLang,
+                                                "历史保留策略已设为：$optLabel",
+                                                "History retention set to: $optLabel",
+                                                "歷史保留策略已設為：$optLabel"
+                                            ),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
                                 )
+                            }
+                        }
+                    }
+
+                    if (history.isNotEmpty()) {
+                        Surface(
+                            onClick = {
+                                alsoResetStats = false
+                                showClearAllConfirm = true
+                            },
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.10f),
+                            border = BorderStroke(
+                                0.8.dp,
+                                MaterialTheme.colorScheme.error.copy(alpha = 0.22f)
+                            )
+                        ) {
+                            Box(
+                                modifier = Modifier.size(30.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = tr("清空历史", "Clear All", "清空歷史"),
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Row 2: Sleek 38dp Single-Line Pill Search Bar
+            if (history.isNotEmpty() || searchQuery.isNotEmpty()) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .height(38.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (searchQuery.isNotEmpty()) {
+                            TypeFreeEmerald.copy(alpha = 0.55f)
+                        } else {
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+                        }
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (searchQuery.isEmpty()) {
+                                Text(
+                                    text = tr(
+                                        "搜索文本、原稿或应用…",
+                                        "Search text, transcript, or app…",
+                                        "搜尋文字、原稿或應用…"
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 13.sp,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                ),
+                                cursorBrush = SolidColor(TypeFreeEmerald),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (searchQuery.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .clickable { searchQuery = "" },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = tr("清除搜索", "Clear search", "清除搜尋"),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Row 3: Unclipped Equal-Width 4-Segment SpringSegmentedControl
+            val filterOptions = listOf(
+                tr("全部", "All", "全部"),
+                tr("口述", "Dictate", "口述"),
+                tr("帮写", "Write", "幫寫"),
+                tr("快译", "Translate", "快譯")
+            )
+            SpringSegmentedControl(
+                options = filterOptions,
+                selectedIndex = selectedFilter,
+                onSelect = { selectedFilter = it },
+                compact = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp)
+            )
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // 1. Compact 1-Line Trust + Filter Stats Bar (plus removable date filter chip when set)
+            item(key = "history_trust_and_stats") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    activeDateFilterKey?.let { dateKey ->
+                        val formattedDate = formatDateKeyLabel(dateKey, appLang)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                onClick = { activeDateFilterKey = null },
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Text(
-                                        text = AppStrings.historyRetentionLabel(settings.historyRetention, appLang),
-                                        style = MaterialTheme.typography.labelLarge,
+                                        text = tr("筛选日期：$formattedDate ×", "Date: $formattedDate ×", "篩選日期：$formattedDate ×"),
+                                        style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Default.KeyboardArrowDown,
-                                        contentDescription = tr("选择保留周期", "Select retention period", "選擇保留週期"),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-
-                            DropdownMenu(
-                                expanded = retentionMenuExpanded,
-                                onDismissRequest = { retentionMenuExpanded = false }
-                            ) {
-                                HistoryRetention.entries.forEach { option ->
-                                    val selected = settings.historyRetention == option
-                                    val optLabel = AppStrings.historyRetentionLabel(option, appLang)
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                text = optLabel,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
-                                            )
-                                        },
-                                        trailingIcon = if (selected) {
-                                            {
-                                                Icon(
-                                                    imageVector = Icons.Default.Check,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        } else null,
-                                        onClick = {
-                                            retentionMenuExpanded = false
-                                            repository.updateSettings {
-                                                it.copy(historyRetention = option)
-                                            }
-                                            Toast.makeText(
-                                                context,
-                                                AppStrings.pick(
-                                                    appLang,
-                                                    "历史保留策略已设为：$optLabel",
-                                                    "History retention set to: $optLabel",
-                                                    "歷史保留策略已設為：$optLabel"
-                                                ),
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer
                                     )
                                 }
                             }
                         }
                     }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+                    val trustStatsText = if (filteredHistory.isNotEmpty()) {
+                        val formatChars = formatHistoryChars(filteredStats.totalPolishedChars, appLang)
+                        val savedMin = SetupStatsHelper.formatSavedMinutes(filteredStats.savedMinutes)
+                        tr(
+                            "仅存本机 · ${filteredHistory.size} 条 · 共 $formatChars 字 · 约省 $savedMin 分钟",
+                            "On-device · ${filteredHistory.size} items · $formatChars chars · ~${savedMin}m saved",
+                            "僅存本機 · ${filteredHistory.size} 條 · 共 $formatChars 字 · 約省 $savedMin 分鐘"
+                        )
+                    } else {
+                        tr(
+                            "仅存本机 · 语音与文本仅直连你配置的服务商",
+                            "On-device only · Direct to your configured provider",
+                            "僅存本機 · 語音與文字僅直連你設定的服務商"
+                        )
+                    }
 
-                    // Row B: Privacy statement
-                    Row(
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        shape = ContinuousRoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(TypeFreeEmerald.copy(alpha = 0.12f)),
-                            contentAlignment = Alignment.Center
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Lock,
                                 contentDescription = null,
                                 tint = TypeFreeEmerald,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = tr("历史只保存在本机 · 自有接口直连", "Stored On-Device Only · Direct API", "歷史僅儲存在本機 · 自有介面直連"),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = tr(
-                                    "历史只保存在本机；语音与文本仅发送给你配置的服务商。",
-                                    "History stays strictly on this device; audio and text are sent only to your configured provider.",
-                                    "歷史僅儲存在本機；語音與文字僅傳送給你設定的服務商。"
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
+                                text = trustStatsText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                lineHeight = 18.sp
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
             }
-        }
 
-        // 3. Search Box + 4-Category Segmented Capsule Filter
-        item(key = "history_search_and_filters") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (history.isNotEmpty() || searchQuery.isNotEmpty()) {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        placeholder = {
-                            Text(
-                                tr(
-                                    "搜索上屏文本、语音原稿、宿主应用或目标语言...",
-                                    "Search output text, transcript, host app, or language...",
-                                    "搜尋上屏文字、語音原稿、宿主應用或目標語言..."
-                                )
-                            )
-                        },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Default.Search,
-                                contentDescription = null
-                            )
-                        },
-                        trailingIcon = if (searchQuery.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Close,
-                                        contentDescription = tr("清除搜索", "Clear search", "清除搜尋")
-                                    )
-                                }
-                            }
-                        } else null
-                    )
-                }
-
-                // Segmented Capsule Track (Aligned with history_overview.webp)
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .horizontalScroll(rememberScrollState())
-                            .padding(4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        HistoryCategoryPill(
-                            label = tr("全部 (${history.size})", "All (${history.size})", "全部 (${history.size})"),
-                            selected = selectedFilter == 0,
-                            onClick = { selectedFilter = 0 }
-                        )
-                        HistoryCategoryPill(
-                            label = tr("口述净写 ($dictateCount)", "Dictate ($dictateCount)", "口述淨寫 ($dictateCount)"),
-                            selected = selectedFilter == 1,
-                            onClick = { selectedFilter = 1 }
-                        )
-                        HistoryCategoryPill(
-                            label = tr("帮我写与编辑 ($writeAndEditCount)", "Write & Edit ($writeAndEditCount)", "幫我寫與編輯 ($writeAndEditCount)"),
-                            selected = selectedFilter == 2,
-                            onClick = { selectedFilter = 2 }
-                        )
-                        HistoryCategoryPill(
-                            label = tr("实时快译 ($translateCount)", "Translate ($translateCount)", "即時快譯 ($translateCount)"),
-                            selected = selectedFilter == 3,
-                            onClick = { selectedFilter = 3 }
+            // 2. Grouped Date Timeline or Empty State
+            when {
+                history.isEmpty() -> {
+                    item(key = "history_empty_all") {
+                        EmptyHistoryIllustration(
+                            isNeverRetention = settings.historyRetention == HistoryRetention.NEVER
                         )
                     }
                 }
 
-                activeDateFilterKey?.let { dateKey ->
-                    val formattedDate = formatDateKeyLabel(dateKey, appLang)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            onClick = { activeDateFilterKey = null },
-                            shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                groupedHistory.isEmpty() -> {
+                    item(key = "history_empty_filter") {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = ContinuousRoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surface
+                            ),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.36f))
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(28.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = tr("筛选日期：$formattedDate ×", "Date: $formattedDate ×", "篩選日期：$formattedDate ×"),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    text = tr("未找到匹配当前筛选条件的历史记录", "No history items match the current filters", "未找到符合目前篩選條件的歷史記錄"),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                            }
-                        }
-                    }
-                }
-
-                if (filteredHistory.isNotEmpty()) {
-                    val formatChars = formatHistoryChars(filteredStats.totalPolishedChars, appLang)
-                    val savedMin = SetupStatsHelper.formatSavedMinutes(filteredStats.savedMinutes)
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
-                    ) {
-                        Text(
-                            text = tr(
-                                "当前筛选 ${filteredHistory.size} 条 · 共 $formatChars 字 · 约省 $savedMin 分钟",
-                                "${filteredHistory.size} items · $formatChars chars · ~$savedMin min saved",
-                                "目前篩選 ${filteredHistory.size} 條 · 共 $formatChars 字 · 約省 $savedMin 分鐘"
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // 4. Grouped Date Timeline or Empty State
-        when {
-            history.isEmpty() -> {
-                item(key = "history_empty_all") {
-                    EmptyHistoryIllustration(
-                        isNeverRetention = settings.historyRetention == HistoryRetention.NEVER
-                    )
-                }
-            }
-
-            groupedHistory.isEmpty() -> {
-                item(key = "history_empty_filter") {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surface
-                        ),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = tr("未找到匹配当前筛选条件的历史记录", "No history items match the current filters", "未找到符合目前篩選條件的歷史記錄"),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            TextButton(
-                                onClick = {
-                                    searchQuery = ""
-                                    selectedFilter = 0
-                                    activeDateFilterKey = null
+                                TextButton(
+                                    onClick = {
+                                        searchQuery = ""
+                                        selectedFilter = 0
+                                        activeDateFilterKey = null
+                                    }
+                                ) {
+                                    Text(tr("重置搜索与分类筛选", "Reset Search & Filters", "重設搜尋與分類篩選"))
                                 }
-                            ) {
-                                Text(tr("重置搜索与分类筛选", "Reset Search & Filters", "重設搜尋與分類篩選"))
                             }
+                        }
+                    }
+                }
+
+                else -> {
+                    groupedHistory.forEach { group ->
+                        item(key = "date_header_${group.dateKey}") {
+                            Text(
+                                text = group.dateHeader,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 6.dp, start = 2.dp)
+                            )
+                        }
+
+                        items(group.records, key = { it.id }) { record ->
+                            HistoryTimelineCard(
+                                record = record,
+                                styles = styles,
+                                fallbackTranslateLang = settings.activeTranslateTarget,
+                                busyLabel = if (activeBusyRecordId == record.id) activeBusyLabel else null,
+                                isAnyBusy = activeBusyRecordId != null,
+                                onCopyPolished = {
+                                    copyTextToClipboard(
+                                        context = context,
+                                        label = "TypeFree Polished",
+                                        text = record.polishedText,
+                                        toastMessage = AppStrings.pick(appLang, "已复制上屏文本", "Copied final text", "已複製上屏文字")
+                                    )
+                                },
+                                onCopyRaw = {
+                                    val rawText = record.rawTranscript.ifBlank { record.originalSelectedText }
+                                    copyTextToClipboard(
+                                        context = context,
+                                        label = "TypeFree Raw",
+                                        text = rawText,
+                                        toastMessage = AppStrings.pick(appLang, "已复制原始转写稿", "Copied raw transcript", "已複製原始轉寫稿")
+                                    )
+                                },
+                                onRepolish = { triggerTextRepolish(record) },
+                                onRetryAudio = { wavFile -> triggerAudioRetry(record, wavFile) },
+                                onDelete = {
+                                    repository.deleteHistoryItem(record.id)
+                                    Toast.makeText(
+                                        context,
+                                        AppStrings.pick(appLang, "已删除记录", "Record deleted", "已刪除記錄"),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            )
                         }
                     }
                 }
             }
 
-            else -> {
-                groupedHistory.forEach { group ->
-                    item(key = "date_header_${group.dateKey}") {
-                        Text(
-                            text = group.dateHeader,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 6.dp, start = 2.dp)
-                        )
-                    }
-
-                    items(group.records, key = { it.id }) { record ->
-                        HistoryTimelineCard(
-                            record = record,
-                            styles = styles,
-                            fallbackTranslateLang = settings.activeTranslateTarget,
-                            busyLabel = if (activeBusyRecordId == record.id) activeBusyLabel else null,
-                            isAnyBusy = activeBusyRecordId != null,
-                            onCopyPolished = {
-                                copyTextToClipboard(
-                                    context = context,
-                                    label = "TypeFree Polished",
-                                    text = record.polishedText,
-                                    toastMessage = AppStrings.pick(appLang, "已复制上屏文本", "Copied final text", "已複製上屏文字")
-                                )
-                            },
-                            onCopyRaw = {
-                                val rawText = record.rawTranscript.ifBlank { record.originalSelectedText }
-                                copyTextToClipboard(
-                                    context = context,
-                                    label = "TypeFree Raw",
-                                    text = rawText,
-                                    toastMessage = AppStrings.pick(appLang, "已复制原始转写稿", "Copied raw transcript", "已複製原始轉寫稿")
-                                )
-                            },
-                            onRepolish = { triggerTextRepolish(record) },
-                            onRetryAudio = { wavFile -> triggerAudioRetry(record, wavFile) },
-                            onDelete = {
-                                repository.deleteHistoryItem(record.id)
-                                Toast.makeText(
-                                    context,
-                                    AppStrings.pick(appLang, "已删除记录", "Record deleted", "已刪除記錄"),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        )
-                    }
-                }
+            item(key = "history_bottom_spacer") {
+                Spacer(modifier = Modifier.height(16.dp))
             }
-        }
-
-        item(key = "history_bottom_spacer") {
-            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 
@@ -1080,44 +1088,16 @@ fun HistoryScreen(
 }
 
 @Composable
-private fun HistoryCategoryPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .clip(RoundedCornerShape(9.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(9.dp),
-        color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
-        shadowElevation = if (selected) 1.dp else 0.dp
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-        )
-    }
-}
-
-@Composable
 private fun EmptyHistoryIllustration(isNeverRetention: Boolean) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 6.dp),
-        shape = RoundedCornerShape(18.dp),
+        shape = ContinuousRoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.36f))
     ) {
         Column(
             modifier = Modifier
@@ -1227,11 +1207,11 @@ private fun HistoryTimelineCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = ContinuousRoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.48f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.36f))
     ) {
         Column(
             modifier = Modifier
@@ -1377,8 +1357,7 @@ private fun HistoryTimelineCard(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 11.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                            .padding(horizontal = 11.dp, vertical = 8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1435,7 +1414,10 @@ private fun HistoryTimelineCard(
                         }
 
                         SmoothDisclosure(expanded = rawExpanded) {
-                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Column(
+                                modifier = Modifier.padding(top = 5.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
                                 if (record.originalSelectedText.isNotBlank()) {
                                     Text(
                                         text = tr("选区原文：${record.originalSelectedText}", "Selected text: ${record.originalSelectedText}", "選區原文：${record.originalSelectedText}"),
@@ -1473,7 +1455,8 @@ private fun HistoryTimelineCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 5.dp)
                             )
                         }
                     }

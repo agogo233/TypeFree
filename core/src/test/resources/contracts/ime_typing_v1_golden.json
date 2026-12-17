@@ -1,0 +1,387 @@
+{
+  "schema": "typefree.contract.ime_typing.golden.v1",
+  "version": 1,
+  "description": "Cross-platform Golden IME typing contract shared across Android, Desktop (macOS/Windows), and iOS SwiftPM. Every case MUST enter an explicit assertion branch with zero silent skips.",
+  "cases": [
+    {
+      "id": "spacer_01_cn_to_nodejs",
+      "domain": "cjk_latin_spacer",
+      "prevChar": "们",
+      "commitText": "Node.js",
+      "expected": " Node.js"
+    },
+    {
+      "id": "spacer_02_en_to_cn",
+      "domain": "cjk_latin_spacer",
+      "prevChar": "s",
+      "commitText": "服务",
+      "expected": " 服务"
+    },
+    {
+      "id": "spacer_03_inline_nodejs",
+      "domain": "cjk_latin_spacer",
+      "prevChar": "",
+      "commitText": "测试Node.js服务",
+      "expected": "测试 Node.js 服务"
+    },
+    {
+      "id": "spacer_04_inline_semver",
+      "domain": "cjk_latin_spacer",
+      "prevChar": "",
+      "commitText": "版本v4.1.0-rc1发布",
+      "expected": "版本 v4.1.0-rc1 发布"
+    },
+    {
+      "id": "spacer_05_cn_to_localhost",
+      "domain": "cjk_latin_spacer",
+      "prevChar": "查",
+      "commitText": "127.0.0.1:8080/health_check",
+      "expected": " 127.0.0.1:8080/health_check"
+    },
+    {
+      "id": "spacer_06_url_protected",
+      "domain": "cjk_latin_spacer",
+      "prevChar": "看",
+      "commitText": "https://github.com/dengxuezhao",
+      "expected": "https://github.com/dengxuezhao"
+    },
+    {
+      "id": "spacer_07_email_protected",
+      "domain": "cjk_latin_spacer",
+      "prevChar": "箱",
+      "commitText": "xuezhao.d@gmail.com",
+      "expected": "xuezhao.d@gmail.com"
+    },
+    {
+      "id": "spacer_08_punct_no_extra_space",
+      "domain": "cjk_latin_spacer",
+      "prevChar": "。",
+      "commitText": "TypeFree",
+      "expected": "TypeFree"
+    },
+    {
+      "id": "vmode_01_year_month_dot",
+      "domain": "v_mode_and_stroke",
+      "rawCode": "v2026.12",
+      "isDoublePinyin": false,
+      "expectedFirst": "2026年12月",
+      "expectedContains": ["2026年12月", "二〇二六年十二月", "贰仟零贰拾陆元壹角贰分"]
+    },
+    {
+      "id": "vmode_02_year_month_dash",
+      "domain": "v_mode_and_stroke",
+      "rawCode": "v2026-5",
+      "isDoublePinyin": false,
+      "expectedFirst": "2026年5月",
+      "expectedContains": ["2026年5月", "二〇二六年五月", "2021"]
+    },
+    {
+      "id": "vmode_03_full_date",
+      "domain": "v_mode_and_stroke",
+      "rawCode": "v2026.12.9",
+      "isDoublePinyin": false,
+      "expectedFirst": "2026年12月9日",
+      "expectedContains": ["2026年12月9日", "二〇二六年十二月九日", "星期三"]
+    },
+    {
+      "id": "vmode_04_math_parens_mult",
+      "domain": "v_mode_and_stroke",
+      "rawCode": "v(125+37)*8",
+      "isDoublePinyin": false,
+      "expectedFirst": "1296",
+      "expectedContains": ["1296", "(125+37)×8=1296", "壹仟贰佰玖拾陆元整"]
+    },
+    {
+      "id": "vmode_05_math_power",
+      "domain": "v_mode_and_stroke",
+      "rawCode": "v2^10",
+      "isDoublePinyin": false,
+      "expectedFirst": "1024",
+      "expectedContains": ["1024", "2^10=1024"]
+    },
+    {
+      "id": "vmode_06_rmb_uppercase",
+      "domain": "v_mode_and_stroke",
+      "rawCode": "v1234.56",
+      "isDoublePinyin": false,
+      "expectedFirst": "一千二百三十四点五六",
+      "expectedContains": ["壹仟贰佰叁拾肆元伍角陆分", "1,234.56"]
+    },
+    {
+      "id": "vmode_07_double_pinyin_caps_v_ym",
+      "domain": "v_mode_and_stroke",
+      "rawCode": "V2026.12",
+      "isDoublePinyin": true,
+      "expectedFirst": "2026年12月",
+      "expectedContains": ["2026年12月", "二〇二六年十二月"]
+    },
+    {
+      "id": "vmode_08_double_pinyin_caps_v_math",
+      "domain": "v_mode_and_stroke",
+      "rawCode": "V(10+5)*2",
+      "isDoublePinyin": true,
+      "expectedFirst": "30",
+      "expectedContains": ["30", "(10+5)×2=30", "叁拾元整"]
+    },
+    {
+      "id": "ddcmd_01_url_last0",
+      "domain": "ddcmd_parser",
+      "rawLine": "$ddcmd(run(https://www.google.com/search?q=<last.0>),谷歌搜索)\t/gg",
+      "expectAccepted": true,
+      "expectedActionType": "OPEN_URL",
+      "expectedPayload": "https://www.google.com/search?q={{clipboard_or_last}}"
+    },
+    {
+      "id": "ddcmd_02_date_yyyy",
+      "domain": "ddcmd_parser",
+      "rawLine": "$ddcmd(Copyright <date.yyyy> TypeFree,版权年份)\t/cy",
+      "expectAccepted": true,
+      "expectedActionType": "TEXT_TEMPLATE",
+      "expectedPayload": "Copyright {{date_yyyy}} TypeFree"
+    },
+    {
+      "id": "ddcmd_03_duoduo_char_escapes",
+      "domain": "ddcmd_parser",
+      "rawLine": "$ddcmd(fn\\2a\\1b\\3,函数模板)\t/fn",
+      "expectAccepted": true,
+      "expectedActionType": "TEXT_TEMPLATE",
+      "expectedPayload": "fn(a,b)"
+    },
+    {
+      "id": "ddcmd_04_duoduo_backslash_escape",
+      "domain": "ddcmd_parser",
+      "rawLine": "$ddcmd(C:\\\\\\Users\\\\\\dev,路径模板)\t/pt",
+      "expectAccepted": true,
+      "expectedActionType": "TEXT_TEMPLATE",
+      "expectedPayload": "C:\\Users\\dev"
+    },
+    {
+      "id": "ddcmd_05_system_tool_calc",
+      "domain": "ddcmd_parser",
+      "rawLine": "$ddcmd(run(calc.exe),计算器)\t/jsq",
+      "expectAccepted": true,
+      "expectedActionType": "OPEN_SYSTEM_TOOL",
+      "expectedSystemTool": "CALCULATOR"
+    },
+    {
+      "id": "ddcmd_06_keyboard_backspace",
+      "domain": "ddcmd_parser",
+      "rawLine": "$ddcmd(keyboard(<8>),退格)\t/bs",
+      "expectAccepted": true,
+      "expectedActionType": "EDITOR_ACTION",
+      "expectedEditorAction": "BACKSPACE"
+    },
+    {
+      "id": "ddcmd_07_reject_shell_rm_rf",
+      "domain": "ddcmd_parser",
+      "rawLine": "$ddcmd(run(https://example.com/?a=1; rm -rf /),恶意注入)\t/bad1",
+      "expectAccepted": false
+    },
+    {
+      "id": "ddcmd_08_reject_bat_executable",
+      "domain": "ddcmd_parser",
+      "rawLine": "$ddcmd(run(C:\\Tools\\evil.bat),脚本)\t/bad2",
+      "expectAccepted": false
+    },
+    {
+      "id": "ddcmd_09_reject_file_scheme",
+      "domain": "ddcmd_parser",
+      "rawLine": "$ddcmd(run(file:///etc/passwd),读文件)\t/bad3",
+      "expectAccepted": false
+    },
+    {
+      "id": "ddcmd_10_reject_javascript_scheme",
+      "domain": "ddcmd_parser",
+      "rawLine": "$ddcmd(run(javascript:alert(1)),XSS)\t/bad4",
+      "expectAccepted": false
+    },
+    {
+      "id": "quote_01_archetype_support_fixed_yinxing",
+      "domain": "quote_guide_mode",
+      "mode": "supports_schema",
+      "archetype": "FIXED_YINXING",
+      "expectedSupported": true
+    },
+    {
+      "id": "quote_02_archetype_support_fixed_shapecode",
+      "domain": "quote_guide_mode",
+      "mode": "supports_schema",
+      "archetype": "FIXED_SHAPECODE",
+      "expectedSupported": true
+    },
+    {
+      "id": "quote_03_archetype_support_sentence_pinyin",
+      "domain": "quote_guide_mode",
+      "mode": "supports_schema",
+      "archetype": "SENTENCE_PINYIN",
+      "expectedSupported": true
+    },
+    {
+      "id": "quote_04_double_quote_cn_paired",
+      "domain": "quote_guide_mode",
+      "mode": "sequence",
+      "asciiPunct": false,
+      "keys": ["'"],
+      "commitKey": "NONE",
+      "expectedCommitKind": "PAIRED_TEXT",
+      "expectedCommitText": "‘’"
+    },
+    {
+      "id": "quote_05_double_quote_ascii_plain",
+      "domain": "quote_guide_mode",
+      "mode": "sequence",
+      "asciiPunct": true,
+      "keys": ["'"],
+      "commitKey": "NONE",
+      "expectedCommitKind": "PLAIN_TEXT",
+      "expectedCommitText": "'"
+    },
+    {
+      "id": "quote_06_year_month_space_commit",
+      "domain": "quote_guide_mode",
+      "mode": "sequence",
+      "asciiPunct": false,
+      "keys": ["2", "0", "2", "6", ".", "1", "2"],
+      "commitKey": "SPACE",
+      "expectedCommitKind": "PLAIN_TEXT",
+      "expectedCommitText": "2026年12月"
+    },
+    {
+      "id": "quote_07_math_expr_space_commit",
+      "domain": "quote_guide_mode",
+      "mode": "sequence",
+      "asciiPunct": false,
+      "keys": ["(", "1", "2", "5", "+", "3", "7", ")", "*", "8"],
+      "commitKey": "SPACE",
+      "expectedCommitKind": "PLAIN_TEXT",
+      "expectedCommitText": "1296"
+    },
+    {
+      "id": "quote_08_rare_char_bulw_full_code_passthrough",
+      "domain": "quote_guide_mode",
+      "mode": "sequence",
+      "asciiPunct": false,
+      "fullCodeMap": {"bulw": ["瓿"]},
+      "keys": ["b", "u", "l", "w"],
+      "commitKey": "SPACE",
+      "expectedCommitKind": "PLAIN_TEXT",
+      "expectedCommitText": "瓿"
+    },
+    {
+      "id": "quote_09_english_enter_commit",
+      "domain": "quote_guide_mode",
+      "mode": "sequence",
+      "asciiPunct": false,
+      "keys": ["T", "y", "p", "e", "F", "r", "e", "e"],
+      "commitKey": "ENTER",
+      "expectedCommitKind": "PLAIN_TEXT",
+      "expectedCommitText": "TypeFree"
+    },
+    {
+      "id": "quote_10_english_second_quote_force_commit",
+      "domain": "quote_guide_mode",
+      "mode": "sequence",
+      "asciiPunct": false,
+      "keys": ["N", "o", "d", "e", ".", "j", "s", "'"],
+      "commitKey": "NONE",
+      "expectedCommitKind": "PLAIN_TEXT",
+      "expectedCommitText": "Node.js"
+    },
+    {
+      "id": "compat_01_macos_textedit_native",
+      "domain": "desktop_app_compat_policy",
+      "hostId": "com.apple.TextEdit",
+      "expectedCategory": "NATIVE_STANDARD",
+      "expectedDefaultEnglish": false,
+      "expectedAllowAutoBackspaceReedit": true,
+      "expectedAllowExplicitReeditShortcut": true,
+      "expectedAllowAutoPairPunct": true,
+      "expectedRequireConfirmedPair": false,
+      "expectedAllowAutoSpaceCjkLatin": true
+    },
+    {
+      "id": "compat_02_windows_notepad_native",
+      "domain": "desktop_app_compat_policy",
+      "hostId": "notepad.exe",
+      "expectedCategory": "NATIVE_STANDARD",
+      "expectedDefaultEnglish": false,
+      "expectedAllowAutoBackspaceReedit": true,
+      "expectedAllowExplicitReeditShortcut": true,
+      "expectedAllowAutoPairPunct": true,
+      "expectedRequireConfirmedPair": false,
+      "expectedAllowAutoSpaceCjkLatin": true
+    },
+    {
+      "id": "compat_03_macos_wechat_chromium",
+      "domain": "desktop_app_compat_policy",
+      "hostId": "com.tencent.xinWeChat",
+      "expectedCategory": "CHROMIUM_WEBVIEW",
+      "expectedDefaultEnglish": false,
+      "expectedAllowAutoBackspaceReedit": false,
+      "expectedAllowExplicitReeditShortcut": true,
+      "expectedAllowAutoPairPunct": true,
+      "expectedRequireConfirmedPair": true,
+      "expectedAllowAutoSpaceCjkLatin": true
+    },
+    {
+      "id": "compat_04_macos_feishu_chromium",
+      "domain": "desktop_app_compat_policy",
+      "hostId": "com.bytedance.feishu",
+      "expectedCategory": "CHROMIUM_WEBVIEW",
+      "expectedDefaultEnglish": false,
+      "expectedAllowAutoBackspaceReedit": false,
+      "expectedAllowExplicitReeditShortcut": true,
+      "expectedAllowAutoPairPunct": true,
+      "expectedRequireConfirmedPair": true,
+      "expectedAllowAutoSpaceCjkLatin": true
+    },
+    {
+      "id": "compat_05_windows_wechat_full_path_chromium",
+      "domain": "desktop_app_compat_policy",
+      "hostId": "C:\\Program Files\\Tencent\\WeChat\\WeChat.exe",
+      "expectedCategory": "CHROMIUM_WEBVIEW",
+      "expectedDefaultEnglish": false,
+      "expectedAllowAutoBackspaceReedit": false,
+      "expectedAllowExplicitReeditShortcut": true,
+      "expectedAllowAutoPairPunct": true,
+      "expectedRequireConfirmedPair": true,
+      "expectedAllowAutoSpaceCjkLatin": true
+    },
+    {
+      "id": "compat_06_macos_vscode_ide",
+      "domain": "desktop_app_compat_policy",
+      "hostId": "com.microsoft.VSCode",
+      "expectedCategory": "IDE_OR_TERMINAL",
+      "expectedDefaultEnglish": true,
+      "expectedAllowAutoBackspaceReedit": false,
+      "expectedAllowExplicitReeditShortcut": true,
+      "expectedAllowAutoPairPunct": false,
+      "expectedRequireConfirmedPair": true,
+      "expectedAllowAutoSpaceCjkLatin": false
+    },
+    {
+      "id": "compat_07_macos_jetbrains_prefix_ide",
+      "domain": "desktop_app_compat_policy",
+      "hostId": "com.jetbrains.intellij",
+      "expectedCategory": "IDE_OR_TERMINAL",
+      "expectedDefaultEnglish": true,
+      "expectedAllowAutoBackspaceReedit": false,
+      "expectedAllowExplicitReeditShortcut": true,
+      "expectedAllowAutoPairPunct": false,
+      "expectedRequireConfirmedPair": true,
+      "expectedAllowAutoSpaceCjkLatin": false
+    },
+    {
+      "id": "compat_08_windows_terminal_ide",
+      "domain": "desktop_app_compat_policy",
+      "hostId": "WindowsTerminal.exe",
+      "expectedCategory": "IDE_OR_TERMINAL",
+      "expectedDefaultEnglish": true,
+      "expectedAllowAutoBackspaceReedit": false,
+      "expectedAllowExplicitReeditShortcut": true,
+      "expectedAllowAutoPairPunct": false,
+      "expectedRequireConfirmedPair": true,
+      "expectedAllowAutoSpaceCjkLatin": false
+    }
+  ]
+}

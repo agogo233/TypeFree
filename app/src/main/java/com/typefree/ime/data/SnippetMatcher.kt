@@ -1,5 +1,22 @@
 package com.typefree.ime.data
 
+import com.typefree.core.ime.enhancer.DdcmdCompatibilityParser
+import com.typefree.core.ime.enhancer.DdcmdParseResult
+import com.typefree.core.ime.enhancer.DirectCommandActionType
+import com.typefree.core.ime.enhancer.ParsedBatchPhrase
+import com.typefree.core.ime.enhancer.PhraseBatchCodec
+import com.typefree.core.ime.enhancer.SnippetTemplateExpander
+import com.typefree.core.ime.enhancer.StarterPresetCatalog
+import com.typefree.core.ime.enhancer.StarterPresetPack
+import java.util.UUID
+
+data class BatchSnippetImportResult(
+    val snippets: List<SnippetEntry>,
+    val addedCount: Int,
+    val skippedCount: Int,
+    val warnings: List<String> = emptyList()
+)
+
 object SnippetMatcher {
 
     private val LEADING_POLITE_REGEX = Regex(
@@ -68,6 +85,223 @@ object SnippetMatcher {
 
     fun extractSlashSnippetCode(rawCode: String): String {
         return normalizeFlypyCode(rawCode).removePrefix("/")
+    }
+
+    /**
+     * Expands dynamic phrase variables (`{{date}}`, `{{date:PATTERN}}`, `{{time}}`, `{{lunar}}`,
+     * `{{clipboard}}`) and splits cursor markers (`{{cursor}}` / `$|`) via `:core-oss`.
+     */
+    fun expandPhraseTemplate(
+        template: String,
+        nowMillis: Long = System.currentTimeMillis(),
+        clipboardText: String = "",
+        incognito: Boolean = false,
+        lastCommittedText: String = ""
+    ): SnippetTemplateExpander.ExpandedSnippet {
+        return SnippetTemplateExpander.expand(
+            template = template,
+            nowMillis = nowMillis,
+            clipboardText = clipboardText,
+            incognito = incognito,
+            lastCommittedText = lastCommittedText
+        )
+    }
+
+    /**
+     * Returns true when synced phrase content represents a desktop-only launcher, local path,
+     * system tool, or `$ddcmd(...)` macro that must NEVER be rendered in mobile candidate bars
+     * or mobile keyboard panels. Sync preserves such entries untouched across devices.
+     */
+    fun isDesktopOnlySnippetContent(content: String): Boolean {
+        val trimmed = content.trim()
+        if (trimmed.isEmpty()) return false
+        if (trimmed.startsWith("\$ddcmd(", ignoreCase = true)) {
+            val parsed = DdcmdCompatibilityParser.parseLine("$trimmed\t/tmp")
+            return when (parsed) {
+                is DdcmdParseResult.Rejected -> true
+                is DdcmdParseResult.Accepted ->
+                    StarterPresetCatalog.isDesktopOnlyActionType(parsed.command.actionType) ||
+                        parsed.command.actionType != DirectCommandActionType.TEXT_TEMPLATE
+            }
+        }
+        return false
+    }
+
+    /**
+     * Filters a snippet list for mobile candidate bar and keyboard panel rendering,
+     * excluding disabled, blank, or desktop-only launcher/local-path entries.
+     */
+    fun filterMobileRenderableSnippets(snippets: List<SnippetEntry>): List<SnippetEntry> {
+        return snippets.filter { it.enabled && it.content.isNotBlank() && !isDesktopOnlySnippetContent(it.content) }
+    }
+
+    /**
+     * Idempotently imports pure-text / dynamic-template phrases from a cross-platform [StarterPresetPack].
+     * Strictly ignores desktop-only packs (`pack.desktopOnly`) and `desktopDirectCommands`, and NEVER
+     * overwrites existing user snippets with the same normalized `/code` or trimmed content.
+     *
+     * @return Pair of `(updatedSnippetList, addedCount)`
+     */
+    fun importStarterPresetPack(
+        existing: List<SnippetEntry>,
+        pack: StarterPresetPack
+    ): Pair<List<SnippetEntry>, Int> {
+        if (pack.desktopOnly || pack.phrases.isEmpty()) return existing to 0
+        val existingCodes = existing
+            .map { extractSlashSnippetCode(it.flypyCode) }
+            .filter { it.isNotEmpty() }
+            .toHashSet()
+        val existingContents = existing
+            .map { it.content.trim() }
+            .filter { it.isNotEmpty() }
+            .toHashSet()
+        val additions = ArrayList<SnippetEntry>(pack.phrases.size)
+        for (tpl in pack.phrases) {
+            val trimmedContent = tpl.content.trim()
+            if (trimmedContent.isEmpty() || isDesktopOnlySnippetContent(trimmedContent)) continue
+            val normCode = normalizeFlypyCode(tpl.code)
+            val bareCode = extractSlashSnippetCode(normCode)
+            if (bareCode.isNotEmpty()) {
+                if (!existingCodes.add(bareCode)) continue
+            } else if (!existingContents.add(trimmedContent)) {
+                continue
+            }
+            existingContents.add(trimmedContent)
+            additions.add(
+                SnippetEntry(
+                    id = tpl.id.ifBlank { UUID.randomUUID().toString() },
+                    title = tpl.title.trim().ifBlank { trimmedContent.take(16) },
+                    voiceTriggers = tpl.voiceTriggers.trim(),
+                    flypyCode = normCode,
+                    content = tpl.content,
+                    enabled = true
+                )
+            )
+        }
+        return if (additions.isEmpty()) {
+            existing to 0
+        } else {
+            (existing + additions) to additions.size
+        }
+    }
+
+    /**
+     * Returns true when every phrase in [pack] already exists in [existing] (by normalized `/code` or content).
+     */
+    fun isStarterPackApplied(
+        existing: List<SnippetEntry>,
+        pack: StarterPresetPack
+    ): Boolean {
+        if (pack.desktopOnly || pack.phrases.isEmpty()) return false
+        val (_, addedCount) = importStarterPresetPack(existing, pack)
+        return addedCount == 0
+    }
+
+    private fun isReplaceableDisabledBuiltinPlaceholder(entry: SnippetEntry): Boolean {
+        return entry.id.startsWith("builtin_") && !entry.enabled
+    }
+
+    /**
+     * Parses multi-format phrase batch text (Sogou/WeChat INI, TypeFree TSV, Rime custom_phrase,
+     * or plain lines) via [PhraseBatchCodec] and idempotently merges into Android `snippets`.
+     * Never overwrites any enabled snippet or user-created snippet with the same non-empty `/code`
+     * or identical trimmed `content`, while allowing disabled `builtin_*` placeholder templates
+     * (e.g. `builtin_email_tpl` `/yx`, `builtin_addr_tpl` `/dz`) to be replaced in-place on import.
+     * Strictly filters out desktop-only `$ddcmd(...)` entries.
+     */
+    fun batchImportPhrases(
+        existing: List<SnippetEntry>,
+        rawText: String
+    ): BatchSnippetImportResult {
+        val report = PhraseBatchCodec.parseBatchText(rawText)
+        val blockingExisting = existing.filterNot { isReplaceableDisabledBuiltinPlaceholder(it) }
+        val existingCodes = blockingExisting
+            .map { extractSlashSnippetCode(it.flypyCode) }
+            .filter { it.isNotEmpty() }
+            .toHashSet()
+        val existingContents = blockingExisting
+            .map { it.content.trim() }
+            .filter { it.isNotEmpty() }
+            .toHashSet()
+
+        val mergedList = existing.toMutableList()
+        val replaceableIndexByBareCode = HashMap<String, Int>()
+        mergedList.forEachIndexed { idx, entry ->
+            if (isReplaceableDisabledBuiltinPlaceholder(entry)) {
+                val bare = extractSlashSnippetCode(entry.flypyCode)
+                if (bare.isNotEmpty() && bare !in existingCodes && bare !in replaceableIndexByBareCode) {
+                    replaceableIndexByBareCode[bare] = idx
+                }
+            }
+        }
+
+        var addedCount = 0
+        var skippedCount = report.skippedLines
+
+        for (item in report.items) {
+            val trimmedContent = item.content.trim()
+            if (trimmedContent.isEmpty() || isDesktopOnlySnippetContent(trimmedContent)) {
+                skippedCount++
+                continue
+            }
+            val normCode = normalizeFlypyCode(item.code)
+            val bareCode = extractSlashSnippetCode(normCode)
+            val codeConflict = bareCode.isNotEmpty() && bareCode in existingCodes
+            val contentConflict = trimmedContent in existingContents
+            if (codeConflict || contentConflict) {
+                skippedCount++
+                continue
+            }
+            if (bareCode.isNotEmpty()) {
+                existingCodes.add(bareCode)
+            }
+            existingContents.add(trimmedContent)
+            val fallbackTitle = trimmedContent.lineSequence()
+                .firstOrNull { it.isNotBlank() }
+                ?.trim()
+                .orEmpty()
+                .take(16)
+            val importedEntry = SnippetEntry(
+                id = UUID.randomUUID().toString(),
+                title = item.title.trim().ifBlank { fallbackTitle },
+                voiceTriggers = item.voiceTriggers.trim(),
+                flypyCode = normCode,
+                content = item.content,
+                enabled = true
+            )
+            val replaceIdx = if (bareCode.isNotEmpty()) replaceableIndexByBareCode.remove(bareCode) else null
+            if (replaceIdx != null) {
+                mergedList[replaceIdx] = importedEntry
+            } else {
+                mergedList.add(importedEntry)
+            }
+            addedCount++
+        }
+
+        val merged = if (addedCount == 0) existing else mergedList.toList()
+        return BatchSnippetImportResult(
+            snippets = merged,
+            addedCount = addedCount,
+            skippedCount = skippedCount,
+            warnings = report.warnings
+        )
+    }
+
+    /**
+     * Exports mobile-visible common phrases into TypeFree lossless TSV text via [PhraseBatchCodec].
+     */
+    fun exportBatchPhrases(snippets: List<SnippetEntry>): String {
+        val items = snippets
+            .filter { it.content.isNotBlank() && !isDesktopOnlySnippetContent(it.content) }
+            .map { entry ->
+                ParsedBatchPhrase(
+                    code = normalizeFlypyCode(entry.flypyCode),
+                    title = entry.title.trim(),
+                    content = entry.content,
+                    voiceTriggers = entry.voiceTriggers.trim()
+                )
+            }
+        return PhraseBatchCodec.exportBatchText(items)
     }
 
     /**

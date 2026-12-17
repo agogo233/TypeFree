@@ -24,16 +24,17 @@ data class RouteInput(
     val isSecureField: Boolean = false,
     val isIncognito: Boolean = false,
     val isThermalThrottled: Boolean = false,
-    val liveWriteSettingEnabled: Boolean = true
+    val liveWriteSettingEnabled: Boolean = true,
+    val hasProAccess: Boolean = true
 )
 
-sealed interface AsrRoute {
+interface AsrRoute {
     data class Local(val modelId: String) : AsrRoute
     data object Cloud : AsrRoute
     data object None : AsrRoute
 }
 
-sealed interface TextRoute {
+interface TextRoute {
     data class Local(val modelId: String, val isFallbackTier: Boolean) : TextRoute
     data object Cloud : TextRoute
     data object CloudMultimodalTextFallback : TextRoute
@@ -85,28 +86,66 @@ object OfflineRoutePlanner {
         config: OfflineModelConfigData,
         registry: LocalModelRegistrySnapshot,
         slot: LocalModelSlot,
-        modelId: String?
+        modelId: String?,
+        hasProAccess: Boolean = true
     ): Boolean {
-        if (config.mode == OfflineMode.OFF) return false
         if (modelId.isNullOrBlank()) return false
-        if (!registry.localServiceAlive) return false
+        return resolveEffectiveModelId(
+            config = config,
+            registry = registry,
+            slot = slot,
+            hasProAccess = hasProAccess
+        ) == modelId
+    }
+
+    fun resolveEffectiveModelId(
+        config: OfflineModelConfigData,
+        registry: LocalModelRegistrySnapshot,
+        slot: LocalModelSlot,
+        hasProAccess: Boolean = true
+    ): String? {
+        if (config.mode == OfflineMode.OFF) return null
+        if (!registry.localServiceAlive) return null
         val slotEnabled = when (slot) {
-            LocalModelSlot.ASR -> config.asrSlotOn && config.selectedAsrModelId == modelId
-            LocalModelSlot.SLM -> config.slmSlotOn &&
-                config.selectedSlmModelId == modelId &&
-                registry.slmEngineAvailable
+            LocalModelSlot.ASR -> config.asrSlotOn
+            LocalModelSlot.SLM -> config.slmSlotOn && registry.slmEngineAvailable
         }
-        if (!slotEnabled) return false
-        if (!registry.isInstalled(modelId)) return false
-        val descriptor = OfflineModelCatalog.findById(modelId) ?: return false
-        if (descriptor.slot != slot) return false
-        if (descriptor.minEngineVersion > OfflineModelCatalog.CURRENT_ENGINE_VERSION) return false
-        if (slot == LocalModelSlot.SLM &&
-            descriptor.promptTemplateVersion != OfflineModelCatalog.CURRENT_PROMPT_TEMPLATE_VERSION
-        ) {
-            return false
+        if (!slotEnabled) return null
+
+        fun isCandidateUsable(descriptor: LocalModelDescriptor): Boolean {
+            if (descriptor.slot != slot) return false
+            if (descriptor.isProOnly && !hasProAccess) return false
+            if (!registry.isInstalled(descriptor.id)) return false
+            if (descriptor.minEngineVersion > OfflineModelCatalog.CURRENT_ENGINE_VERSION) return false
+            if (slot == LocalModelSlot.SLM &&
+                descriptor.promptTemplateVersion !in 1..OfflineModelCatalog.CURRENT_PROMPT_TEMPLATE_VERSION
+            ) {
+                return false
+            }
+            return true
         }
-        return true
+
+        val selectedId = when (slot) {
+            LocalModelSlot.ASR -> config.selectedAsrModelId
+            LocalModelSlot.SLM -> config.selectedSlmModelId
+        }
+        if (selectedId.isNullOrBlank()) return null
+        val selectedDesc = OfflineModelCatalog.findById(selectedId) ?: return null
+        if (isCandidateUsable(selectedDesc)) {
+            return selectedDesc.id
+        }
+
+        // If the selected model is Pro-only and Pro entitlement has expired/deactivated,
+        // automatically fall back to an installed free-tier model in the same slot (e.g. 0.8B)
+        // while keeping the downloaded Pro model files intact on disk.
+        if (selectedDesc.isProOnly && !hasProAccess) {
+            val pool = when (slot) {
+                LocalModelSlot.ASR -> OfflineModelCatalog.asrModels
+                LocalModelSlot.SLM -> OfflineModelCatalog.slmModels
+            }
+            return pool.firstOrNull { !it.isProOnly && isCandidateUsable(it) }?.id
+        }
+        return null
     }
 
     fun resolveRoute(input: RouteInput): RoutePlan {
@@ -131,8 +170,6 @@ object OfflineRoutePlanner {
         val clearLocalStateAfterRun = input.isIncognito
 
         // Priority 3: OFFLINE_ONLY egress lock.
-        val egressAllowed = input.offline.mode != OfflineMode.OFFLINE_ONLY
-
         return when (input.offline.mode) {
             OfflineMode.OFF -> resolveOffMode(input, clearLocalStateAfterRun)
             OfflineMode.HYBRID -> resolveHybridMode(input, clearLocalStateAfterRun)
@@ -140,9 +177,15 @@ object OfflineRoutePlanner {
         }
     }
 
+    fun isVoiceTask(task: AiTask): Boolean = task in VOICE_TASKS
+
     fun resolveReadiness(input: RouteInput): ReadinessState {
         val dictateInput = input.copy(task = AiTask.DICTATE)
         val plan = resolveRoute(dictateInput)
+        return resolveReadinessForPlan(input, plan)
+    }
+
+    fun resolveReadinessForPlan(input: RouteInput, plan: RoutePlan): ReadinessState {
         return when (val text = plan.text) {
             is TextRoute.Blocked -> ReadinessState.NotReady(reasonForBlock(text.reason))
             is TextRoute.RawPassthrough -> {
@@ -157,9 +200,7 @@ object OfflineRoutePlanner {
                     ReadinessState.Ready(plan.badge)
                 }
             }
-            is TextRoute.Local,
-            is TextRoute.Cloud,
-            is TextRoute.CloudMultimodalTextFallback -> ReadinessState.Ready(plan.badge)
+            else -> ReadinessState.Ready(plan.badge)
         }
     }
 
@@ -196,10 +237,10 @@ object OfflineRoutePlanner {
         val cloudReachable = input.isNetworkAvailable
         val needsAsr = input.task in VOICE_TASKS
 
-        val effectiveAsr = effectiveDescriptor(input.offline, input.registry, LocalModelSlot.ASR)
-        val effectiveSlm = effectiveDescriptor(input.offline, input.registry, LocalModelSlot.SLM)
-        val asrBroken = isSelectedSlotBroken(input.offline, input.registry, LocalModelSlot.ASR)
-        val slmBroken = isSelectedSlotBroken(input.offline, input.registry, LocalModelSlot.SLM)
+        val effectiveAsr = effectiveDescriptor(input.offline, input.registry, LocalModelSlot.ASR, input.hasProAccess)
+        val effectiveSlm = effectiveDescriptor(input.offline, input.registry, LocalModelSlot.SLM, input.hasProAccess)
+        val asrBroken = isSelectedSlotBroken(input.offline, input.registry, LocalModelSlot.ASR, input.hasProAccess)
+        val slmBroken = isSelectedSlotBroken(input.offline, input.registry, LocalModelSlot.SLM, input.hasProAccess)
 
         val asr = when {
             !needsAsr -> AsrRoute.None
@@ -307,10 +348,10 @@ object OfflineRoutePlanner {
         clearLocalStateAfterRun: Boolean
     ): RoutePlan {
         val needsAsr = input.task in VOICE_TASKS
-        val effectiveAsr = effectiveDescriptor(input.offline, input.registry, LocalModelSlot.ASR)
-        val effectiveSlm = effectiveDescriptor(input.offline, input.registry, LocalModelSlot.SLM)
-        val asrBroken = isSelectedSlotBroken(input.offline, input.registry, LocalModelSlot.ASR)
-        val slmBroken = isSelectedSlotBroken(input.offline, input.registry, LocalModelSlot.SLM)
+        val effectiveAsr = effectiveDescriptor(input.offline, input.registry, LocalModelSlot.ASR, input.hasProAccess)
+        val effectiveSlm = effectiveDescriptor(input.offline, input.registry, LocalModelSlot.SLM, input.hasProAccess)
+        val asrBroken = isSelectedSlotBroken(input.offline, input.registry, LocalModelSlot.ASR, input.hasProAccess)
+        val slmBroken = isSelectedSlotBroken(input.offline, input.registry, LocalModelSlot.SLM, input.hasProAccess)
 
         val asr = when {
             !needsAsr -> AsrRoute.None
@@ -426,20 +467,23 @@ object OfflineRoutePlanner {
     private fun effectiveDescriptor(
         config: OfflineModelConfigData,
         registry: LocalModelRegistrySnapshot,
-        slot: LocalModelSlot
+        slot: LocalModelSlot,
+        hasProAccess: Boolean = true
     ): LocalModelDescriptor? {
-        val selectedId = when (slot) {
-            LocalModelSlot.ASR -> config.selectedAsrModelId
-            LocalModelSlot.SLM -> config.selectedSlmModelId
-        }
-        if (!isModelEffective(config, registry, slot, selectedId)) return null
-        return OfflineModelCatalog.findById(selectedId)
+        val effectiveId = resolveEffectiveModelId(
+            config = config,
+            registry = registry,
+            slot = slot,
+            hasProAccess = hasProAccess
+        ) ?: return null
+        return OfflineModelCatalog.findById(effectiveId)
     }
 
     private fun isSelectedSlotBroken(
         config: OfflineModelConfigData,
         registry: LocalModelRegistrySnapshot,
-        slot: LocalModelSlot
+        slot: LocalModelSlot,
+        hasProAccess: Boolean = true
     ): Boolean {
         if (config.mode == OfflineMode.OFF) return false
         val slotOn = when (slot) {
@@ -451,13 +495,17 @@ object OfflineRoutePlanner {
             LocalModelSlot.ASR -> config.selectedAsrModelId
             LocalModelSlot.SLM -> config.selectedSlmModelId
         } ?: return false
+        val descriptor = OfflineModelCatalog.findById(selectedId)
+        if (descriptor != null && descriptor.isProOnly && !hasProAccess) {
+            return false
+        }
         if (!registry.localServiceAlive) return true
         val status = registry.statusOf(selectedId)
         return status == LocalModelInstallStatus.CORRUPTED ||
             status == LocalModelInstallStatus.UNSUPPORTED_ON_DEVICE
     }
 
-    private fun computeLiveWriteCapable(
+    fun computeLiveWriteCapable(
         input: RouteInput,
         asr: AsrRoute,
         text: TextRoute
@@ -472,6 +520,7 @@ object OfflineRoutePlanner {
             is AsrRoute.Cloud -> input.cloud.pipelineHint == CloudPipelineHint.DUAL_STAGE &&
                 input.cloud.cloudSttSupportsLiveWrite
             is AsrRoute.None -> false
+            else -> false
         }
     }
 

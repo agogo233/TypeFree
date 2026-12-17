@@ -71,7 +71,9 @@ object TypeFreeTomlParser {
             spellerAlphabet = rawMap["speller_alphabet"]?.let(::unquote)?.ifBlank { null }
                 ?: fallback.spellerAlphabet,
             autoEncodePhrasesEnabled = rawMap["auto_encode_phrases_enabled"]?.toBooleanStrictOrNull()
-                ?: fallback.autoEncodePhrasesEnabled
+                ?: fallback.autoEncodePhrasesEnabled,
+            allowAlphaDirectCommands = rawMap["allow_alpha_direct_commands"]?.toBooleanStrictOrNull()
+                ?: fallback.allowAlphaDirectCommands
         )
     }
 
@@ -96,6 +98,9 @@ object TypeFreeTomlParser {
             appendLine("auto_commit_unique_full = ${profile.autoCommitUniqueFull}")
             appendLine("direct_commands_enabled = ${profile.directCommandsEnabled}")
             appendLine("auto_encode_phrases_enabled = ${profile.autoEncodePhrasesEnabled}")
+            if (profile.allowAlphaDirectCommands) {
+                appendLine("allow_alpha_direct_commands = true")
+            }
             if (revDict.isNotEmpty()) {
                 appendLine("reverse_lookup_dict = \"${escape(revDict)}\"")
             }

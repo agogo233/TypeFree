@@ -43,6 +43,16 @@ interface RimeSessionClient {
     fun syncUserData(): Boolean
     fun getVersion(): String
 
+    fun warmupTempSchema(schemaId: String): Boolean = false
+
+    fun enterTempSchema(schemaId: String): Boolean = selectSchema(schemaId)
+
+    fun exitTempSchema(restoreSchemaId: String = "") {
+        if (restoreSchemaId.isNotBlank()) {
+            selectSchema(restoreSchemaId)
+        }
+    }
+
     /**
      * Read-only isolated probe for Track 5.2 702-slot (`26 + 676`) dynamic `BriefPrefixIndex` construction.
      */
@@ -68,8 +78,11 @@ interface RimeSessionClient {
  */
 class RimeBridge : RimeSessionClient {
 
-    override var activeSchemaId: String = "rime_ice"
-        private set
+    private var primarySchemaId: String = "rime_ice"
+    private var tempActiveSchemaId: String? = null
+
+    override val activeSchemaId: String
+        get() = tempActiveSchemaId ?: primarySchemaId
 
     override var pageSize: Int = 24
 
@@ -93,17 +106,19 @@ class RimeBridge : RimeSessionClient {
         File(userDir).mkdirs()
         currentSharedDir = sharedDir
         currentUserDir = userDir
+        tempActiveSchemaId = null
         if (!nativeLibraryLoaded) return false
         return runCatching { nativeInitialize(sharedDir, userDir) }.getOrDefault(false)
     }
 
     @Synchronized
     override fun deploy(schemaId: String): Boolean {
+        tempActiveSchemaId = null
         if (schemaId.isNotBlank()) {
-            activeSchemaId = schemaId
+            primarySchemaId = schemaId
         }
         if (!nativeLibraryLoaded) return false
-        val ok = runCatching { nativeDeploy(activeSchemaId) }.getOrDefault(false)
+        val ok = runCatching { nativeDeploy(primarySchemaId) }.getOrDefault(false)
         if (ok) {
             isDeployed = true
             wordCount = countDictionaryEntries(File(currentSharedDir))
@@ -114,19 +129,47 @@ class RimeBridge : RimeSessionClient {
     @Synchronized
     override fun selectSchema(schemaId: String): Boolean {
         if (schemaId.isBlank()) return false
+        tempActiveSchemaId = null
         if (!nativeLibraryLoaded) {
-            activeSchemaId = schemaId
+            primarySchemaId = schemaId
             return false
         }
         val ok = runCatching { nativeSelectSchema(schemaId) }.getOrDefault(false)
         if (ok) {
-            activeSchemaId = schemaId
+            primarySchemaId = schemaId
             isDeployed = true
             if (wordCount == 0 && currentSharedDir.isNotEmpty()) {
                 wordCount = countDictionaryEntries(File(currentSharedDir))
             }
         }
         return ok
+    }
+
+    @Synchronized
+    override fun warmupTempSchema(schemaId: String): Boolean {
+        if (schemaId.isBlank() || !nativeLibraryLoaded) return false
+        return runCatching { nativeWarmupTempSchema(schemaId) }.getOrDefault(false)
+    }
+
+    @Synchronized
+    override fun enterTempSchema(schemaId: String): Boolean {
+        if (schemaId.isBlank()) return false
+        if (!nativeLibraryLoaded) {
+            tempActiveSchemaId = schemaId
+            return false
+        }
+        val ok = runCatching { nativeEnterTempSchema(schemaId) }.getOrDefault(false)
+        if (ok) {
+            tempActiveSchemaId = schemaId
+        }
+        return ok
+    }
+
+    @Synchronized
+    override fun exitTempSchema(restoreSchemaId: String) {
+        tempActiveSchemaId = null
+        if (!nativeLibraryLoaded) return
+        runCatching { nativeExitTempSchema() }
     }
 
     @Synchronized
@@ -280,13 +323,27 @@ class RimeBridge : RimeSessionClient {
         return runCatching { nativeGetVersion() }.getOrDefault("unknown")
     }
 
+    private data class DictFileStat(val length: Long, val lastModified: Long, val count: Int)
+    private val dictCountCache = HashMap<String, DictFileStat>()
+
     private fun countDictionaryEntries(sharedDir: File): Int {
         if (!sharedDir.exists()) return 0
         var count = 0
         val dictFiles = sharedDir.walkTopDown()
             .filter { it.isFile && it.name.endsWith(".dict.yaml") }
             .toList()
+        val activePaths = HashSet<String>(dictFiles.size * 2)
         for (file in dictFiles) {
+            val pathKey = file.absolutePath
+            activePaths.add(pathKey)
+            val len = file.length()
+            val mtime = file.lastModified()
+            val cached = dictCountCache[pathKey]
+            if (cached != null && cached.length == len && cached.lastModified == mtime) {
+                count += cached.count
+                continue
+            }
+            var fileCount = 0
             var inBody = false
             runCatching {
                 file.forEachLine(Charsets.UTF_8) { line ->
@@ -294,17 +351,23 @@ class RimeBridge : RimeSessionClient {
                     if (trimmed == "...") {
                         inBody = true
                     } else if (inBody && trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
-                        count++
+                        fileCount++
                     }
                 }
             }
+            dictCountCache[pathKey] = DictFileStat(len, mtime, fileCount)
+            count += fileCount
         }
+        dictCountCache.keys.retainAll(activePaths)
         return count
     }
 
     private external fun nativeInitialize(sharedDir: String, userDir: String): Boolean
     private external fun nativeDeploy(schemaId: String): Boolean
     private external fun nativeSelectSchema(schemaId: String): Boolean
+    private external fun nativeWarmupTempSchema(schemaId: String): Boolean
+    private external fun nativeEnterTempSchema(schemaId: String): Boolean
+    private external fun nativeExitTempSchema()
     private external fun nativeProcessKey(keyCode: Int, mask: Int): Boolean
     private external fun nativeProcessKeyText(keys: String): Boolean
     private external fun nativeGetPreedit(): String

@@ -271,6 +271,8 @@ class XiaoheCodetableAcceptanceTest {
 
         override fun getCommit(): String? = null
         override fun clearComposition() { rawBuf.clear() }
+        override fun probeCandidatesForCode(code: String, maxCount: Int): List<String> =
+            schemaTables[activeSchemaId]?.get(code).orEmpty().take(maxCount)
         override fun setOption(option: String, value: Boolean) { options[option] = value }
         override fun getOption(option: String): Boolean = options[option] ?: false
         override fun syncUserData(): Boolean = true
@@ -1164,6 +1166,64 @@ class XiaoheCodetableAcceptanceTest {
             val okhgCands = engine.state.value.candidates
             assertTrue("Expected `丁` for `okhg`, got $okhgCands", okhgCands.any { it.text == "丁" && it.codeHint.contains("~uu") })
             engine.clear()
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `android codetable add-word $cmd auto-routes to direct_commands and commits multiline poem with spaces`() {
+        val tempRoot = Files.createTempDirectory("tf_android_cmd_poem_").toFile()
+        try {
+            val sharedDir = File(tempRoot, "shared").apply { mkdirs() }
+            val userDir = File(tempRoot, "user").apply { mkdirs() }
+            val bridge = FakeHostRimeClient()
+            val dm = RimeDataManager(sharedDir, userDir, bridge)
+
+            val rawCmd = "\$cmd(\u3000\u3000\u3000静夜思·李白\\r\\n床前明月光，疑是地上霜。\\r\\n举头望明月，低头思故乡。\\r\\n,『静夜思』)\tjysi"
+            val parsed = dm.tryUpsertDirectCommandFromPhraseInput(rawCmd, "", schemaId = "flypy")
+                as com.typefree.core.ime.enhancer.DdcmdParseResult.Accepted
+            assertEquals("jysi", parsed.command.code)
+            assertEquals("『静夜思』", parsed.command.label)
+
+            val engine = CodetableEnhancedInputEngine(
+                rimeClient = bridge,
+                initialProfile = SchemaProfile.defaultXiaoheFlypy(),
+                schemaDir = sharedDir,
+                userDir = userDir
+            )
+            // 1. Typing `jysi` surfaces `『静夜思』` and Space commits full multiline poem with leading `\u3000`
+            for (ch in "jysi") engine.onKey(KeyInput.CharKey(ch))
+            assertEquals("『静夜思』", engine.state.value.candidates.firstOrNull()?.displayText)
+            val commitRes = engine.onKey(KeyInput.Space) as EngineResult.Commit
+            assertEquals(
+                "\u3000\u3000\u3000静夜思·李白\n床前明月光，疑是地上霜。\n举头望明月，低头思故乡。\n",
+                commitRes.text
+            )
+
+            // 2. Semicolon overlay: `;` -> #1 is `；`, `;` + Space -> `；`, `;;` -> `；`
+            engine.onKey(KeyInput.CharKey(';'))
+            assertEquals("；", engine.state.value.candidates.firstOrNull()?.text)
+            val spaceSemi = engine.onKey(KeyInput.Space) as EngineResult.Commit
+            assertEquals("；", spaceSemi.text)
+
+            engine.onKey(KeyInput.CharKey(';'))
+            val doubleSemi = engine.onKey(KeyInput.CharKey(';')) as EngineResult.Commit
+            assertEquals("；", doubleSemi.text)
+
+            // 3. Pinyin RimeInputEngine also commits `；` on `;;` (not `：`) and `;` + Space
+            val rimeEngine = RimeInputEngine(
+                rimeBridge = bridge,
+                initialScheme = InputScheme.RIME_PINYIN
+            )
+            rimeEngine.onKey(KeyInput.CharKey(';'))
+            assertEquals("；", rimeEngine.state.value.candidates.firstOrNull()?.text)
+            val rimeDoubleSemi = rimeEngine.onKey(KeyInput.CharKey(';')) as EngineResult.Commit
+            assertEquals("；", rimeDoubleSemi.text)
+
+            rimeEngine.onKey(KeyInput.CharKey(';'))
+            val rimeSpaceSemi = rimeEngine.onKey(KeyInput.Space) as EngineResult.Commit
+            assertEquals("；", rimeSpaceSemi.text)
         } finally {
             tempRoot.deleteRecursively()
         }

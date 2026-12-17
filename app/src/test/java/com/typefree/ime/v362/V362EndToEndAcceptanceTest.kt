@@ -209,6 +209,7 @@ class V362EndToEndAcceptanceTest {
             )
             val savedPhrases = ArrayList<Pair<String, String>>()
             var undoTriggered = 0
+            var hideKeyboardTriggered = 0
 
             val briefWithNihc = BriefPrefixIndex.buildFromDictLines(
                 mainDictLines = sequenceOf(
@@ -244,6 +245,7 @@ class V362EndToEndAcceptanceTest {
                 codetableEnhancedEngine = enhanced
                 reverseLookupMapProvider = { reverseMap }
                 onUndoRequested = { undoTriggered++ }
+                onHideKeyboardRequested = { hideKeyboardTriggered++ }
                 onSaveUserPhrase = { word, code -> savedPhrases.add(word to code) }
             }
             controller.updateSnippets(
@@ -267,9 +269,11 @@ class V362EndToEndAcceptanceTest {
             controller.insertSpace()
             assertEquals("浦东张江", host.editorText.toString())
 
-            // 2) 3-way key gesture UNDO_LAST & REPEAT_LAST & Z-key composing backtick protection
+            // 2) 3-way key gesture UNDO_LAST, HIDE_KEYBOARD, REPEAT_LAST & Z-key composing backtick protection
             controller.handleKeyGesture(KeyGestureBinding(KeyGestureActionType.UNDO_LAST))
             assertEquals(1, undoTriggered)
+            controller.handleKeyGesture(KeyGestureBinding(KeyGestureActionType.HIDE_KEYBOARD, label = "收起"))
+            assertEquals(1, hideKeyboardTriggered)
             controller.handleKeyGesture(KeyGestureBinding(KeyGestureActionType.REPEAT_LAST))
             assertEquals("浦东张江浦东张江", host.editorText.toString())
 

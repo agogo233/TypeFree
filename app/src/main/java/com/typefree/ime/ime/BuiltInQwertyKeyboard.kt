@@ -318,6 +318,7 @@ fun BuiltInQwertyKeyboard(
     onClearComposing: () -> Unit,
     onFlushComposingBeforeLayerSwitch: () -> Unit,
     onBackspace: () -> Unit,
+    onBackspaceRepeat: (Int) -> Unit = { onBackspace() },
     onSwipeUpBackspaceUndo: () -> Unit,
     backspaceSwipeUpClearEnabled: Boolean = false,
     onSwipeUpBackspaceClear: () -> Unit = {},
@@ -348,7 +349,9 @@ fun BuiltInQwertyKeyboard(
     autoPopNineGridNumberPad: Boolean = false,
     onPreferredNineGridChanged: (Boolean) -> Unit = {},
     onNumberLayerStateChanged: (isNumberLayer: Boolean, isNineGrid: Boolean) -> Unit = { _, _ -> },
-    externalNineGridOverride: Boolean? = null
+    externalNineGridOverride: Boolean? = null,
+    spaceLeftSymbol: String? = null,
+    spaceRightSymbol: String? = null
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
     val metrics = LocalKeyboardMetrics.current
@@ -438,8 +441,12 @@ fun BuiltInQwertyKeyboard(
     val isUpperCase = shiftState != ShiftKeyState.OFF
     val showUppercaseKeycap = isFlypyChineseMode || isUpperCase
     val hasActiveFlypyComposing = isFlypyChineseMode && flypyComposingCode.isNotEmpty()
+    val defaultLeftSymbol = if (isFlypyChineseMode) "，" else ","
+    val defaultRightSymbol = if (isFlypyChineseMode) "。" else "."
+    val resolvedLeftSymbol = spaceLeftSymbol?.trim()?.take(4)?.ifEmpty { null } ?: defaultLeftSymbol
+    val resolvedRightSymbol = spaceRightSymbol?.trim()?.take(4)?.ifEmpty { null } ?: defaultRightSymbol
     val hasFiveRows = !isSymbolLayer && showNumberRow
-    val rowVPad = if (hasFiveRows) KEY_CELL_VPAD_5ROW else KEY_CELL_VPAD_4ROW
+    val rowVPad = metrics.keyRowVerticalPad
     val letterFontSize = ((if (showUppercaseKeycap) 18.5f else 20.5f) * metrics.keyFontScale).sp
     val letterFontWeight = if (showUppercaseKeycap) FontWeight.Medium else FontWeight.Normal
 
@@ -467,6 +474,7 @@ fun BuiltInQwertyKeyboard(
             KeyGestureActionType.UNDO_LAST -> onSwipeUpBackspaceUndo()
             KeyGestureActionType.REPEAT_LAST -> Unit
             KeyGestureActionType.EDITOR_SHORTCUT -> binding.editorShortcut?.let(onEditorShortcutAction)
+            KeyGestureActionType.HIDE_KEYBOARD -> onHideKeyboard()
         }
     }
 
@@ -522,6 +530,16 @@ fun BuiltInQwertyKeyboard(
                         isMoreSymbols = false
                         prevPreferredNineGrid = false
                         onPreferredNineGridChanged(false)
+                    },
+                    onOpenEmojiPanel = {
+                        activeLayer = QwertyKeyboardLayer.MAIN
+                        isMoreSymbols = false
+                        onOpenExpressionPanel(ExpressionTab.EMOJI)
+                    },
+                    onOpenSymbolPanel = {
+                        activeLayer = QwertyKeyboardLayer.MAIN
+                        isMoreSymbols = false
+                        onOpenExpressionPanel(ExpressionTab.SYMBOL)
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -768,6 +786,7 @@ fun BuiltInQwertyKeyboard(
 
                         QwertyRepeatingBackspaceKey(
                             onBackspace = onBackspace,
+                            onBackspaceRepeat = onBackspaceRepeat,
                             onSwipeUpAction = if (backspaceSwipeUpClearEnabled) onSwipeUpBackspaceClear else onSwipeUpBackspaceUndo,
                             onSwipeDownAction = onSwipeUpBackspaceUndo,
                             swipeUpBadge = if (backspaceSwipeUpClearEnabled) tr("清", "Clr", "清") else tr("撤", "Undo", "撤"),
@@ -832,7 +851,7 @@ fun BuiltInQwertyKeyboard(
                         }
                     }
 
-                    // Symbol Row 3: 1.5f (#+= / 123) + 7 × 1.0f punctuation + 1.5f ⌫ (total = 10.0f)
+                    // Symbol Row 3: 1.5f 符号 (dedicated categorized symbol panel) + 7 × 1.0f punctuation + 1.5f ⌫ (total = 10.0f)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -840,12 +859,16 @@ fun BuiltInQwertyKeyboard(
                         horizontalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
                         QwertyFunctionKey(
-                            label = if (isMoreSymbols) "123" else "#+=",
+                            label = tr("符号", "Sym", "符號"),
                             verticalCellPad = rowVPad,
                             modifier = Modifier
                                 .weight(1.5f)
                                 .fillMaxHeight(),
-                            onClick = { isMoreSymbols = !isMoreSymbols }
+                            onClick = {
+                                activeLayer = QwertyKeyboardLayer.MAIN
+                                isMoreSymbols = false
+                                onOpenExpressionPanel(ExpressionTab.SYMBOL)
+                            }
                         )
 
                         row3.forEach { sym ->
@@ -865,6 +888,7 @@ fun BuiltInQwertyKeyboard(
 
                         QwertyRepeatingBackspaceKey(
                             onBackspace = onBackspace,
+                            onBackspaceRepeat = onBackspaceRepeat,
                             onSwipeUpAction = if (backspaceSwipeUpClearEnabled) onSwipeUpBackspaceClear else onSwipeUpBackspaceUndo,
                             onSwipeDownAction = onSwipeUpBackspaceUndo,
                             swipeUpBadge = if (backspaceSwipeUpClearEnabled) tr("清", "Clr", "清") else tr("撤", "Undo", "撤"),
@@ -978,12 +1002,12 @@ fun BuiltInQwertyKeyboard(
                     )
 
                     if (isHorizontalSymbolLayer) {
-                        // Slot 2 in Horizontal Symbol Layer: replaces the dead locked EN/中 key with 1-tap `九宫` (`9-Pad`)
-                        val nineGridSwitchLabel = tr("九宫", "9-Pad", "九宮")
-                        val nineGridInteraction = remember { MutableInteractionSource() }
-                        val nineGridPressed by nineGridInteraction.collectIsPressedAsState()
-                        LaunchedEffect(nineGridInteraction) {
-                            nineGridInteraction.interactions.collect { interaction ->
+                        // Slot 2 in Horizontal Symbol Layer: 1-tap Emoji panel (`Emoji | 颜文字`, default 常用);
+                        // switching between 横排数符 / 九宫数字 is handled cleanly by the TopBar segmented pill.
+                        val emojiKeyInteraction = remember { MutableInteractionSource() }
+                        val emojiKeyPressed by emojiKeyInteraction.collectIsPressedAsState()
+                        LaunchedEffect(emojiKeyInteraction) {
+                            emojiKeyInteraction.interactions.collect { interaction ->
                                 if (interaction is PressInteraction.Press) {
                                     keyFeedback.onTouchFeedback(HapticTier.FUNCTION_KEY, hostView, KeySoundType.STANDARD, false)
                                 }
@@ -994,33 +1018,30 @@ fun BuiltInQwertyKeyboard(
                                 .weight(1.00f)
                                 .fillMaxHeight()
                                 .clickable(
-                                    interactionSource = nineGridInteraction,
+                                    interactionSource = emojiKeyInteraction,
                                     indication = null,
                                     onClick = {
                                         isMoreSymbols = false
-                                        activeLayer = QwertyKeyboardLayer.NUMBER_NINE_GRID
-                                        prevPreferredNineGrid = true
-                                        onPreferredNineGridChanged(true)
+                                        activeLayer = QwertyKeyboardLayer.MAIN
+                                        onOpenExpressionPanel(ExpressionTab.EMOJI)
                                     }
                                 )
                                 .padding(horizontal = KEY_CELL_HPAD, vertical = rowVPad)
                         ) {
                             TactileKeycapSurface(
-                                isPressed = nineGridPressed,
+                                isPressed = emojiKeyPressed,
                                 cornerRadius = FUNC_KEY_CORNER,
-                                faceColor = if (nineGridPressed) palette.keyBorder else palette.keyCapSecondaryBg,
+                                faceColor = if (emojiKeyPressed) palette.keyBorder else palette.keyCapSecondaryBg,
                                 borderColor = palette.keyBorder.copy(alpha = 0.65f),
                                 shadowColor = palette.keyShadow
                             ) {
-                                Text(
-                                    text = nineGridSwitchLabel,
-                                    color = palette.keyTextPrimary,
-                                    fontSize = ((if (appLang == AppLang.EN) 11.2f else 12.5f) * metrics.keyFontScale).sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Clip,
-                                    modifier = Modifier.align(Alignment.Center)
+                                Icon(
+                                    imageVector = TypeFreeIcons.EmojiSmile,
+                                    contentDescription = tr("表情", "Emoji", "表情"),
+                                    tint = palette.keyTextPrimary,
+                                    modifier = Modifier
+                                        .align(Alignment.Center)
+                                        .size(19.dp)
                                 )
                             }
                         }
@@ -1035,40 +1056,91 @@ fun BuiltInQwertyKeyboard(
                     val showSecondBadge = hasActiveFlypyComposing && commaPeriodQuickSelect && flypyCandidateCount >= 2
                     val showThirdBadge = hasActiveFlypyComposing && commaPeriodQuickSelect && flypyCandidateCount >= 3
                     val isIdleChineseComma = isFlypyChineseMode && !isSymbolLayer && !hasActiveFlypyComposing
+                    val isSemicolonPrefixComposing = isFlypyChineseMode && !isSymbolLayer && flypyComposingCode == ";"
+                    val canDefaultCommaSemicolon = isIdleChineseComma || isSemicolonPrefixComposing
                     val isIdlePeriod = !isSymbolLayer && !hasActiveFlypyComposing
 
+                    val commaHasExplicitSwipeUp = !isSymbolLayer && effectiveGestureProfile.hasExplicitSwipeUp(',')
+                    val commaHasExplicitSwipeDown = !isSymbolLayer && effectiveGestureProfile.hasExplicitSwipeDown(',')
+                    val commaHasExplicitLongPress = !isSymbolLayer && effectiveGestureProfile.hasExplicitLongPress(',')
+                    val commaSwipeUpCustom = if (!isSymbolLayer) effectiveGestureProfile.resolveSwipeUp(',') else null
+                    val commaSwipeDownCustom = if (!isSymbolLayer) effectiveGestureProfile.resolveSwipeDown(',') else null
+                    val commaLongPressCustom = if (!isSymbolLayer) effectiveGestureProfile.resolveLongPress(',') else null
+                    val hasAnyCustomCommaGesture = commaHasExplicitSwipeUp || commaHasExplicitSwipeDown || commaHasExplicitLongPress
+                    val commaCustomUpBadge = commaSwipeUpCustom?.compactKeycapBadge()?.ifEmpty { null }
+                    val commaCustomDownBadge = commaSwipeDownCustom?.compactKeycapBadge()?.ifEmpty { null }
+                    val commaCustomLongBadge = commaLongPressCustom?.compactKeycapBadge()?.ifEmpty { null }
+                    val commaDefaultTopBadge = when {
+                        isSemicolonPrefixComposing -> "；"
+                        isIdleChineseComma -> ";"
+                        else -> null
+                    }
+                    val commaEffectiveUpBadge = commaCustomUpBadge ?: if (!commaHasExplicitSwipeUp) commaDefaultTopBadge else null
+                    val commaEffectiveLongBadge = commaCustomLongBadge ?: if (!commaHasExplicitLongPress) commaDefaultTopBadge else null
+                    val commaTopBadge = when {
+                        isSymbolLayer -> null
+                        showSecondBadge -> "2"
+                        keycapBadgeMode == KeycapBadgeMode.SWIPE_UP -> commaEffectiveUpBadge
+                        keycapBadgeMode == KeycapBadgeMode.LONG_PRESS -> commaEffectiveLongBadge
+                        else -> if (!hasAnyCustomCommaGesture) commaDefaultTopBadge else null
+                    }
+                    val commaDownBadge = if (!isSymbolLayer && !showSecondBadge && keycapBadgeMode != KeycapBadgeMode.NONE) {
+                        commaCustomDownBadge
+                    } else {
+                        null
+                    }
+                    val commaLabel = if (isSymbolLayer) "," else resolvedLeftSymbol
+                    val commaFontSize = when {
+                        commaLabel.length >= 3 -> (12.5f * metrics.keyFontScale).sp
+                        commaLabel.length == 2 -> (14.5f * metrics.keyFontScale).sp
+                        else -> 17.5.sp
+                    }
+
                     QwertyCharKey(
-                        label = if (isFlypyChineseMode && !isSymbolLayer) "，" else ",",
-                        swipeUpBadge = when {
-                            showSecondBadge -> "2"
-                            isIdleChineseComma -> ";"
-                            else -> null
-                        },
-                        longPressBadge = if (isIdleChineseComma) ";" else null,
+                        label = commaLabel,
+                        swipeUpBadge = commaTopBadge,
+                        swipeUpPreviewBadge = commaEffectiveUpBadge,
+                        swipeDownBadge = commaDownBadge,
+                        swipeDownPreviewBadge = commaCustomDownBadge,
+                        longPressBadge = commaEffectiveLongBadge,
                         highlightSwipeUpBadge = showSecondBadge,
-                        fontSize = 17.5.sp,
+                        fontSize = commaFontSize,
                         fontWeight = FontWeight.Medium,
                         cornerRadius = FUNC_KEY_CORNER,
                         verticalCellPad = rowVPad,
+                        keyIdOverride = "comma",
                         modifier = Modifier
                             .weight(wComma)
                             .fillMaxHeight(),
                         onClick = {
                             if (isSymbolLayer) {
                                 onCommitSecondarySymbol(",")
+                            } else if (showSecondBadge) {
+                                onCommaOrPeriodKey(true)
+                            } else if (resolvedLeftSymbol != defaultLeftSymbol) {
+                                onCommitSecondarySymbol(resolvedLeftSymbol)
                             } else {
                                 onCommaOrPeriodKey(true)
                             }
                         },
-                        onSwipeUp = if (isIdleChineseComma) {
-                            { onCommitChar(";") }
+                        onSwipeUp = when {
+                            isSymbolLayer -> null
+                            commaSwipeUpCustom != null -> ({ executeKeyGestureBinding(commaSwipeUpCustom) })
+                            commaHasExplicitSwipeUp -> null
+                            canDefaultCommaSemicolon -> ({ onCommitChar(";") })
+                            else -> null
+                        },
+                        onSwipeDown = if (!isSymbolLayer && commaSwipeDownCustom != null) {
+                            { executeKeyGestureBinding(commaSwipeDownCustom) }
                         } else {
                             null
                         },
-                        onLongPress = if (isIdleChineseComma) {
-                            { onCommitChar(";") }
-                        } else {
-                            null
+                        onLongPress = when {
+                            isSymbolLayer -> null
+                            commaLongPressCustom != null -> ({ executeKeyGestureBinding(commaLongPressCustom) })
+                            commaHasExplicitLongPress -> null
+                            canDefaultCommaSemicolon -> ({ onCommitChar(";") })
+                            else -> null
                         }
                     )
 
@@ -1094,39 +1166,83 @@ fun BuiltInQwertyKeyboard(
                             .fillMaxHeight()
                     )
 
+                    val periodHasExplicitSwipeUp = !isSymbolLayer && effectiveGestureProfile.hasExplicitSwipeUp('.')
+                    val periodHasExplicitSwipeDown = !isSymbolLayer && effectiveGestureProfile.hasExplicitSwipeDown('.')
+                    val periodHasExplicitLongPress = !isSymbolLayer && effectiveGestureProfile.hasExplicitLongPress('.')
+                    val periodSwipeUpCustom = if (!isSymbolLayer) effectiveGestureProfile.resolveSwipeUp('.') else null
+                    val periodSwipeDownCustom = if (!isSymbolLayer) effectiveGestureProfile.resolveSwipeDown('.') else null
+                    val periodLongPressCustom = if (!isSymbolLayer) effectiveGestureProfile.resolveLongPress('.') else null
+                    val hasAnyCustomPeriodGesture = periodHasExplicitSwipeUp || periodHasExplicitSwipeDown || periodHasExplicitLongPress
+                    val periodCustomUpBadge = periodSwipeUpCustom?.compactKeycapBadge()?.ifEmpty { null }
+                    val periodCustomDownBadge = periodSwipeDownCustom?.compactKeycapBadge()?.ifEmpty { null }
+                    val periodCustomLongBadge = periodLongPressCustom?.compactKeycapBadge()?.ifEmpty { null }
+                    val periodDefaultUpBadge = if (isIdlePeriod && isFlypyChineseMode) "/" else null
+                    val periodDefaultLongBadge = if (isIdlePeriod && isFlypyChineseMode) "." else null
+                    val periodEffectiveUpBadge = periodCustomUpBadge ?: if (!periodHasExplicitSwipeUp) periodDefaultUpBadge else null
+                    val periodEffectiveLongBadge = periodCustomLongBadge ?: if (!periodHasExplicitLongPress) periodDefaultLongBadge else null
+                    val periodTopBadge = when {
+                        isSymbolLayer -> null
+                        showThirdBadge -> "3"
+                        keycapBadgeMode == KeycapBadgeMode.SWIPE_UP -> periodEffectiveUpBadge
+                        keycapBadgeMode == KeycapBadgeMode.LONG_PRESS -> periodEffectiveLongBadge
+                        else -> if (!hasAnyCustomPeriodGesture) periodDefaultUpBadge else null
+                    }
+                    val periodDownBadge = if (!isSymbolLayer && !showThirdBadge && keycapBadgeMode != KeycapBadgeMode.NONE) {
+                        periodCustomDownBadge
+                    } else {
+                        null
+                    }
+                    val periodLabel = if (isSymbolLayer) "." else resolvedRightSymbol
+                    val periodFontSize = when {
+                        periodLabel.length >= 3 -> (12.5f * metrics.keyFontScale).sp
+                        periodLabel.length == 2 -> (14.5f * metrics.keyFontScale).sp
+                        else -> 17.5.sp
+                    }
                     QwertyCharKey(
-                        label = if (isFlypyChineseMode && !isSymbolLayer) "。" else ".",
-                        swipeUpBadge = when {
-                            isSymbolLayer -> null
-                            showThirdBadge -> "3"
-                            isIdlePeriod && isFlypyChineseMode -> "/"
-                            else -> null
-                        },
-                        longPressBadge = if (isIdlePeriod && isFlypyChineseMode) "." else null,
+                        label = periodLabel,
+                        swipeUpBadge = periodTopBadge,
+                        swipeUpPreviewBadge = periodEffectiveUpBadge,
+                        swipeDownBadge = periodDownBadge,
+                        swipeDownPreviewBadge = periodCustomDownBadge,
+                        longPressBadge = periodEffectiveLongBadge,
                         highlightSwipeUpBadge = showThirdBadge,
-                        fontSize = 17.5.sp,
+                        fontSize = periodFontSize,
                         fontWeight = FontWeight.Medium,
                         cornerRadius = FUNC_KEY_CORNER,
                         verticalCellPad = rowVPad,
+                        keyIdOverride = "period",
                         modifier = Modifier
                             .weight(wPeriod)
                             .fillMaxHeight(),
                         onClick = {
                             if (isSymbolLayer) {
                                 onCommitSecondarySymbol(".")
+                            } else if (showThirdBadge) {
+                                onCommaOrPeriodKey(false)
+                            } else if (resolvedRightSymbol != defaultRightSymbol) {
+                                onCommitSecondarySymbol(resolvedRightSymbol)
                             } else {
                                 onCommaOrPeriodKey(false)
                             }
                         },
-                        onSwipeUp = if (isIdlePeriod) {
-                            { onSwipeUpPeriodSlash?.invoke() ?: onCommitChar("/") }
+                        onSwipeUp = when {
+                            isSymbolLayer -> null
+                            periodSwipeUpCustom != null -> ({ executeKeyGestureBinding(periodSwipeUpCustom) })
+                            periodHasExplicitSwipeUp -> null
+                            isIdlePeriod -> ({ onSwipeUpPeriodSlash?.invoke() ?: onCommitChar("/") })
+                            else -> null
+                        },
+                        onSwipeDown = if (!isSymbolLayer && periodSwipeDownCustom != null) {
+                            { executeKeyGestureBinding(periodSwipeDownCustom) }
                         } else {
                             null
                         },
-                        onLongPress = if (isIdlePeriod && isFlypyChineseMode) {
-                            { onCommitSecondarySymbol(".") }
-                        } else {
-                            null
+                        onLongPress = when {
+                            isSymbolLayer -> null
+                            periodLongPressCustom != null -> ({ executeKeyGestureBinding(periodLongPressCustom) })
+                            periodHasExplicitLongPress -> null
+                            isIdlePeriod && isFlypyChineseMode -> ({ onCommitSecondarySymbol(".") })
+                            else -> null
                         }
                     )
 
@@ -1347,6 +1463,7 @@ private fun QwertyCharKey(
     verticalCellPad: Dp = KEY_CELL_VPAD_5ROW,
     visualWidthFraction: Float = 1f,
     visualAlignment: Alignment = Alignment.Center,
+    keyIdOverride: String? = null,
     onPressPreviewStart: ((String, Offset, IntSize) -> Long)? = null,
     onPressPreviewEnd: ((Long) -> Unit)? = null,
     onClick: () -> Unit,
@@ -2111,6 +2228,7 @@ private fun QwertyShiftKey(
 @Composable
 private fun QwertyRepeatingBackspaceKey(
     onBackspace: () -> Unit,
+    onBackspaceRepeat: (Int) -> Unit = { onBackspace() },
     onSwipeUpAction: () -> Unit,
     onSwipeDownAction: () -> Unit = {},
     swipeUpBadge: String = "撤",
@@ -2125,6 +2243,7 @@ private fun QwertyRepeatingBackspaceKey(
     val swipeThresholdPx = with(density) { 22.dp.toPx() }
 
     val currentOnBackspace by rememberUpdatedState(onBackspace)
+    val currentOnBackspaceRepeat by rememberUpdatedState(onBackspaceRepeat)
     val currentOnSwipeUpAction by rememberUpdatedState(onSwipeUpAction)
     val currentOnSwipeDownAction by rememberUpdatedState(onSwipeDownAction)
     var isHolding by remember { mutableStateOf(false) }
@@ -2147,9 +2266,11 @@ private fun QwertyRepeatingBackspaceKey(
                             delay(320L)
                             if (swipedVertical == BackspaceVerticalSwipe.NONE) {
                                 repeatStarted = true
+                                var tick = 0
                                 while (isActive && swipedVertical == BackspaceVerticalSwipe.NONE) {
+                                    tick++
                                     keyFeedback.onTouchFeedback(HapticTier.CURSOR_TICK, hostView, KeySoundType.DELETE, true)
-                                    currentOnBackspace()
+                                    currentOnBackspaceRepeat(tick)
                                     delay(48L)
                                 }
                             }

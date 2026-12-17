@@ -105,6 +105,23 @@ speller:
     - derive/^([jqxy])u/$1v/
     - derive/^([nl])ue$/$1ve/
     - derive/^([jqxy])v/$1u/
+    # High-frequency safe full-Pinyin syllable typo correction rules (toggleable in Settings)
+    - fuzz/([aeiou])ng$/$1gn/
+    - fuzz/([aeiou])ng$/$1mg/
+    - fuzz/^([bpmfdtnljqx])iang$/$1inag/
+    - fuzz/^([gkh]|[zcs]h)uang$/$1unag/
+    - fuzz/^([bpmfdtnljqx])iang$/$1aing/
+    - fuzz/^([gkh]|[zcs]h)uang$/$1aung/
+    - fuzz/^([jqx])iong$/$1oing/
+    - fuzz/^([tgkhzcsr]|[zcs]h)ui$/$1iu/
+    - fuzz/^([mnljqx])iu$/$1ui/
+    - fuzz/^([gkh]|[zcs]h)ua$/$1au/
+    - fuzz/^([nljqxy])ue$/$1eu/
+    - fuzz/^([jqx])ian$/$1ain/
+    - fuzz/^([dtnlgkhrzcsjqxy]|[zcs]h)uan$/$1aun/
+    - fuzz/^([gkh]|[zcs]h)uai$/$1aui/
+    - fuzz/^([bpmfdtnljqx])iao$/$1ioa/
+    - fuzz/^([jqx])iao$/$1aio/
     - derive/([zcs])h(a|e|i|u|ai|ei|an|en|ou|uo|ua|un|ui|uan|uai|uang|ang|eng|ong)$/h$1$2/
     - derive/([zcs])h([aeiu])$/$1$2h/
     - derive/^([wghk])ai$/$1ia/

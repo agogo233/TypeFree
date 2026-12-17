@@ -3,6 +3,18 @@
 
 #include <jni.h>
 #include <rime_api.h>
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#else
+#include <rime/service.h>
+#include <rime/lever/user_dict_manager.h>
+#endif
 
 #include <cstdint>
 #include <cstring>
@@ -41,15 +53,44 @@
   } while (0)
 #endif
 
+#ifdef _WIN32
+static void declare_librime_module_dependencies() {
+  HMODULE rime_mod = GetModuleHandleA("rime.dll");
+  if (!rime_mod) {
+    LOGW("declare_librime_module_dependencies: rime.dll module handle not found");
+    return;
+  }
+  using RimeRequireModuleFn = void (*)();
+  const char* module_symbols[] = {
+      "rime_require_module_lua",
+#ifdef TYPEFREE_ENABLE_OCTAGRAM
+      "rime_require_module_octagram",
+#endif
+      "rime_require_module_predict",
+  };
+  for (const char* sym : module_symbols) {
+    auto fn = reinterpret_cast<RimeRequireModuleFn>(GetProcAddress(rime_mod, sym));
+    if (fn) {
+      fn();
+      LOGI("declare_librime_module_dependencies: loaded %s", sym);
+    }
+  }
+}
+#else
 extern void rime_require_module_lua();
+#ifdef TYPEFREE_ENABLE_OCTAGRAM
 extern void rime_require_module_octagram();
+#endif
 extern void rime_require_module_predict();
 
 static void declare_librime_module_dependencies() {
   rime_require_module_lua();
+#ifdef TYPEFREE_ENABLE_OCTAGRAM
   rime_require_module_octagram();
+#endif
   rime_require_module_predict();
 }
+#endif
 
 namespace {
 
@@ -58,6 +99,9 @@ bool g_setup_done = false;
 bool g_initialized = false;
 RimeSessionId g_session_id = 0;
 RimeSessionId g_probe_session_id = 0;
+RimeSessionId g_temp_session_id = 0;
+std::string g_temp_schema;
+bool g_temp_session_active = false;
 std::string g_shared_dir;
 std::string g_user_dir;
 std::string g_active_schema = "rime_ice";
@@ -65,7 +109,10 @@ std::string g_pending_commit;
 bool g_incognito = false;
 bool g_fixed_candidate_order = false;
 bool g_enable_user_dict = true;
+bool g_temp_incognito = false;
+bool g_temp_fixed_candidate_order = false;
 bool g_simplification = false;
+bool g_traditionalization = false;
 bool g_ascii_punct = false;
 
 /**
@@ -210,12 +257,75 @@ jstring stdStringToJstring(JNIEnv* env, const std::string& str) {
   return env->NewString(utf16.data(), static_cast<jsize>(utf16.size()));
 }
 
+jint countUtf16CodeUnits(const char* utf8, size_t maxBytes) {
+  if (!utf8 || maxBytes == 0) return 0;
+  const auto* bytes = reinterpret_cast<const uint8_t*>(utf8);
+  size_t i = 0;
+  jint units = 0;
+  while (i < maxBytes) {
+    uint32_t b0 = bytes[i];
+    if (b0 == 0) break;
+    if (b0 < 0x80) {
+      units += 1;
+      i += 1;
+    } else if ((b0 & 0xE0) == 0xC0) {
+      if (i + 1 < maxBytes && (bytes[i + 1] & 0xC0) == 0x80) {
+        units += 1;
+        i += 2;
+      } else {
+        units += 1;
+        i += 1;
+      }
+    } else if ((b0 & 0xF0) == 0xE0) {
+      if (i + 2 < maxBytes &&
+          (bytes[i + 1] & 0xC0) == 0x80 &&
+          (bytes[i + 2] & 0xC0) == 0x80) {
+        units += 1;
+        i += 3;
+      } else {
+        units += 1;
+        i += 1;
+      }
+    } else if ((b0 & 0xF8) == 0xF0) {
+      if (i + 3 < maxBytes &&
+          (bytes[i + 1] & 0xC0) == 0x80 &&
+          (bytes[i + 2] & 0xC0) == 0x80 &&
+          (bytes[i + 3] & 0xC0) == 0x80) {
+        uint32_t cp = ((b0 & 0x07) << 18) |
+                      ((bytes[i + 1] & 0x3F) << 12) |
+                      ((bytes[i + 2] & 0x3F) << 6) |
+                      (bytes[i + 3] & 0x3F);
+        units += (cp >= 0x10000 && cp <= 0x10FFFF) ? 2 : 1;
+        i += 4;
+      } else {
+        units += 1;
+        i += 1;
+      }
+    } else {
+      units += 1;
+      i += 1;
+    }
+  }
+  return units;
+}
+
 void applySessionOptionsLocked(RimeApi* api, RimeSessionId sid) {
   if (!api || !sid) return;
   api->set_option(sid, "_incognito", g_incognito ? True : False);
   api->set_option(sid, "fixed_candidate_order", g_fixed_candidate_order ? True : False);
   api->set_option(sid, "enable_user_dict", g_enable_user_dict ? True : False);
   api->set_option(sid, "simplification", g_simplification ? True : False);
+  api->set_option(sid, "traditionalization", g_traditionalization ? True : False);
+  api->set_option(sid, "ascii_punct", g_ascii_punct ? True : False);
+}
+
+void applyTempSessionOptionsLocked(RimeApi* api, RimeSessionId sid) {
+  if (!api || !sid) return;
+  api->set_option(sid, "_incognito", g_temp_incognito ? True : False);
+  api->set_option(sid, "enable_user_dict", g_temp_incognito ? False : True);
+  api->set_option(sid, "fixed_candidate_order", g_temp_fixed_candidate_order ? True : False);
+  api->set_option(sid, "simplification", g_simplification ? True : False);
+  api->set_option(sid, "traditionalization", g_traditionalization ? True : False);
   api->set_option(sid, "ascii_punct", g_ascii_punct ? True : False);
 }
 
@@ -231,21 +341,37 @@ bool verifyCompiledSchemaLocked(RimeApi* api, const std::string& schemaId) {
   return hasId == True && schemaId == idBuf;
 }
 
+std::filesystem::path utf8ToFsPath(const std::string& utf8) {
+#ifdef _WIN32
+  return std::filesystem::u8path(utf8);
+#else
+  return std::filesystem::path(utf8);
+#endif
+}
+
+std::string fsPathToUtf8(const std::filesystem::path& p) {
+#ifdef _WIN32
+  return p.u8string();
+#else
+  return p.string();
+#endif
+}
+
 std::string findSchemaSourceFileLocked(const std::string& schemaId) {
   if (schemaId.empty()) return "";
   namespace fs = std::filesystem;
   const std::string fileName = schemaId + ".schema.yaml";
   std::error_code ec;
   if (!g_user_dir.empty()) {
-    fs::path userPath = fs::path(g_user_dir) / fileName;
+    fs::path userPath = utf8ToFsPath(g_user_dir) / utf8ToFsPath(fileName);
     if (fs::exists(userPath, ec) && fs::is_regular_file(userPath, ec)) {
-      return userPath.string();
+      return fsPathToUtf8(userPath);
     }
   }
   if (!g_shared_dir.empty()) {
-    fs::path sharedPath = fs::path(g_shared_dir) / fileName;
+    fs::path sharedPath = utf8ToFsPath(g_shared_dir) / utf8ToFsPath(fileName);
     if (fs::exists(sharedPath, ec) && fs::is_regular_file(sharedPath, ec)) {
-      return sharedPath.string();
+      return fsPathToUtf8(sharedPath);
     }
   }
   return "";
@@ -259,7 +385,7 @@ bool deploySchemaWithDependenciesLocked(RimeApi* api, const std::string& schemaI
     return false;
   }
 
-  std::ifstream fin(schemaPath);
+  std::ifstream fin(utf8ToFsPath(schemaPath));
   if (fin.is_open()) {
     std::ostringstream ss;
     ss << fin.rdbuf();
@@ -303,6 +429,65 @@ void destroyProbeSessionLocked(RimeApi* api) {
     }
     g_probe_session_id = 0;
   }
+}
+
+void destroyTempSessionLocked(RimeApi* api) {
+  g_temp_session_active = false;
+  g_temp_schema.clear();
+  if (api && g_temp_session_id != 0) {
+    if (api->find_session(g_temp_session_id)) {
+      api->destroy_session(g_temp_session_id);
+    }
+    g_temp_session_id = 0;
+  }
+}
+
+void cleanupCorruptUserDbDirsLocked() {
+  if (g_user_dir.empty()) return;
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  fs::path userRoot = utf8ToFsPath(g_user_dir);
+  if (!fs::exists(userRoot, ec) || !fs::is_directory(userRoot, ec)) return;
+  const std::string suffix = ".userdb";
+  for (fs::directory_iterator it(userRoot, ec), end; !ec && it != end; it.increment(ec)) {
+    if (!fs::is_directory(it->path(), ec)) continue;
+    std::string name = fsPathToUtf8(it->path().filename());
+    if (name.size() > suffix.size() &&
+        name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0) {
+      if (!fs::exists(it->path() / "CURRENT", ec)) {
+        LOGW("Removing uninitialized/corrupt userdb dir missing CURRENT: %s",
+             fsPathToUtf8(it->path()).c_str());
+        fs::remove_all(it->path(), ec);
+      }
+    }
+  }
+}
+
+RimeSessionId ensureTempSessionLocked(RimeApi* api, const std::string& schemaId) {
+  if (!api || !g_initialized || schemaId.empty()) return 0;
+  if (g_temp_session_id != 0 && api->find_session(g_temp_session_id) && g_temp_schema == schemaId) {
+    return g_temp_session_id;
+  }
+  if (!verifyCompiledSchemaLocked(api, schemaId)) {
+    LOGW("ensureTempSessionLocked: '%s' not yet compiled; attempting deploy_schema", schemaId.c_str());
+    if (!deploySchemaWithDependenciesLocked(api, schemaId)) {
+      LOGE("ensureTempSessionLocked: failed to compile '%s'", schemaId.c_str());
+      return 0;
+    }
+  }
+  if (g_temp_session_id == 0 || !api->find_session(g_temp_session_id)) {
+    g_temp_session_id = api->create_session();
+  }
+  if (g_temp_session_id == 0) return 0;
+  Bool ok = api->select_schema(g_temp_session_id, schemaId.c_str());
+  char currentSchema[256] = {0};
+  Bool hasCurrent = api->get_current_schema(g_temp_session_id, currentSchema, sizeof(currentSchema));
+  if (!ok || !hasCurrent || schemaId != currentSchema) {
+    return 0;
+  }
+  g_temp_schema = schemaId;
+  applyTempSessionOptionsLocked(api, g_temp_session_id);
+  return g_temp_session_id;
 }
 
 RimeSessionId ensureProbeSessionLocked(RimeApi* api) {
@@ -365,6 +550,9 @@ std::vector<std::string> probeSingleCodeOnSessionLocked(
 
 RimeSessionId ensureSessionLocked(RimeApi* api) {
   if (!api || !g_initialized) return 0;
+  if (g_temp_session_active && g_temp_session_id != 0 && api->find_session(g_temp_session_id)) {
+    return g_temp_session_id;
+  }
   if (g_session_id == 0 || !api->find_session(g_session_id)) {
     g_session_id = api->create_session();
     if (g_session_id != 0 && !g_active_schema.empty()) {
@@ -444,16 +632,22 @@ Java_com_typefree_rime_RimeBridge_nativeInitialize(
 
   if (g_initialized) {
     destroyProbeSessionLocked(api);
+    destroyTempSessionLocked(api);
     if (g_session_id != 0) {
       api->destroy_session(g_session_id);
       g_session_id = 0;
+    }
+    if (api->join_maintenance_thread) {
+      api->join_maintenance_thread();
     }
     api->finalize();
     g_initialized = false;
   }
 
   g_simplification = false;
+  g_traditionalization = false;
   g_ascii_punct = false;
+  cleanupCorruptUserDbDirsLocked();
   api->initialize(&traits);
   g_initialized = true;
   LOGI("librime %s initialized (shared=%s, user=%s)",
@@ -478,11 +672,13 @@ Java_com_typefree_rime_RimeBridge_nativeDeploy(
   }
 
   destroyProbeSessionLocked(api);
+  destroyTempSessionLocked(api);
   if (g_session_id != 0) {
     api->destroy_session(g_session_id);
     g_session_id = 0;
   }
 
+  cleanupCorruptUserDbDirsLocked();
   if (api->start_maintenance(True)) {
     api->join_maintenance_thread();
   }
@@ -536,7 +732,17 @@ Java_com_typefree_rime_RimeBridge_nativeSelectSchema(
 
   std::string target = jstringToStdString(env, schemaId);
   if (target.empty()) return JNI_FALSE;
+  g_temp_session_active = false;
   g_active_schema = target;
+
+  if (g_session_id != 0 && api->find_session(g_session_id)) {
+    char existingSchema[256] = {0};
+    if (api->get_current_schema(g_session_id, existingSchema, sizeof(existingSchema)) &&
+        g_active_schema == existingSchema) {
+      applySessionOptionsLocked(api, g_session_id);
+      return JNI_TRUE;
+    }
+  }
 
   if (!verifyCompiledSchemaLocked(api, g_active_schema)) {
     LOGW("nativeSelectSchema: '%s' not yet compiled; attempting deploy_schema",
@@ -562,6 +768,51 @@ Java_com_typefree_rime_RimeBridge_nativeSelectSchema(
   return (ok == True && hasCurrent == True && g_active_schema == currentSchema)
       ? JNI_TRUE
       : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_typefree_rime_RimeBridge_nativeWarmupTempSchema(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jstring schemaId) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  RimeApi* api = rime_get_api();
+  if (!api || !g_initialized) return JNI_FALSE;
+  std::string target = jstringToStdString(env, schemaId);
+  if (target.empty()) return JNI_FALSE;
+  return ensureTempSessionLocked(api, target) != 0 ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_typefree_rime_RimeBridge_nativeEnterTempSchema(
+    JNIEnv* env,
+    jobject /* thiz */,
+    jstring schemaId) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  RimeApi* api = rime_get_api();
+  if (!api || !g_initialized) return JNI_FALSE;
+  std::string target = jstringToStdString(env, schemaId);
+  if (target.empty()) return JNI_FALSE;
+  RimeSessionId sid = ensureTempSessionLocked(api, target);
+  if (!sid) return JNI_FALSE;
+  applyTempSessionOptionsLocked(api, sid);
+  api->clear_composition(sid);
+  g_pending_commit.clear();
+  g_temp_session_active = true;
+  return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_typefree_rime_RimeBridge_nativeExitTempSchema(
+    JNIEnv* /* env */,
+    jobject /* thiz */) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  g_temp_session_active = false;
+  g_pending_commit.clear();
+  RimeApi* api = rime_get_api();
+  if (api && g_initialized && g_temp_session_id != 0 && api->find_session(g_temp_session_id)) {
+    api->clear_composition(g_temp_session_id);
+  }
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
@@ -639,6 +890,29 @@ Java_com_typefree_rime_RimeBridge_nativeGetPreeditUtf8(
     api->free_context(&ctx);
   }
   return stdStringToJByteArray(env, preedit);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_typefree_rime_RimeBridge_nativeGetCursorPos(
+    JNIEnv* /* env */,
+    jobject /* thiz */) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  RimeApi* api = rime_get_api();
+  RimeSessionId sid = ensureSessionLocked(api);
+  if (!sid) return 0;
+
+  jint utf16Pos = 0;
+  RIME_STRUCT(RimeContext, ctx);
+  if (api->get_context(sid, &ctx)) {
+    if (ctx.composition.preedit) {
+      const size_t totalBytes = std::strlen(ctx.composition.preedit);
+      const size_t clampedBytes =
+          ctx.composition.cursor_pos < totalBytes ? ctx.composition.cursor_pos : totalBytes;
+      utf16Pos = countUtf16CodeUnits(ctx.composition.preedit, clampedBytes);
+    }
+    api->free_context(&ctx);
+  }
+  return utf16Pos;
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -952,6 +1226,23 @@ Java_com_typefree_rime_RimeBridge_nativeSetOption(
   std::lock_guard<std::mutex> lock(g_mutex);
   std::string opt = jstringToStdString(env, option);
   bool val = (value == JNI_TRUE);
+  RimeApi* api = rime_get_api();
+  if (opt == "_temp_incognito") {
+    g_temp_incognito = val;
+    if (api && g_initialized && g_temp_session_id != 0 && api->find_session(g_temp_session_id)) {
+      api->set_option(g_temp_session_id, "_incognito", val ? True : False);
+      api->set_option(g_temp_session_id, "enable_user_dict", val ? False : True);
+    }
+    return;
+  }
+  if (opt == "_temp_fixed_order") {
+    g_temp_fixed_candidate_order = val;
+    if (api && g_initialized && g_temp_session_id != 0 && api->find_session(g_temp_session_id)) {
+      api->set_option(g_temp_session_id, "fixed_candidate_order", val ? True : False);
+    }
+    return;
+  }
+  bool propagateToTempSession = false;
   if (opt == "_incognito") {
     g_incognito = val;
   } else if (opt == "fixed_candidate_order") {
@@ -960,13 +1251,26 @@ Java_com_typefree_rime_RimeBridge_nativeSetOption(
     g_enable_user_dict = val;
   } else if (opt == "simplification") {
     g_simplification = val;
+    propagateToTempSession = true;
+  } else if (opt == "traditionalization") {
+    g_traditionalization = val;
+    propagateToTempSession = true;
   } else if (opt == "ascii_punct") {
     g_ascii_punct = val;
+    propagateToTempSession = true;
   }
-  RimeApi* api = rime_get_api();
-  RimeSessionId sid = ensureSessionLocked(api);
-  if (sid && !opt.empty()) {
-    api->set_option(sid, opt.c_str(), val ? True : False);
+  if (api && g_initialized && !opt.empty()) {
+    if (g_session_id != 0 && api->find_session(g_session_id)) {
+      api->set_option(g_session_id, opt.c_str(), val ? True : False);
+    } else {
+      RimeSessionId sid = ensureSessionLocked(api);
+      if (sid) {
+        api->set_option(sid, opt.c_str(), val ? True : False);
+      }
+    }
+    if (propagateToTempSession && g_temp_session_id != 0 && api->find_session(g_temp_session_id)) {
+      api->set_option(g_temp_session_id, opt.c_str(), val ? True : False);
+    }
   }
 }
 
@@ -981,6 +1285,7 @@ Java_com_typefree_rime_RimeBridge_nativeGetOption(
   if (opt == "fixed_candidate_order") return g_fixed_candidate_order ? JNI_TRUE : JNI_FALSE;
   if (opt == "enable_user_dict") return g_enable_user_dict ? JNI_TRUE : JNI_FALSE;
   if (opt == "simplification") return g_simplification ? JNI_TRUE : JNI_FALSE;
+  if (opt == "traditionalization") return g_traditionalization ? JNI_TRUE : JNI_FALSE;
   if (opt == "ascii_punct") return g_ascii_punct ? JNI_TRUE : JNI_FALSE;
   RimeApi* api = rime_get_api();
   RimeSessionId sid = ensureSessionLocked(api);
@@ -995,7 +1300,54 @@ Java_com_typefree_rime_RimeBridge_nativeSyncUserData(
   std::lock_guard<std::mutex> lock(g_mutex);
   RimeApi* api = rime_get_api();
   if (!api || !g_initialized) return JNI_FALSE;
-  return api->sync_user_data() ? JNI_TRUE : JNI_FALSE;
+  destroyProbeSessionLocked(api);
+  destroyTempSessionLocked(api);
+  if (g_session_id != 0) {
+    api->destroy_session(g_session_id);
+    g_session_id = 0;
+  }
+  cleanupCorruptUserDbDirsLocked();
+  if (api->deployer_initialize) {
+    api->deployer_initialize(nullptr);
+  }
+#ifdef _WIN32
+  bool ok = api->sync_user_data ? (api->sync_user_data() != 0) : false;
+  if (ok && api->join_maintenance_thread) {
+    api->join_maintenance_thread();
+  }
+#else
+  rime::Deployer& deployer = rime::Service::instance().deployer();
+  deployer.RunTask("installation_update");
+  rime::UserDictManager mgr(&deployer);
+  bool ok = mgr.SynchronizeAll();
+  rime::Service::instance().StartService();
+#endif
+  ensureSessionLocked(api);
+  return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_typefree_rime_RimeBridge_nativeFinalize(
+    JNIEnv* /* env */,
+    jobject /* thiz */) {
+  std::lock_guard<std::mutex> lock(g_mutex);
+  RimeApi* api = rime_get_api();
+  if (!api) return;
+
+  destroyProbeSessionLocked(api);
+  destroyTempSessionLocked(api);
+  if (g_session_id != 0) {
+    api->destroy_session(g_session_id);
+    g_session_id = 0;
+  }
+  g_pending_commit.clear();
+  if (g_initialized) {
+    if (api->join_maintenance_thread) {
+      api->join_maintenance_thread();
+    }
+    api->finalize();
+    g_initialized = false;
+  }
 }
 
 extern "C" JNIEXPORT jstring JNICALL

@@ -6,7 +6,6 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,12 +31,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
@@ -53,15 +56,16 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -75,11 +79,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -138,9 +145,20 @@ import com.typefree.ime.network.AiPipelineEngine
 import com.typefree.ime.network.EndpointResolver
 import com.typefree.ime.network.PipelineExecutionResult
 import com.typefree.ime.network.asr.VolcengineSaucAsrClient
+import com.typefree.ime.ui.components.AlignedOptionTile
+import com.typefree.ime.ui.components.AlignedSelectionGrid
+import com.typefree.ime.ui.components.ContinuousRoundedCornerShape
+import com.typefree.ime.ui.components.MochiGroupedCard
+import com.typefree.ime.ui.components.SmoothDisclosure
+import com.typefree.ime.ui.components.SpringSegmentedControl
 import com.typefree.ime.ui.components.TypeFreeIcons
+import com.typefree.ime.ui.components.TypeFreeSwitch
 import com.typefree.ime.ui.components.rememberLocalModelRegistrySnapshot
 import com.typefree.ime.ui.screens.insights.TokenUsageSummaryJumpStrip
+import com.typefree.ime.ui.search.LocalSettingsSearchController
+import com.typefree.ime.ui.search.SettingAnchorId
+import com.typefree.ime.ui.search.SettingsExpandSectionIds
+import com.typefree.ime.ui.search.settingSearchAnchor
 import com.typefree.ime.ui.theme.TypeFreeAmber
 import com.typefree.ime.ui.theme.TypeFreeEmerald
 import com.typefree.ime.ui.theme.TypeFreeRose
@@ -254,7 +272,7 @@ internal fun resolveModelDiscoveryEndpoint(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ApiSettingsScreen(
     repository: AppRepository,
@@ -262,7 +280,8 @@ fun ApiSettingsScreen(
     showScreenHeader: Boolean = true,
     initialOpenOfflineModels: Boolean = false,
     onConsumeOpenOfflineModels: () -> Unit = {},
-    onOpenInsights: () -> Unit = {}
+    onOpenInsights: () -> Unit = {},
+    onOpenOfflineModels: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val appLang = LocalAppLanguage.current
@@ -270,15 +289,24 @@ fun ApiSettingsScreen(
     val settings by repository.settings.collectAsState()
     val registrySnapshot = rememberLocalModelRegistrySnapshot()
 
-    var showOfflineModelsScreen by rememberSaveable { mutableStateOf(initialOpenOfflineModels) }
+    var showOfflineModelsScreen by rememberSaveable {
+        mutableStateOf(initialOpenOfflineModels && onOpenOfflineModels == null)
+    }
+    val openOfflineManager: () -> Unit = {
+        if (onOpenOfflineModels != null) {
+            onOpenOfflineModels()
+        } else {
+            showOfflineModelsScreen = true
+        }
+    }
     LaunchedEffect(initialOpenOfflineModels) {
         if (initialOpenOfflineModels) {
-            showOfflineModelsScreen = true
+            openOfflineManager()
             onConsumeOpenOfflineModels()
         }
     }
 
-    if (showOfflineModelsScreen) {
+    if (onOpenOfflineModels == null && showOfflineModelsScreen) {
         OfflineModelsScreen(
             repository = repository,
             onBack = { showOfflineModelsScreen = false }
@@ -297,22 +325,42 @@ fun ApiSettingsScreen(
             UnifiedProviderCatalog.inferSttProviderId(settings.sttConfig)
         }
     }
+    val activeLlmProviderId = remember(settings.llmConfig) {
+        UnifiedProviderCatalog.inferLlmProviderId(settings.llmConfig)
+    }
+
+    val cloudProviders = remember(appLang) {
+        OnboardingProviderOrderHelper.orderedCloudProviders(preferDomesticOrder = appLang == AppLang.ZH_CN)
+    }
 
     var selectedVaultProviderId by rememberSaveable {
         mutableStateOf(
-            if (settings.offlineConfig.mode != OfflineMode.OFF) {
-                ID_LOCAL_OFFLINE_PROVIDER
-            } else {
-                activePrimaryProviderId
-            }
+            activePrimaryProviderId.takeIf { id ->
+                UnifiedProviderCatalog.providers.any { it.id == id }
+            } ?: cloudProviders.first().id
         )
     }
+    val effectiveCloudProviderId = remember(selectedVaultProviderId, activePrimaryProviderId, cloudProviders) {
+        val validCloudIds = cloudProviders.map { it.id }.toSet()
+        when {
+            selectedVaultProviderId in validCloudIds -> selectedVaultProviderId
+            activePrimaryProviderId in validCloudIds -> activePrimaryProviderId
+            else -> cloudProviders.first().id
+        }
+    }
 
-    // Collapsible Advanced Drawers (collapsed by default for a clean, zero-clutter studio)
-    var showMixRoutingDrawer by rememberSaveable { mutableStateOf(false) }
+    // Active Material 3 Bottom Sheet slot picker for Visual AI Pipeline nodes
+    var activePickerSlot by remember { mutableStateOf<PipelinePickerSlot?>(null) }
+
+    // Collapsible Advanced & Backup Drawers (collapsed by default)
+    val searchController = LocalSettingsSearchController.current
     var showAdvancedDrawer by rememberSaveable { mutableStateOf(false) }
-    var showTesterDrawer by rememberSaveable { mutableStateOf(false) }
     var showBackupDrawer by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(searchController?.expandRequestToken) {
+        if (searchController?.isExpandRequestActive(SettingsExpandSectionIds.API_ADVANCED_DRAWER) == true) {
+            showAdvancedDrawer = true
+        }
+    }
 
     // Live API Tester state
     var testInput by remember { mutableStateOf(defaultLiveTestInput(appLang)) }
@@ -443,7 +491,31 @@ fun ApiSettingsScreen(
             }
             isBackupBusy = false
             res.onSuccess { outcome ->
+                val fuzzyRulesChanged = !outcome.settings.fuzzyPinyinConfig.hasSameEngineRules(settings.fuzzyPinyinConfig)
+                val typoCorrectionChanged = outcome.settings.pinyinTypoCorrectionEnabled != settings.pinyinTypoCorrectionEnabled
                 repository.updateSettings { outcome.settings }
+                if (fuzzyRulesChanged || typoCorrectionChanged) {
+                    coroutineScope.launch(Dispatchers.IO) {
+                        runCatching {
+                            val app = com.typefree.ime.TypeFreeApp.instance
+                            app.rimeDataManager.applyFuzzyPinyinConfig(
+                                config = outcome.settings.fuzzyPinyinConfig,
+                                activeScheme = outcome.settings.inputScheme,
+                                doublePinyinLayout = outcome.settings.doublePinyinLayout,
+                                pinyinTypoCorrectionEnabled = outcome.settings.pinyinTypoCorrectionEnabled
+                            )
+                            if (outcome.settings.inputScheme.usesRime &&
+                                !app.rimeDataManager.isSchemeHandledByEnhancedEngine(outcome.settings.inputScheme)
+                            ) {
+                                app.rimeInputEngine.setInputScheme(
+                                    outcome.settings.inputScheme,
+                                    outcome.settings.doublePinyinLayout,
+                                    forceReapply = true
+                                )
+                            }
+                        }
+                    }
+                }
                 backupIsError = false
                 backupStatusMsg = formatMergeSuccessMessage(outcome = outcome)
             }.onFailure { err ->
@@ -590,6 +662,178 @@ fun ApiSettingsScreen(
     }
     val isFullReady = readiness is ReadinessState.Ready
 
+    activePickerSlot?.let { slot ->
+        ModelSlotPickerSheet(
+            slot = slot,
+            settings = settings,
+            registrySnapshot = registrySnapshot,
+            vault = hydratedVault,
+            cloudProviders = cloudProviders,
+            fetchingSlot = fetchingSlot,
+            modelFetchErrors = modelFetchErrors,
+            onDismiss = { activePickerSlot = null },
+            onSelectLocalAsr = {
+                val installedAsr = OfflineModelCatalog.asrModels.firstOrNull { registrySnapshot.isInstalled(it.id) }
+                repository.updateOfflineConfig { curr ->
+                    val nextAsrId = curr.selectedAsrModelId?.takeIf { registrySnapshot.isInstalled(it) }
+                        ?: installedAsr?.id
+                        ?: curr.selectedAsrModelId
+                    curr.copy(
+                        mode = if (curr.mode == OfflineMode.OFF) OfflineMode.HYBRID else curr.mode,
+                        asrSlotOn = true,
+                        selectedAsrModelId = nextAsrId
+                    )
+                }
+            },
+            onSelectLocalAsrModel = { modelId ->
+                repository.updateOfflineConfig { curr ->
+                    curr.copy(
+                        mode = if (curr.mode == OfflineMode.OFF) OfflineMode.HYBRID else curr.mode,
+                        asrSlotOn = true,
+                        selectedAsrModelId = modelId
+                    )
+                }
+            },
+            onSelectLocalSlm = {
+                val installedSlm = OfflineModelCatalog.slmModels.firstOrNull {
+                    registrySnapshot.isInstalled(it.id)
+                }
+                repository.updateSettings { curr ->
+                    val nextSlmId = curr.offlineConfig.selectedSlmModelId
+                        ?.takeIf { registrySnapshot.isInstalled(it) }
+                        ?: installedSlm?.id
+                        ?: OfflineModelCatalog.ID_SLM_CORE_0_8B
+                    curr.copy(
+                        llmConfig = curr.llmConfig.copy(enabled = true),
+                        offlineConfig = curr.offlineConfig.copy(
+                            mode = if (curr.offlineConfig.mode == OfflineMode.OFF) OfflineMode.HYBRID else curr.offlineConfig.mode,
+                            slmSlotOn = true,
+                            selectedSlmModelId = nextSlmId
+                        )
+                    )
+                }
+            },
+            onSelectLocalSlmModel = { modelId ->
+                repository.updateSettings { curr ->
+                    curr.copy(
+                        llmConfig = curr.llmConfig.copy(enabled = true),
+                        offlineConfig = curr.offlineConfig.copy(
+                            mode = if (curr.offlineConfig.mode == OfflineMode.OFF) OfflineMode.HYBRID else curr.offlineConfig.mode,
+                            slmSlotOn = true,
+                            selectedSlmModelId = modelId
+                        )
+                    )
+                }
+            },
+            onQuickDownloadLocalModel = { _ ->
+                activePickerSlot = null
+                Toast.makeText(
+                    context,
+                    AppStrings.pick(
+                        appLang,
+                        "请前往模型管理导入本地模型文件",
+                        "Open Model Manager to import a local model file",
+                        "請前往模型管理匯入本機模型檔案"
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
+                openOfflineManager()
+            },
+            onOpenOfflineModels = {
+                activePickerSlot = null
+                openOfflineManager()
+            },
+            onSelectSttProvider = { pid ->
+                selectedVaultProviderId = pid
+                val wasLocked = settings.offlineConfig.mode == OfflineMode.OFFLINE_ONLY
+                val willDisableAllOffline = !settings.offlineConfig.slmSlotOn
+                repository.updateSettings { curr ->
+                    val updated = UnifiedProviderCatalog.selectSttProvider(curr, pid)
+                    val nextMode = when {
+                        !curr.offlineConfig.slmSlotOn -> OfflineMode.OFF
+                        curr.offlineConfig.mode == OfflineMode.OFFLINE_ONLY -> OfflineMode.HYBRID
+                        else -> curr.offlineConfig.mode
+                    }
+                    updated.copy(
+                        offlineConfig = curr.offlineConfig.copy(
+                            mode = nextMode,
+                            asrSlotOn = false
+                        )
+                    )
+                }
+                if (willDisableAllOffline) {
+                    coroutineScope.launch {
+                        runCatching { TypeFreeApp.instance.localAiClient.unloadAll() }
+                    }
+                } else {
+                    coroutineScope.launch {
+                        runCatching { TypeFreeApp.instance.localAiClient.unloadSlot(LocalModelSlot.ASR) }
+                    }
+                }
+                if (wasLocked) {
+                    Toast.makeText(
+                        context,
+                        AppStrings.pick(
+                            appLang,
+                            "已自动解除纯离线锁，切为端云混合/云端听音",
+                            "Unlocked Offline Lock — switched to Hybrid / Cloud ASR",
+                            "已自動解除純離線鎖，切為端雲混合/雲端聽音"
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onSelectLlmProvider = { pid ->
+                selectedVaultProviderId = pid
+                val wasLocked = settings.offlineConfig.mode == OfflineMode.OFFLINE_ONLY
+                val willDisableAllOffline = !settings.offlineConfig.asrSlotOn
+                repository.updateSettings { curr ->
+                    val updated = UnifiedProviderCatalog.selectLlmProvider(curr, pid)
+                    val nextMode = when {
+                        !curr.offlineConfig.asrSlotOn -> OfflineMode.OFF
+                        curr.offlineConfig.mode == OfflineMode.OFFLINE_ONLY -> OfflineMode.HYBRID
+                        else -> curr.offlineConfig.mode
+                    }
+                    updated.copy(
+                        offlineConfig = curr.offlineConfig.copy(
+                            mode = nextMode,
+                            slmSlotOn = false
+                        )
+                    )
+                }
+                if (willDisableAllOffline) {
+                    coroutineScope.launch {
+                        runCatching { TypeFreeApp.instance.localAiClient.unloadAll() }
+                    }
+                } else {
+                    coroutineScope.launch {
+                        runCatching { TypeFreeApp.instance.localAiClient.unloadSlot(LocalModelSlot.SLM) }
+                    }
+                }
+                if (wasLocked) {
+                    Toast.makeText(
+                        context,
+                        AppStrings.pick(
+                            appLang,
+                            "已自动解除纯离线锁，切为端云混合润色",
+                            "Unlocked Offline Lock — switched to Hybrid Cloud Polish",
+                            "已自動解除純離線鎖，切為端雲混合潤飾"
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onSelectMultimodalProvider = { pid ->
+                selectedVaultProviderId = pid
+                repository.updateSettings { UnifiedProviderCatalog.selectMultimodalProvider(it, pid) }
+            },
+            onUpdateStt = { updated -> repository.updateSettings { it.copy(sttConfig = updated) } },
+            onUpdateLlm = { updated -> repository.updateSettings { it.copy(llmConfig = updated) } },
+            onUpdateMultimodal = { updated -> repository.updateSettings { it.copy(multimodalConfig = updated) } },
+            onFetchModels = ::triggerModelDiscovery
+        )
+    }
+
     pickerDialogSlot?.let { activeSlot ->
         val (activeBaseUrl, activeApiKey, activeProtocol) = resolveModelDiscoveryEndpoint(
             slot = activeSlot,
@@ -660,7 +904,7 @@ fun ApiSettingsScreen(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (showScreenHeader) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -685,80 +929,179 @@ fun ApiSettingsScreen(
             }
         }
 
-        // Top Readiness Summary Banner
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            color = if (isFullReady) {
-                TypeFreeEmerald.copy(alpha = 0.08f)
-            } else {
-                TypeFreeAmber.copy(alpha = 0.10f)
-            },
-            border = BorderStroke(
-                1.dp,
-                if (isFullReady) TypeFreeEmerald.copy(alpha = 0.35f) else TypeFreeAmber.copy(alpha = 0.45f)
-            )
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+        // Top Readiness Summary Banner (only when standalone; VoiceAiStudioScreen header already shows live pill)
+        if (showScreenHeader) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = ContinuousRoundedCornerShape(14.dp),
+                color = if (isFullReady) {
+                    TypeFreeEmerald.copy(alpha = 0.08f)
+                } else {
+                    TypeFreeAmber.copy(alpha = 0.10f)
+                },
+                border = BorderStroke(
+                    1.dp,
+                    if (isFullReady) TypeFreeEmerald.copy(alpha = 0.35f) else TypeFreeAmber.copy(alpha = 0.45f)
+                )
             ) {
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (isFullReady) TypeFreeEmerald else TypeFreeAmber)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (isFullReady) TypeFreeEmerald else TypeFreeAmber)
+                        )
+                        Text(
+                            text = when (readiness) {
+                                is ReadinessState.Ready -> {
+                                    val badgeText = formatLocalizedPipelineBadge(settings, registrySnapshot, appLang)
+                                    tr("引擎就绪 · $badgeText", "Ready · $badgeText", "引擎就緒 · $badgeText")
+                                }
+                                is ReadinessState.DegradedRawOnly -> {
+                                    val shortLbl = localizeRouteShortLabel(readiness.badge.shortLabel, appLang)
+                                    tr("仅转写 · $shortLbl", "Raw ASR · $shortLbl", "僅轉寫 · $shortLbl")
+                                }
+                                is ReadinessState.NotReady -> {
+                                    val reasonLbl = localizeNotReadyReason(readiness.reason, appLang)
+                                    tr("待配置 · $reasonLbl", "Setup Needed · $reasonLbl", "待設定 · $reasonLbl")
+                                }
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Text(
-                        text = when (readiness) {
-                            is ReadinessState.Ready -> {
-                                val badgeText = formatLocalizedPipelineBadge(settings, registrySnapshot, appLang)
-                                tr("引擎就绪 · $badgeText", "Ready · $badgeText", "引擎就緒 · $badgeText")
-                            }
-                            is ReadinessState.DegradedRawOnly -> {
-                                val shortLbl = localizeRouteShortLabel(readiness.badge.shortLabel, appLang)
-                                tr("仅转写 · $shortLbl", "Raw ASR · $shortLbl", "僅轉寫 · $shortLbl")
-                            }
-                            is ReadinessState.NotReady -> {
-                                val reasonLbl = localizeNotReadyReason(readiness.reason, appLang)
-                                tr("待配置 · $reasonLbl", "Setup Needed · $reasonLbl", "待設定 · $reasonLbl")
-                            }
+                        text = when {
+                            dictatePlan.badge.isPureOffline -> tr("纯离线零出网", "Zero Network", "純離線零連網")
+                            dictatePlan.badge.isHybrid -> tr("端云混合路由", "Hybrid Route", "端雲混合路由")
+                            else -> tr("本地加密直连", "Direct TLS", "本地加密直連")
                         },
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Text(
-                    text = when {
-                        dictatePlan.badge.isPureOffline -> tr("纯离线零出网", "Zero Network", "純離線零連網")
-                        dictatePlan.badge.isHybrid -> tr("端云混合路由", "Hybrid Route", "端雲混合路由")
-                        else -> tr("本地加密直连", "Direct TLS", "本地加密直連")
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
 
-        // Layer 1: Unified Provider & Local Offline Vault Card (Local Offline as 1st Provider + 1-Tap Pure Offline)
-        UnifiedProviderVaultCard(
+        // Section 1: Visual AI Pipeline Stage Cards + Mode Capsule + Pure Offline Lock
+        VisualAiPipelineCard(
             settings = settings,
+            dictatePlan = dictatePlan,
             registrySnapshot = registrySnapshot,
             vault = hydratedVault,
-            selectedProviderId = selectedVaultProviderId,
+            isFullReady = isFullReady,
+            onSelectMode = { mode ->
+                repository.updateSettings { it.copy(pipelineMode = mode) }
+                testSuccessResult = null
+                testErrorMessage = null
+            },
+            onOpenSlotPicker = { slot -> activePickerSlot = slot },
+            onToggleLlmEnabled = { enabled ->
+                repository.updateSettings { it.copy(llmConfig = it.llmConfig.copy(enabled = enabled)) }
+            },
+            onActivatePureOffline = {
+                val installedAsr = OfflineModelCatalog.asrModels.firstOrNull { registrySnapshot.isInstalled(it.id) }
+                val installedSlm = OfflineModelCatalog.slmModels.firstOrNull { registrySnapshot.isInstalled(it.id) }
+                if (installedAsr == null) {
+                    Toast.makeText(
+                        context,
+                        AppStrings.pick(
+                            appLang,
+                            "请先下载至少一个本机听音模型（推荐 SenseVoiceSmall）",
+                            "Please download at least one local ASR model first (SenseVoiceSmall recommended)",
+                            "請先下載至少一個本機聽音模型（推薦 SenseVoiceSmall）"
+                        ),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    openOfflineManager()
+                } else {
+                    repository.updateSettings { curr ->
+                        val nextAsrId = curr.offlineConfig.selectedAsrModelId
+                            ?.takeIf { registrySnapshot.isInstalled(it) }
+                            ?: installedAsr.id
+                        val nextSlmId = curr.offlineConfig.selectedSlmModelId
+                            ?.takeIf { registrySnapshot.isInstalled(it) }
+                            ?: installedSlm?.id
+                        val enableSlm = nextSlmId != null && registrySnapshot.slmEngineAvailable
+                        curr.copy(
+                            pipelineMode = PipelineMode.DUAL_STAGE,
+                            llmConfig = curr.llmConfig.copy(enabled = enableSlm),
+                            offlineConfig = curr.offlineConfig.copy(
+                                mode = OfflineMode.OFFLINE_ONLY,
+                                asrSlotOn = true,
+                                slmSlotOn = enableSlm,
+                                selectedAsrModelId = nextAsrId,
+                                selectedSlmModelId = nextSlmId
+                            )
+                        )
+                    }
+                    testSuccessResult = null
+                    testErrorMessage = null
+                    Toast.makeText(
+                        context,
+                        if (installedSlm != null && registrySnapshot.slmEngineAvailable) {
+                            AppStrings.pick(
+                                appLang,
+                                "✓ 已开启纯离线零出网（本机听音 + 本机净写）",
+                                "✓ Offline Lock enabled (Local ASR + Local Polish)",
+                                "✓ 已開啟純離線零連網（本機聽音 + 本機淨寫）"
+                            )
+                        } else {
+                            AppStrings.pick(
+                                appLang,
+                                "✓ 已开启纯离线零出网（本机听音直出）",
+                                "✓ Offline Lock enabled (Local ASR raw output)",
+                                "✓ 已開啟純離線零連網（本機聽音直出）"
+                            )
+                        },
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onUnlockPureOffline = {
+                repository.updateOfflineConfig { curr ->
+                    if (curr.asrSlotOn || curr.slmSlotOn) {
+                        curr.copy(mode = OfflineMode.HYBRID)
+                    } else {
+                        curr.copy(mode = OfflineMode.OFF)
+                    }
+                }
+                Toast.makeText(
+                    context,
+                    AppStrings.pick(
+                        appLang,
+                        "已解除纯离线零出网锁（保留当前本机模型）",
+                        "Unlocked Offline Lock (local models kept active)",
+                        "已解除純離線零連網鎖（保留目前本機模型）"
+                    ),
+                    Toast.LENGTH_SHORT
+                ).show()
+            },
+            onOpenOfflineModels = openOfflineManager
+        )
+
+        // Section 2: Cloud Providers Key Vault (1-Key Setup)
+        CloudQuickStartCard(
+            settings = settings,
+            vault = hydratedVault,
+            cloudProviders = cloudProviders,
+            selectedProviderId = effectiveCloudProviderId,
             activePrimaryProviderId = activePrimaryProviderId,
-            activeLlmProviderId = UnifiedProviderCatalog.inferLlmProviderId(settings.llmConfig),
+            activeLlmProviderId = activeLlmProviderId,
             isLlmEnabled = settings.llmConfig.enabled,
             hasConfiguredStt = UnifiedProviderCatalog.hasConfiguredSttCredential(settings.sttConfig),
             onSelectProvider = { selectedVaultProviderId = it },
@@ -820,332 +1163,18 @@ fun ApiSettingsScreen(
                         else ->
                             AppStrings.pick(
                                 appLang,
-                                "🚀 已切换主力方案：${spec.name}",
-                                "🚀 Switched primary provider: ${spec.name}",
-                                "🚀 已切換主力方案：${spec.name}"
+                                "✓ 已切换主力方案：${spec.name}",
+                                "✓ Switched primary provider: ${spec.name}",
+                                "✓ 已切換主力方案：${spec.name}"
                             )
                     },
                     Toast.LENGTH_SHORT
                 ).show()
             },
-            onActivatePureOffline = {
-                val installedAsr = OfflineModelCatalog.asrModels.firstOrNull { registrySnapshot.isInstalled(it.id) }
-                val installedSlm = OfflineModelCatalog.slmModels.firstOrNull { registrySnapshot.isInstalled(it.id) }
-                if (installedAsr == null) {
-                    Toast.makeText(
-                        context,
-                        AppStrings.pick(
-                            appLang,
-                            "请先下载至少一个本机听音模型（推荐 SenseVoiceSmall）",
-                            "Please download at least one local ASR model first (SenseVoiceSmall recommended)",
-                            "請先下載至少一個本機聽音模型（推薦 SenseVoiceSmall）"
-                        ),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    showOfflineModelsScreen = true
-                } else {
-                    repository.updateSettings { curr ->
-                        val nextAsrId = curr.offlineConfig.selectedAsrModelId
-                            ?.takeIf { registrySnapshot.isInstalled(it) }
-                            ?: installedAsr.id
-                        val nextSlmId = curr.offlineConfig.selectedSlmModelId
-                            ?.takeIf { registrySnapshot.isInstalled(it) }
-                            ?: installedSlm?.id
-                        val enableSlm = nextSlmId != null && registrySnapshot.slmEngineAvailable
-                        curr.copy(
-                            pipelineMode = PipelineMode.DUAL_STAGE,
-                            llmConfig = curr.llmConfig.copy(enabled = enableSlm),
-                            offlineConfig = curr.offlineConfig.copy(
-                                mode = OfflineMode.OFFLINE_ONLY,
-                                asrSlotOn = true,
-                                slmSlotOn = enableSlm,
-                                selectedAsrModelId = nextAsrId,
-                                selectedSlmModelId = nextSlmId
-                            )
-                        )
-                    }
-                    testSuccessResult = null
-                    testErrorMessage = null
-                    Toast.makeText(
-                        context,
-                        if (installedSlm != null && registrySnapshot.slmEngineAvailable) {
-                            AppStrings.pick(
-                                appLang,
-                                "🔒 已切换纯离线零出网（本机听音 + 本机净写）",
-                                "🔒 Switched to Offline Lock (Local ASR + Local Polish)",
-                                "🔒 已切換純離線零連網（本機聽音 + 本機淨寫）"
-                            )
-                        } else {
-                            AppStrings.pick(
-                                appLang,
-                                "🔒 已切换纯离线零出网（本机听音直出）",
-                                "🔒 Switched to Offline Lock (Local ASR raw output)",
-                                "🔒 已切換純離線零連網（本機聽音直出）"
-                            )
-                        },
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-            },
-            onUnlockPureOffline = {
-                repository.updateOfflineConfig { curr ->
-                    if (curr.asrSlotOn || curr.slmSlotOn) {
-                        curr.copy(mode = OfflineMode.HYBRID)
-                    } else {
-                        curr.copy(mode = OfflineMode.OFF)
-                    }
-                }
-                Toast.makeText(
-                    context,
-                    AppStrings.pick(
-                        appLang,
-                        "已解除纯离线零出网锁（保留当前本机模型）",
-                        "Unlocked Offline Lock (local models kept active)",
-                        "已解除純離線零連網鎖（保留目前本機模型）"
-                    ),
-                    Toast.LENGTH_SHORT
-                ).show()
-            },
-            onOpenOfflineModels = { showOfflineModelsScreen = true },
             onPasteClipboard = { readFromClipboard(context) }
         )
 
-        // Layer 2: Collapsible Workflow & Multi-Provider Mix-and-Match Drawer (collapsed by default)
-        val activeLlmProviderId = remember(settings.llmConfig) {
-            UnifiedProviderCatalog.inferLlmProviderId(settings.llmConfig)
-        }
-        val isMixedSetup = dictatePlan.badge.isHybrid ||
-            (settings.pipelineMode == PipelineMode.DUAL_STAGE &&
-                settings.llmConfig.enabled &&
-                activePrimaryProviderId != activeLlmProviderId)
-        val mixDrawerSubtitle = remember(settings, registrySnapshot, isMixedSetup, appLang) {
-            val activeLabel = formatLocalizedPipelineBadge(settings, registrySnapshot, appLang)
-            if (isMixedSetup) {
-                AppStrings.pick(
-                    appLang,
-                    "混搭中 · 当前：$activeLabel · 点击调整多平台混搭",
-                    "Mixed Routing · Current: $activeLabel · Tap to customize",
-                    "混搭中 · 目前：$activeLabel · 點擊調整多平台混搭"
-                )
-            } else {
-                AppStrings.pick(
-                    appLang,
-                    "当前：$activeLabel · 点击自定义双阶段或多模态混搭",
-                    "Current: $activeLabel · Tap to configure Dual-Stage or Multimodal routing",
-                    "目前：$activeLabel · 點擊自訂雙階段或多模態混搭"
-                )
-            }
-        }
-
-        CollapsibleStudioDrawer(
-            title = tr(
-                "🔀 进阶：工作流与多平台混搭",
-                "🔀 Advanced: Workflow & Multi-Provider Mix",
-                "🔀 進階：工作流與多平台混搭"
-            ),
-            subtitle = mixDrawerSubtitle,
-            expanded = showMixRoutingDrawer,
-            onToggle = { showMixRoutingDrawer = !showMixRoutingDrawer }
-        ) {
-            UnifiedWorkflowRoutingCard(
-                settings = settings,
-                dictatePlan = dictatePlan,
-                registrySnapshot = registrySnapshot,
-                vault = hydratedVault,
-                fetchingSlot = fetchingSlot,
-                modelFetchErrors = modelFetchErrors,
-                onSelectMode = { mode ->
-                    repository.updateSettings { it.copy(pipelineMode = mode) }
-                    testSuccessResult = null
-                    testErrorMessage = null
-                },
-                onSelectLocalAsr = {
-                    selectedVaultProviderId = ID_LOCAL_OFFLINE_PROVIDER
-                    val installedAsr = OfflineModelCatalog.asrModels.firstOrNull { registrySnapshot.isInstalled(it.id) }
-                    repository.updateOfflineConfig { curr ->
-                        val nextAsrId = curr.selectedAsrModelId?.takeIf { registrySnapshot.isInstalled(it) }
-                            ?: installedAsr?.id
-                            ?: curr.selectedAsrModelId
-                        curr.copy(
-                            mode = if (curr.mode == OfflineMode.OFF) OfflineMode.HYBRID else curr.mode,
-                            asrSlotOn = true,
-                            selectedAsrModelId = nextAsrId
-                        )
-                    }
-                },
-                onSelectLocalAsrModel = { modelId ->
-                    repository.updateOfflineConfig { curr ->
-                        curr.copy(
-                            mode = if (curr.mode == OfflineMode.OFF) OfflineMode.HYBRID else curr.mode,
-                            asrSlotOn = true,
-                            selectedAsrModelId = modelId
-                        )
-                    }
-                },
-                onSelectLocalSlm = {
-                    selectedVaultProviderId = ID_LOCAL_OFFLINE_PROVIDER
-                    val installedSlm = OfflineModelCatalog.slmModels.firstOrNull { registrySnapshot.isInstalled(it.id) }
-                    repository.updateSettings { curr ->
-                        val nextSlmId = curr.offlineConfig.selectedSlmModelId?.takeIf { registrySnapshot.isInstalled(it) }
-                            ?: installedSlm?.id
-                            ?: curr.offlineConfig.selectedSlmModelId
-                        curr.copy(
-                            llmConfig = curr.llmConfig.copy(enabled = true),
-                            offlineConfig = curr.offlineConfig.copy(
-                                mode = if (curr.offlineConfig.mode == OfflineMode.OFF) OfflineMode.HYBRID else curr.offlineConfig.mode,
-                                slmSlotOn = true,
-                                selectedSlmModelId = nextSlmId
-                            )
-                        )
-                    }
-                },
-                onSelectLocalSlmModel = { modelId ->
-                    repository.updateSettings { curr ->
-                        curr.copy(
-                            llmConfig = curr.llmConfig.copy(enabled = true),
-                            offlineConfig = curr.offlineConfig.copy(
-                                mode = if (curr.offlineConfig.mode == OfflineMode.OFF) OfflineMode.HYBRID else curr.offlineConfig.mode,
-                                slmSlotOn = true,
-                                selectedSlmModelId = modelId
-                            )
-                        )
-                    }
-                },
-                onQuickDownloadLocalModel = { _ ->
-                    Toast.makeText(
-                        context,
-                        AppStrings.pick(
-                            appLang,
-                            "请前往模型管理导入本地模型文件",
-                            "Open Model Manager to import a local model file",
-                            "請前往模型管理匯入本機模型檔案"
-                        ),
-                        Toast.LENGTH_SHORT
-                    ).show()
-                    showOfflineModelsScreen = true
-                },
-                onOpenOfflineModels = { showOfflineModelsScreen = true },
-                onSelectSttProvider = { pid ->
-                    selectedVaultProviderId = pid
-                    val wasLocked = settings.offlineConfig.mode == OfflineMode.OFFLINE_ONLY
-                    val willDisableAllOffline = !settings.offlineConfig.slmSlotOn
-                    repository.updateSettings { curr ->
-                        val updated = UnifiedProviderCatalog.selectSttProvider(curr, pid)
-                        val nextMode = when {
-                            !curr.offlineConfig.slmSlotOn -> OfflineMode.OFF
-                            curr.offlineConfig.mode == OfflineMode.OFFLINE_ONLY -> OfflineMode.HYBRID
-                            else -> curr.offlineConfig.mode
-                        }
-                        updated.copy(
-                            offlineConfig = curr.offlineConfig.copy(
-                                mode = nextMode,
-                                asrSlotOn = false
-                            )
-                        )
-                    }
-                    if (willDisableAllOffline) {
-                        coroutineScope.launch {
-                            runCatching { TypeFreeApp.instance.localAiClient.unloadAll() }
-                        }
-                    } else {
-                        coroutineScope.launch {
-                            runCatching { TypeFreeApp.instance.localAiClient.unloadSlot(LocalModelSlot.ASR) }
-                        }
-                    }
-                    if (wasLocked) {
-                        Toast.makeText(
-                            context,
-                            AppStrings.pick(
-                                appLang,
-                                "已自动解除纯离线锁，切为端云混合/云端听音",
-                                "Unlocked Offline Lock — switched to Hybrid / Cloud ASR",
-                                "已自動解除純離線鎖，切為端雲混合/雲端聽音"
-                            ),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
-                onSelectLlmProvider = { pid ->
-                    selectedVaultProviderId = pid
-                    val wasLocked = settings.offlineConfig.mode == OfflineMode.OFFLINE_ONLY
-                    val willDisableAllOffline = !settings.offlineConfig.asrSlotOn
-                    repository.updateSettings { curr ->
-                        val updated = UnifiedProviderCatalog.selectLlmProvider(curr, pid)
-                        val nextMode = when {
-                            !curr.offlineConfig.asrSlotOn -> OfflineMode.OFF
-                            curr.offlineConfig.mode == OfflineMode.OFFLINE_ONLY -> OfflineMode.HYBRID
-                            else -> curr.offlineConfig.mode
-                        }
-                        updated.copy(
-                            offlineConfig = curr.offlineConfig.copy(
-                                mode = nextMode,
-                                slmSlotOn = false
-                            )
-                        )
-                    }
-                    if (willDisableAllOffline) {
-                        coroutineScope.launch {
-                            runCatching { TypeFreeApp.instance.localAiClient.unloadAll() }
-                        }
-                    } else {
-                        coroutineScope.launch {
-                            runCatching { TypeFreeApp.instance.localAiClient.unloadSlot(LocalModelSlot.SLM) }
-                        }
-                    }
-                    if (wasLocked) {
-                        Toast.makeText(
-                            context,
-                            AppStrings.pick(
-                                appLang,
-                                "已自动解除纯离线锁，切为端云混合润色",
-                                "Unlocked Offline Lock — switched to Hybrid Cloud Polish",
-                                "已自動解除純離線鎖，切為端雲混合潤飾"
-                            ),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                },
-                onSelectMultimodalProvider = { pid ->
-                    selectedVaultProviderId = pid
-                    repository.updateSettings { UnifiedProviderCatalog.selectMultimodalProvider(it, pid) }
-                },
-                onUpdateStt = { updated -> repository.updateSettings { it.copy(sttConfig = updated) } },
-                onUpdateLlm = { updated -> repository.updateSettings { it.copy(llmConfig = updated) } },
-                onUpdateMultimodal = { updated -> repository.updateSettings { it.copy(multimodalConfig = updated) } },
-                onFetchModels = ::triggerModelDiscovery
-            )
-        }
-
-        // Layer 2.5: Compact 1-Line Token & Voice Duration Summary Jump Strip -> Unified InsightsScreen
-        TokenUsageSummaryJumpStrip(
-            repository = repository,
-            onOpenInsights = onOpenInsights
-        )
-
-        // Layer 3A: Collapsible Advanced Tuning Drawer
-        CollapsibleStudioDrawer(
-            title = tr(
-                "⚙️ 高级协议与路由参数",
-                "⚙️ Advanced Protocol & Routing",
-                "⚙️ 進階協定與路由參數"
-            ),
-            subtitle = tr(
-                "思考模式开关、采样温度、自定义 Base URL 反代地址与火山 Resource ID",
-                "Thinking mode, sampling temperature, custom Base URL / reverse proxy, and Volcengine Resource ID",
-                "思考模式開關、取樣溫度、自訂 Base URL 反向代理位址與火山 Resource ID"
-            ),
-            expanded = showAdvancedDrawer,
-            onToggle = { showAdvancedDrawer = !showAdvancedDrawer }
-        ) {
-            AdvancedParametersDrawerContent(
-                settings = settings,
-                onUpdateStt = { updated -> repository.updateSettings { it.copy(sttConfig = updated) } },
-                onUpdateLlm = { updated -> repository.updateSettings { it.copy(llmConfig = updated) } },
-                onUpdateMultimodal = { updated -> repository.updateSettings { it.copy(multimodalConfig = updated) } }
-            )
-        }
-
-        // Layer 3B: Collapsible Live Connectivity & Polish Tester Drawer
+        // Section 3: Collapsed Drawer — Gateway Parameters + Live Connectivity & Latency Tester
         val (activeStyle, _) = remember(settings) {
             repository.resolveActiveStyle(context.packageName)
         }
@@ -1155,18 +1184,38 @@ fun ApiSettingsScreen(
 
         CollapsibleStudioDrawer(
             title = tr(
-                "🩺 连通性实测与毫秒级诊断日志",
-                "🩺 Live Connectivity & Latency Tester",
-                "🩺 連通性實測與毫秒級診斷日誌"
+                "网关参数与连通性实测",
+                "Gateway Params & Live Tester",
+                "閘道參數與連通性實測"
             ),
             subtitle = tr(
-                "模拟带口癖与改口的真实句子，一键验证首包与全链路耗时",
-                "Test a sample sentence with fillers and self-corrections to verify end-to-end latency",
-                "模擬帶口頭禪與改口的真實句子，一鍵驗證首包與全鏈路耗時"
+                "思考模式、采样温度、反代地址与端到端延迟测速",
+                "Thinking mode, temperature, custom proxy URL & end-to-end latency test",
+                "思考模式、取樣溫度、反向代理位址與端到端延遲測速"
             ),
-            expanded = showTesterDrawer,
-            onToggle = { showTesterDrawer = !showTesterDrawer }
+            expanded = showAdvancedDrawer,
+            onToggle = { showAdvancedDrawer = !showAdvancedDrawer },
+            modifier = Modifier.settingSearchAnchor(SettingAnchorId.API_GATEWAY_PARAMS, cornerRadius = 20.dp)
         ) {
+            AdvancedParametersDrawerContent(
+                settings = settings,
+                onUpdateStt = { updated -> repository.updateSettings { it.copy(sttConfig = updated) } },
+                onUpdateLlm = { updated -> repository.updateSettings { it.copy(llmConfig = updated) } },
+                onUpdateMultimodal = { updated -> repository.updateSettings { it.copy(multimodalConfig = updated) } }
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+
+            Text(
+                text = tr(
+                    "连通性实测与毫秒级诊断日志",
+                    "Live Connectivity & Latency Diagnostics",
+                    "連通性實測與毫秒級診斷日誌"
+                ),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+
             LiveApiTesterContent(
                 testInput = testInput,
                 onTestInputChange = { testInput = it },
@@ -1243,12 +1292,12 @@ fun ApiSettingsScreen(
             )
         }
 
-        // Layer 3C: Collapsible Full Data Backup / Cross-Package Migration Drawer
+        // Section 4: Collapsible Full Data Backup / Cross-Package Migration Drawer
         CollapsibleStudioDrawer(
             title = tr(
-                "📦 全量数据备份与跨机迁移",
-                "📦 Full Data Backup & Device Migration",
-                "📦 全量資料備份與跨機遷移"
+                "全量数据备份与跨机迁移",
+                "Full Data Backup & Device Migration",
+                "全量資料備份與跨機遷移"
             ),
             subtitle = tr(
                 "支持 .json 文件与剪贴板无损迁移：密钥、词典、短语、历史、每日统计、Token、连词库与置顶剪贴板",
@@ -1355,19 +1404,33 @@ fun ApiSettingsScreen(
             )
         }
 
+        // Section 5 (Bottom): Compact 1-Line Token & Voice Duration Summary Jump Strip -> Unified InsightsScreen
+        TokenUsageSummaryJumpStrip(
+            repository = repository,
+            onOpenInsights = onOpenInsights
+        )
+
         Spacer(modifier = Modifier.height(12.dp))
     }
 }
 
 // =============================================================================
-// Layer 1: Unified Provider Vault Card
+// Layer 1: Visual AI Pipeline Card + Cloud Key Vault + Model Slot Picker Sheet
 // =============================================================================
 
 private const val ID_LOCAL_OFFLINE_PROVIDER = "local_offline"
 
+private enum class PipelinePickerSlot { ASR, LLM, MULTIMODAL }
+
+private data class PickerProviderOption(
+    val id: String,
+    val label: String,
+    val ready: Boolean
+)
+
 private val LOCAL_OFFLINE_VAULT_SPEC = UnifiedProviderSpec(
     id = ID_LOCAL_OFFLINE_PROVIDER,
-    name = "📱 本机离线",
+    name = "本机离线",
     badge = "免Key/零费用",
     summary = "语音听音与端侧净写均在本机运行，不消耗 API 额度、断网可用。",
     defaultBaseUrl = "",
@@ -1377,12 +1440,623 @@ private val LOCAL_OFFLINE_VAULT_SPEC = UnifiedProviderSpec(
     hasSeparateSpeechToken = false
 )
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun UnifiedProviderVaultCard(
+private fun VisualAiPipelineCard(
     settings: AppSettings,
+    dictatePlan: RoutePlan,
     registrySnapshot: LocalModelRegistrySnapshot,
     vault: Map<String, ProviderCredential>,
+    isFullReady: Boolean,
+    onSelectMode: (PipelineMode) -> Unit,
+    onOpenSlotPicker: (PipelinePickerSlot) -> Unit,
+    onToggleLlmEnabled: (Boolean) -> Unit,
+    onActivatePureOffline: () -> Unit,
+    onUnlockPureOffline: () -> Unit,
+    onOpenOfflineModels: () -> Unit
+) {
+    val appLang = LocalAppLanguage.current
+    val offlineCfg = settings.offlineConfig
+    val isPureOfflineLocked = offlineCfg.mode == OfflineMode.OFFLINE_ONLY
+    val installedAsrModels = remember(registrySnapshot) {
+        OfflineModelCatalog.asrModels.filter { registrySnapshot.isInstalled(it.id) }
+    }
+    val installedSlmModels = remember(registrySnapshot) {
+        OfflineModelCatalog.slmModels.filter { registrySnapshot.isInstalled(it.id) }
+    }
+
+    val activeSttPid = remember(settings.sttConfig) {
+        UnifiedProviderCatalog.inferSttProviderId(settings.sttConfig)
+    }
+    val activeLlmPid = remember(settings.llmConfig) {
+        UnifiedProviderCatalog.inferLlmProviderId(settings.llmConfig)
+    }
+    val activeMmPid = remember(settings.multimodalConfig) {
+        UnifiedProviderCatalog.inferMultimodalProviderId(settings.multimodalConfig)
+    }
+
+    val isLocalAsrSelected = offlineCfg.mode != OfflineMode.OFF && offlineCfg.asrSlotOn
+    val isLocalSlmSelected = settings.llmConfig.enabled &&
+        offlineCfg.mode != OfflineMode.OFF &&
+        offlineCfg.slmSlotOn &&
+        (registrySnapshot.slmEngineAvailable || installedSlmModels.isNotEmpty())
+
+    val notInstalledText = tr("未安装", "Not Installed", "未安裝")
+    val localTagText = tr("本机离线", "On-Device", "本機離線")
+    val activeAsrModelDesc = OfflineModelCatalog.findById(offlineCfg.selectedAsrModelId)
+        ?.takeIf { registrySnapshot.isInstalled(it.id) }
+        ?: installedAsrModels.firstOrNull()
+    val activeAsrName = activeAsrModelDesc?.let { offlineModelDisplayName(it, appLang) } ?: notInstalledText
+
+    val effectiveSlmId = com.typefree.core.offline.OfflineRoutePlanner.resolveEffectiveModelId(
+        config = offlineCfg.toCoreData(),
+        registry = registrySnapshot,
+        slot = LocalModelSlot.SLM
+    ) ?: offlineCfg.selectedSlmModelId
+    val activeSlmModelDesc = OfflineModelCatalog.findById(effectiveSlmId)
+        ?.takeIf { registrySnapshot.isInstalled(it.id) }
+        ?: installedSlmModels.firstOrNull()
+    val activeSlmName = activeSlmModelDesc?.let { offlineModelDisplayName(it, appLang) }
+        ?: if (registrySnapshot.slmEngineAvailable) {
+            notInstalledText
+        } else {
+            tr("仅听音版", "ASR-Only Build", "僅聽音版")
+        }
+
+    MochiGroupedCard(
+        modifier = Modifier.settingSearchAnchor(SettingAnchorId.API_MODEL_ROUTING, cornerRadius = 20.dp),
+        borderColor = if (isPureOfflineLocked) {
+            TypeFreeEmerald.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+        }
+    ) {
+        // Card Header Row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = tr("AI 工作流与模型路由", "AI Pipeline & Routing", "AI 工作流與模型路由"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = tr(
+                        "点击任意阶段节点更换本机或云端模型",
+                        "Tap any stage node to switch local or cloud model",
+                        "點擊任意階段節點更換本機或雲端模型"
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onOpenOfflineModels)
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = tr("本机模型管理", "Local Models", "本機模型管理"),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        // Mode Capsule right at the top of the card
+        SpringSegmentedControl(
+            options = listOf(
+                tr("实时流式 / 双阶段", "Live / Dual-Stage", "即時串流 / 雙階段"),
+                tr("多模态整包直出", "Multimodal Direct", "多模態整包直出")
+            ),
+            selectedIndex = if (settings.pipelineMode == PipelineMode.DUAL_STAGE) 0 else 1,
+            onSelect = { idx ->
+                val targetMode = if (idx == 0) PipelineMode.DUAL_STAGE else PipelineMode.MULTIMODAL_DIRECT
+                onSelectMode(targetMode)
+            },
+            modifier = Modifier.fillMaxWidth(),
+            compact = true
+        )
+
+        // Visual Pipeline Stage Nodes
+        when (settings.pipelineMode) {
+            PipelineMode.DUAL_STAGE -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // Stage 1: Speech Recognition (ASR)
+                    val asrSummary: String
+                    val asrDotColor: Color
+                    if (isLocalAsrSelected) {
+                        asrSummary = if (activeAsrModelDesc != null) {
+                            "$localTagText · $activeAsrName"
+                        } else {
+                            "$localTagText · $notInstalledText"
+                        }
+                        asrDotColor = if (activeAsrModelDesc != null) TypeFreeEmerald else TypeFreeAmber
+                    } else {
+                        val sttSpec = UnifiedProviderCatalog.specFor(activeSttPid)
+                        val providerName = localizedProviderSpec(sttSpec, appLang).name
+                        val rawModel = settings.sttConfig.model.ifBlank { sttSpec.defaultSttModel }
+                        val shortModel = splitModelNamespaceAndName(rawModel).second.ifBlank { rawModel }
+                        val modeText = if (settings.sttConfig.protocol == SttProtocol.GEMINI_LIVE_WS) {
+                            tr("Live 流式 · $shortModel", "Live · $shortModel", "Live 串流 · $shortModel")
+                        } else {
+                            shortModel
+                        }
+                        val sttReady = UnifiedProviderCatalog.isCredentialReady(activeSttPid, vault[activeSttPid]) ||
+                            UnifiedProviderCatalog.hasConfiguredSttCredential(settings.sttConfig)
+                        asrSummary = "$providerName · $modeText"
+                        asrDotColor = if (sttReady) TypeFreeEmerald else TypeFreeAmber
+                    }
+
+                    PipelineStageNodeCard(
+                        badgeText = "1",
+                        stageTitle = tr("听音转写 (ASR)", "Speech Recognition (ASR)", "聽音轉寫 (ASR)"),
+                        activeSummary = asrSummary,
+                        statusDotColor = asrDotColor,
+                        isHighlighted = isLocalAsrSelected,
+                        onClick = { onOpenSlotPicker(PipelinePickerSlot.ASR) }
+                    )
+
+                    // Thin Vertical Connector between Stage 1 and Stage 2
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 23.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(1.5.dp)
+                                .height(10.dp)
+                                .background(
+                                    if (settings.llmConfig.enabled) {
+                                        TypeFreeEmerald.copy(alpha = 0.65f)
+                                    } else {
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                                    }
+                                )
+                        )
+                        Text(
+                            text = when {
+                                settings.llmConfig.enabled -> tr(
+                                    "转写结果自动进入二阶段语义润色",
+                                    "Transcript flows into Stage-2 semantic polish",
+                                    "轉寫結果自動進入二階段語義潤飾"
+                                )
+                                settings.sttConfig.protocol == SttProtocol.GEMINI_LIVE_WS && !isLocalAsrSelected -> tr(
+                                    "Gemini Live 原生直出净稿 · 下方仅用于写作快译",
+                                    "Gemini Live direct clean text · Below for writing & translate",
+                                    "Gemini Live 原生直出淨稿 · 下方僅用於寫作快譯"
+                                )
+                                else -> tr(
+                                    "口述直出原文 · 下方仅用于写作快译",
+                                    "Direct raw output · Below for writing & translate",
+                                    "口述直出原文 · 下方僅用於寫作快譯"
+                                )
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.5.sp,
+                            color = if (settings.llmConfig.enabled) {
+                                TypeFreeEmerald
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    // Stage 2: Semantic Polish & Generative LLM
+                    val llmSummary: String
+                    val llmDotColor: Color
+                    if (isLocalSlmSelected) {
+                        llmSummary = if (activeSlmModelDesc != null) {
+                            "$localTagText · $activeSlmName"
+                        } else {
+                            "$localTagText · $notInstalledText"
+                        }
+                        llmDotColor = if (activeSlmModelDesc != null && registrySnapshot.slmEngineAvailable) {
+                            TypeFreeEmerald
+                        } else {
+                            TypeFreeAmber
+                        }
+                    } else {
+                        val llmSpec = UnifiedProviderCatalog.specFor(activeLlmPid)
+                        val providerName = localizedProviderSpec(llmSpec, appLang).name
+                        val rawModel = settings.llmConfig.model.ifBlank { llmSpec.defaultLlmModel }
+                        val shortModel = splitModelNamespaceAndName(rawModel).second.ifBlank { rawModel }
+                        val llmReady = UnifiedProviderCatalog.isCredentialReady(activeLlmPid, vault[activeLlmPid]) ||
+                            settings.llmConfig.apiKey.isNotBlank() ||
+                            AiPipelineEngine.isLocalEndpoint(settings.llmConfig.baseUrl)
+                        llmSummary = "$providerName · $shortModel"
+                        llmDotColor = if (llmReady) TypeFreeEmerald else TypeFreeAmber
+                    }
+
+                    PipelineStageNodeCard(
+                        badgeText = "2",
+                        stageTitle = tr("二阶段润色 & 写作", "Stage-2 Polish & Writing", "二階段潤飾 & 寫作"),
+                        stageCaption = if (settings.llmConfig.enabled) {
+                            tr("日常口述润色", "Dictation polish", "日常口述潤飾")
+                        } else {
+                            tr("仅写作快译", "Writing & translate only", "僅寫作快譯")
+                        },
+                        activeSummary = llmSummary,
+                        statusDotColor = llmDotColor,
+                        isHighlighted = isLocalSlmSelected,
+                        isMutedBadge = !settings.llmConfig.enabled,
+                        trailingSwitchChecked = settings.llmConfig.enabled,
+                        onTrailingSwitchChange = onToggleLlmEnabled,
+                        onClick = { onOpenSlotPicker(PipelinePickerSlot.LLM) }
+                    )
+                }
+            }
+
+            PipelineMode.MULTIMODAL_DIRECT -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (dictatePlan.asr is AsrRoute.Local || dictatePlan.text is TextRoute.Local) {
+                        val asrNote = (dictatePlan.asr as? AsrRoute.Local)?.let { route ->
+                            OfflineModelCatalog.findById(route.modelId)
+                                ?.let { offlineModelDisplayName(it, appLang) }
+                                ?: route.modelId
+                        }
+                        val slmNote = (dictatePlan.text as? TextRoute.Local)?.let { route ->
+                            OfflineModelCatalog.findById(route.modelId)
+                                ?.let { offlineModelDisplayName(it, appLang) }
+                                ?: route.modelId
+                        }
+                        val joiner = tr(" 与 ", " & ", " 與 ")
+                        val takeoverDesc = listOfNotNull(
+                            asrNote?.let { tr("听音（$it）", "ASR ($it)", "聽音（$it）") },
+                            slmNote?.let { tr("润色（$it）", "Polish ($it)", "潤飾（$it）") }
+                        ).joinToString(joiner)
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = ContinuousRoundedCornerShape(12.dp),
+                            color = TypeFreeEmerald.copy(alpha = 0.10f),
+                            border = BorderStroke(1.dp, TypeFreeEmerald.copy(alpha = 0.42f))
+                        ) {
+                            Text(
+                                text = tr(
+                                    "本机离线接管中：当前由本机接管 $takeoverDesc；关闭离线开关即自动恢复下方多模态云端配置（绝不清空密钥）。",
+                                    "Local Takeover Active: $takeoverDesc currently runs on device. Turning off offline mode restores the multimodal cloud setup below (keys are never erased).",
+                                    "本機離線接管中：目前由本機接管 $takeoverDesc；關閉離線開關即自動恢復下方多模態雲端設定（絕不清空金鑰）。"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                lineHeight = 16.sp,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    val mmSpec = UnifiedProviderCatalog.specFor(activeMmPid)
+                    val mmProviderName = localizedProviderSpec(mmSpec, appLang).name
+                    val rawMmModel = settings.multimodalConfig.model.ifBlank { mmSpec.defaultMultimodalModel }
+                    val shortMmModel = splitModelNamespaceAndName(rawMmModel).second.ifBlank { rawMmModel }
+                    val mmReady = UnifiedProviderCatalog.isCredentialReady(activeMmPid, vault[activeMmPid]) ||
+                        settings.multimodalConfig.apiKey.isNotBlank() ||
+                        AiPipelineEngine.isLocalEndpoint(settings.multimodalConfig.baseUrl)
+
+                    PipelineStageNodeCard(
+                        badgeText = "1",
+                        stageTitle = tr("多模态音频直出", "Multimodal Direct Audio", "多模態音訊直出"),
+                        stageCaption = tr("单次请求完成听音与润色", "Single-pass audio to polished text", "單次請求完成聽音與潤飾"),
+                        activeSummary = "$mmProviderName · $shortMmModel",
+                        statusDotColor = if (mmReady) TypeFreeEmerald else TypeFreeAmber,
+                        isHighlighted = false,
+                        onClick = { onOpenSlotPicker(PipelinePickerSlot.MULTIMODAL) }
+                    )
+                }
+            }
+        }
+
+        // Compact Bottom Pure Offline Lock Strip (preserves full pure-offline lock & local model glance)
+        Surface(
+            onClick = if (isPureOfflineLocked) onUnlockPureOffline else onActivatePureOffline,
+            modifier = Modifier.fillMaxWidth(),
+            shape = ContinuousRoundedCornerShape(12.dp),
+            color = if (isPureOfflineLocked) {
+                TypeFreeEmerald.copy(alpha = 0.13f)
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            },
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (isPureOfflineLocked) {
+                    TypeFreeEmerald.copy(alpha = 0.55f)
+                } else {
+                    MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+                }
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = if (isPureOfflineLocked) {
+                            TypeFreeEmerald
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = tr("纯离线零出网锁", "Offline-Only Lock", "純離線零連網鎖"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isPureOfflineLocked) {
+                                TypeFreeEmerald
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = tr(
+                                "听音: $activeAsrName · 净写: $activeSlmName",
+                                "ASR: $activeAsrName · Polish: $activeSlmName",
+                                "聽音: $activeAsrName · 淨寫: $activeSlmName"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (isPureOfflineLocked) {
+                        TypeFreeEmerald.copy(alpha = 0.18f)
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    }
+                ) {
+                    Text(
+                        text = if (isPureOfflineLocked) {
+                            tr("✓ 已锁定 · 解锁", "✓ Locked · Unlock", "✓ 已鎖定 · 解鎖")
+                        } else {
+                            tr("开启锁定", "Enable", "開啟鎖定")
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isPureOfflineLocked) {
+                            TypeFreeEmerald
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PipelineStageNodeCard(
+    badgeText: String,
+    stageTitle: String,
+    activeSummary: String,
+    statusDotColor: Color,
+    isHighlighted: Boolean,
+    onClick: () -> Unit,
+    stageCaption: String? = null,
+    isMutedBadge: Boolean = false,
+    trailingSwitchChecked: Boolean? = null,
+    onTrailingSwitchChange: ((Boolean) -> Unit)? = null
+) {
+    val nodeShape = remember { ContinuousRoundedCornerShape(14.dp) }
+    val badgeBg = when {
+        isMutedBadge -> MaterialTheme.colorScheme.surfaceVariant
+        isHighlighted -> TypeFreeEmerald.copy(alpha = 0.18f)
+        else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+    }
+    val badgeContent = when {
+        isMutedBadge -> MaterialTheme.colorScheme.onSurfaceVariant
+        isHighlighted -> TypeFreeEmerald
+        else -> MaterialTheme.colorScheme.onPrimaryContainer
+    }
+
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = nodeShape,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isHighlighted) {
+                TypeFreeEmerald.copy(alpha = 0.42f)
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+            }
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(badgeBg),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeContent
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                ) {
+                    Text(
+                        text = stageTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (!stageCaption.isNullOrBlank()) {
+                        Text(
+                            text = stageCaption,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (trailingSwitchChecked != null && onTrailingSwitchChange != null) {
+                    TypeFreeSwitch(
+                        checked = trailingSwitchChecked,
+                        onCheckedChange = onTrailingSwitchChange
+                    )
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        Text(
+                            text = tr("更换", "Change", "更換"),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            // Active source & model summary row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 34.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.5.dp)
+                            .clip(CircleShape)
+                            .background(statusDotColor)
+                    )
+                    Text(
+                        text = activeSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (trailingSwitchChecked != null && onTrailingSwitchChange != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        Text(
+                            text = tr("更换", "Change", "更換"),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CloudQuickStartCard(
+    settings: AppSettings,
+    vault: Map<String, ProviderCredential>,
+    cloudProviders: List<UnifiedProviderSpec>,
     selectedProviderId: String,
     activePrimaryProviderId: String,
     activeLlmProviderId: String,
@@ -1391,651 +2065,360 @@ private fun UnifiedProviderVaultCard(
     onSelectProvider: (String) -> Unit,
     onUpdateCredential: (ProviderCredential) -> Unit,
     onApplyQuickSetup: (String, Boolean) -> Unit,
-    onActivatePureOffline: () -> Unit,
-    onUnlockPureOffline: () -> Unit,
-    onOpenOfflineModels: () -> Unit,
     onPasteClipboard: () -> String
 ) {
     val appLang = LocalAppLanguage.current
-    val isLocalSelected = selectedProviderId == ID_LOCAL_OFFLINE_PROVIDER
-    val offlineCfg = settings.offlineConfig
-    val isLocalActive = offlineCfg.mode != OfflineMode.OFF && (offlineCfg.asrSlotOn || offlineCfg.slmSlotOn)
-    val isPureOfflineLocked = offlineCfg.mode == OfflineMode.OFFLINE_ONLY
-    val selectedSpec = remember(selectedProviderId, isPureOfflineLocked, appLang) {
-        if (selectedProviderId == ID_LOCAL_OFFLINE_PROVIDER) {
-            localizedLocalVaultSpec(isPureOfflineLocked, appLang)
-        } else {
-            localizedProviderSpec(UnifiedProviderCatalog.specFor(selectedProviderId), appLang)
-        }
+    val localizedCloudSpecs = remember(cloudProviders, appLang) {
+        cloudProviders.map { localizedProviderSpec(it, appLang) }
+    }
+    val selectedSpec = remember(selectedProviderId, localizedCloudSpecs) {
+        localizedCloudSpecs.firstOrNull { it.id == selectedProviderId }
+            ?: localizedCloudSpecs.first()
     }
     val selectedCred = vault[selectedSpec.id] ?: ProviderCredential(providerId = selectedSpec.id)
     val isSelectedReady = UnifiedProviderCatalog.isCredentialReady(selectedSpec.id, selectedCred)
-
-    val installedAsrModels = remember(registrySnapshot) {
-        OfflineModelCatalog.asrModels.filter { registrySnapshot.isInstalled(it.id) }
-    }
-    val installedSlmModels = remember(registrySnapshot) {
-        OfflineModelCatalog.slmModels.filter { registrySnapshot.isInstalled(it.id) }
-    }
-    val isLocalAnyInstalled = installedAsrModels.isNotEmpty() || installedSlmModels.isNotEmpty()
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = tr(
-                            "快速接入：本机离线与服务商密钥",
-                            "Quick Setup: On-Device & Cloud Keys",
-                            "快速接入：本機離線與服務商金鑰"
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp)
-                    )
-                    val readyCount = UnifiedProviderCatalog.providers.count { spec ->
-                        UnifiedProviderCatalog.isCredentialReady(spec.id, vault[spec.id])
-                    } + if (isLocalAnyInstalled) 1 else 0
-                    val totalProviders = UnifiedProviderCatalog.providers.size + 1
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceVariant
-                    ) {
-                        Text(
-                            text = tr(
-                                "已就绪 $readyCount / $totalProviders",
-                                "Ready $readyCount/$totalProviders",
-                                "已就緒 $readyCount / $totalProviders"
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-                Text(
-                    text = tr(
-                        "本机离线免 Key 零费用；云端每个平台只需填一次 API Key，听音与润色自动共享",
-                        "On-device models require no key and cost $0; cloud providers share a single API key across speech and text",
-                        "本機離線免 Key 零費用；雲端每個平台只需填一次 API Key，聽音與潤飾自動共享"
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            // Local Offline (1st tile) + Channel-Ordered Cloud Providers in clean 2-column grid
-            val allVaultSpecs = remember(isPureOfflineLocked, appLang) {
-                listOf(localizedLocalVaultSpec(isPureOfflineLocked, appLang)) +
-                    OnboardingProviderOrderHelper.orderedCloudProviders(preferDomesticOrder = appLang == AppLang.ZH_CN)
-                        .map { localizedProviderSpec(it, appLang) }
-            }
-            allVaultSpecs.chunked(2).forEach { rowSpecs ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    rowSpecs.forEach { spec ->
-                        val isLocalTile = spec.id == ID_LOCAL_OFFLINE_PROVIDER
-                        val ready = if (isLocalTile) {
-                            isLocalAnyInstalled
-                        } else {
-                            UnifiedProviderCatalog.isCredentialReady(spec.id, vault[spec.id])
-                        }
-                        val isSelected = spec.id == selectedSpec.id
-                        val isActiveRole = if (isLocalTile) {
-                            isLocalActive
-                        } else {
-                            (!isLocalActive || !offlineCfg.asrSlotOn) && spec.id == activePrimaryProviderId ||
-                                (isLlmEnabled && (!isLocalActive || !offlineCfg.slmSlotOn) && spec.id == activeLlmProviderId)
-                        }
-
-                        ProviderVaultTile(
-                            spec = spec,
-                            isSelected = isSelected,
-                            isReady = ready,
-                            isActiveRole = isActiveRole,
-                            onClick = { onSelectProvider(spec.id) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    if (rowSpecs.size == 1) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-
-            // Selected Provider Detail Drawer (Local Offline OR Cloud Credential Form)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isLocalSelected && isPureOfflineLocked) {
-                        TypeFreeEmerald.copy(alpha = 0.55f)
-                    } else {
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                    }
-                )
-            ) {
-                if (isLocalSelected) {
-                    val notInstalledText = tr("未安装", "Not Installed", "未安裝")
-                    val activeAsrName = OfflineModelCatalog.findById(offlineCfg.selectedAsrModelId)
-                        ?.takeIf { registrySnapshot.isInstalled(it.id) }
-                        ?.let { offlineModelDisplayName(it, appLang) }
-                        ?: installedAsrModels.firstOrNull()?.let { offlineModelDisplayName(it, appLang) }
-                        ?: notInstalledText
-                    val activeSlmName = OfflineModelCatalog.findById(offlineCfg.selectedSlmModelId)
-                        ?.takeIf { registrySnapshot.isInstalled(it.id) }
-                        ?.let { offlineModelDisplayName(it, appLang) }
-                        ?: installedSlmModels.firstOrNull()?.let { offlineModelDisplayName(it, appLang) }
-                        ?: if (registrySnapshot.slmEngineAvailable) {
-                            notInstalledText
-                        } else {
-                            tr("仅听音版", "ASR-Only Build", "僅聽音版")
-                        }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = tr("📱 本机离线引擎", "📱 On-Device Engine", "📱 本機離線引擎"),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (isLocalAnyInstalled) {
-                                    TypeFreeEmerald.copy(alpha = 0.14f)
-                                } else {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                }
-                            ) {
-                                Text(
-                                    text = when {
-                                        isPureOfflineLocked -> tr("🔒 纯离线零出网", "🔒 Offline Lock", "🔒 純離線零連網")
-                                        isLocalAnyInstalled -> tr(
-                                            "已装 ${installedAsrModels.size} 听音 / ${installedSlmModels.size} 净写",
-                                            "Installed: ${installedAsrModels.size} ASR / ${installedSlmModels.size} SLM",
-                                            "已裝 ${installedAsrModels.size} 聽音 / ${installedSlmModels.size} 淨寫"
-                                        )
-                                        else -> tr("尚未下载模型", "No Models Yet", "尚未下載模型")
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isLocalAnyInstalled) {
-                                        TypeFreeEmerald
-                                    } else {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    },
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Surface(
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = tr("本机听音", "Local Speech (ASR)", "本機聽音"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = activeAsrName,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            Surface(
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = tr("端侧净写", "Local Brain (SLM)", "端側淨寫"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        text = activeSlmName,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (isPureOfflineLocked) {
-                                OutlinedButton(
-                                    onClick = onUnlockPureOffline,
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    border = BorderStroke(1.2.dp, TypeFreeEmerald.copy(alpha = 0.65f))
-                                ) {
-                                    Text(
-                                        text = tr(
-                                            "✓ 纯离线锁定（点击解锁）",
-                                            "✓ Offline Locked (Unlock)",
-                                            "✓ 純離線鎖定（點擊解鎖）"
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TypeFreeEmerald,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            } else {
-                                Button(
-                                    onClick = onActivatePureOffline,
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp)
-                                ) {
-                                    Text(
-                                        text = tr(
-                                            "🔒 一键切换纯离线",
-                                            "🔒 Enable Offline Lock",
-                                            "🔒 一鍵切換純離線"
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = onOpenOfflineModels,
-                                shape = RoundedCornerShape(12.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                            ) {
-                                Text(
-                                    text = tr("管理 / 下载 →", "Models →", "管理 / 下載 →"),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = tr(
-                                "开启「纯离线」后全部任务严禁联网；若在下方混搭区改选任意云端服务商，将自动解锁并切回端云混合。",
-                                "Offline Lock blocks all network traffic across every AI task. Picking a cloud provider in the Workflow Mix drawer below automatically switches back to Hybrid.",
-                                "開啟「純離線」後全部任務嚴禁連網；若在下方混搭區改選任意雲端服務商，將自動解鎖並切回端雲混合。"
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            lineHeight = 16.sp
-                        )
-                    }
-                } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = selectedSpec.name,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = if (isSelectedReady) {
-                                TypeFreeEmerald.copy(alpha = 0.14f)
-                            } else {
-                                MaterialTheme.colorScheme.primaryContainer
-                            }
-                        ) {
-                            Text(
-                                text = if (isSelectedReady) {
-                                    tr("✓ 密钥已就绪", "✓ Key Ready", "✓ 金鑰已就緒")
-                                } else {
-                                    selectedSpec.badge
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isSelectedReady) {
-                                    TypeFreeEmerald
-                                } else {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                },
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = selectedSpec.summary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        lineHeight = 17.sp
-                    )
-
-                    if (selectedSpec.id == UnifiedProviderCatalog.ID_CUSTOM) {
-                        SyncedOutlinedField(
-                            externalValue = selectedCred.customBaseUrl,
-                            onValueCommit = { url ->
-                                onUpdateCredential(selectedCred.copy(customBaseUrl = url.trim()))
-                            },
-                            label = tr(
-                                "聚合网关 / 本地服务 Base URL",
-                                "OpenAI-Compatible / Local Base URL",
-                                "聚合閘道 / 本地服務 Base URL"
-                            ),
-                            placeholder = tr(
-                                "https://api.openai.com/v1 或 http://192.168.1.10:11434/v1",
-                                "https://api.openai.com/v1 or http://192.168.1.10:11434/v1",
-                                "https://api.openai.com/v1 或 http://192.168.1.10:11434/v1"
-                            )
-                        )
-                    }
-
-                    val primaryKeyLabel = when (selectedSpec.id) {
-                        UnifiedProviderCatalog.ID_GOOGLE -> "Google AI Studio API Key (AIza...)"
-                        UnifiedProviderCatalog.ID_ALIYUN -> tr(
-                            "阿里云百炼 API Key (sk-...)",
-                            "Alibaba Bailian API Key (sk-...)",
-                            "阿里雲百煉 API Key (sk-...)"
-                        )
-                        UnifiedProviderCatalog.ID_VOLCENGINE -> tr(
-                            "火山方舟 API Key（豆包 LLM 润色 / 单 Key）",
-                            "Volcengine Ark API Key (Doubao LLM / Single Key)",
-                            "火山方舟 API Key（豆包 LLM 潤飾 / 單 Key）"
-                        )
-                        UnifiedProviderCatalog.ID_SILICONFLOW -> tr(
-                            "硅基流动 API Key (sk-...)",
-                            "SiliconFlow API Key (sk-...)",
-                            "矽基流動 API Key (sk-...)"
-                        )
-                        UnifiedProviderCatalog.ID_DEEPSEEK -> "DeepSeek API Key (sk-...)"
-                        else -> "API Key"
-                    }
-
-                    SecretApiKeyField(
-                        externalKey = selectedCred.apiKey,
-                        onKeyCommit = { newKey ->
-                            onUpdateCredential(selectedCred.copy(apiKey = newKey.trim()))
-                        },
-                        label = primaryKeyLabel,
-                        isLocalUrl = selectedSpec.id == UnifiedProviderCatalog.ID_CUSTOM &&
-                            AiPipelineEngine.isLocalEndpoint(selectedCred.customBaseUrl),
-                        onPasteClipboard = onPasteClipboard
-                    )
-
-                    if (selectedSpec.hasSeparateSpeechToken) {
-                        SecretApiKeyField(
-                            externalKey = selectedCred.sttApiKey,
-                            onKeyCommit = { tok ->
-                                onUpdateCredential(selectedCred.copy(sttApiKey = tok.trim()))
-                            },
-                            label = tr(
-                                "火山语音豆包流式 Access Token（与上方同 Key 可留空）",
-                                "Volcengine Speech Access Token (leave empty if using single key above)",
-                                "火山語音豆包串流 Access Token（與上方同 Key 可留空）"
-                            ),
-                            isLocalUrl = false,
-                            onPasteClipboard = onPasteClipboard
-                        )
-                        SyncedOutlinedField(
-                            externalValue = selectedCred.appId,
-                            onValueCommit = { app ->
-                                onUpdateCredential(selectedCred.copy(appId = app.trim()))
-                            },
-                            label = tr(
-                                "火山语音 AppID（新版单 X-Api-Key 可留空）",
-                                "Volcengine Speech AppID (optional for single X-Api-Key)",
-                                "火山語音 AppID（新版單 X-Api-Key 可留空）"
-                            ),
-                            placeholder = tr("选填，如 1234567890", "Optional, e.g. 1234567890", "選填，如 1234567890")
-                        )
-                    }
-
-                    val isAlreadyPrimary = selectedSpec.id == activePrimaryProviderId &&
-                        (selectedSpec.id != UnifiedProviderCatalog.ID_GOOGLE ||
-                            !isLlmEnabled) &&
-                        (selectedSpec.id != UnifiedProviderCatalog.ID_DEEPSEEK ||
-                            (activeLlmProviderId == UnifiedProviderCatalog.ID_DEEPSEEK && isLlmEnabled))
-                    val isDeepSeekFullLoop = selectedSpec.id == UnifiedProviderCatalog.ID_DEEPSEEK &&
-                        activePrimaryProviderId == UnifiedProviderCatalog.ID_DEEPSEEK &&
-                        activeLlmProviderId == UnifiedProviderCatalog.ID_DEEPSEEK &&
-                        isLlmEnabled
-                    val isDeepSeekLlmWithThirdPartyStt = selectedSpec.id == UnifiedProviderCatalog.ID_DEEPSEEK &&
-                        activePrimaryProviderId != UnifiedProviderCatalog.ID_DEEPSEEK &&
-                        activeLlmProviderId == UnifiedProviderCatalog.ID_DEEPSEEK &&
-                        isLlmEnabled
-                    val hasThirdPartySttReady = (hasConfiguredStt && activePrimaryProviderId != UnifiedProviderCatalog.ID_DEEPSEEK) ||
-                        UnifiedProviderCatalog.resolveFallbackSttProviderFromVault(
-                            vault = vault,
-                            excludeProviderId = UnifiedProviderCatalog.ID_DEEPSEEK
-                        ) != null
-                    val useSecondaryButton = isAlreadyPrimary || isDeepSeekFullLoop
-
-                    Button(
-                        onClick = { onApplyQuickSetup(selectedSpec.id, false) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(11.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = if (useSecondaryButton) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.primary
-                            },
-                            contentColor = if (useSecondaryButton) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onPrimary
-                            }
-                        )
-                    ) {
-                        val btnText = when {
-                            isDeepSeekFullLoop -> tr(
-                                "✓ 已启用 DeepSeek 单 Key 方案（语音识别 + 润色与帮写）",
-                                "✓ DeepSeek 1-Key Active (ASR + Polish & Help Write)",
-                                "✓ 已啟用 DeepSeek 單 Key 方案（語音識別 + 潤飾與幫寫）"
-                            )
-                            selectedSpec.id == UnifiedProviderCatalog.ID_DEEPSEEK -> tr(
-                                "🚀 一键启用 DeepSeek 单 Key 方案（语音识别 + 润色与帮写）",
-                                "🚀 Enable DeepSeek 1-Key (ASR + Polish & Help Write)",
-                                "🚀 一鍵啟用 DeepSeek 單 Key 方案（語音識別 + 潤飾與幫寫）"
-                            )
-                            isAlreadyPrimary -> tr(
-                                "✓ 当前已是主力方案（点击重置为官方推荐模型）",
-                                "✓ Active Primary (Tap to Reset Default Models)",
-                                "✓ 目前已是主力方案（點擊重置為官方推薦模型）"
-                            )
-                            else -> tr(
-                                "🚀 一键设为当前主力方案",
-                                "🚀 Set as Primary Provider",
-                                "🚀 一鍵設為目前主力方案"
-                            )
-                        }
-                        Text(
-                            text = btnText,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    if (selectedSpec.id == UnifiedProviderCatalog.ID_DEEPSEEK && hasThirdPartySttReady) {
-                        OutlinedButton(
-                            onClick = { onApplyQuickSetup(UnifiedProviderCatalog.ID_DEEPSEEK, true) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(11.dp)
-                        ) {
-                            Text(
-                                text = if (isDeepSeekLlmWithThirdPartyStt) {
-                                    tr(
-                                        "✓ 当前混搭中：保留第三方听音 + DeepSeek 文本大脑",
-                                        "✓ Mixed Active: Current ASR + DeepSeek Text Brain",
-                                        "✓ 目前混搭中：保留第三方聽音 + DeepSeek 文字大腦"
-                                    )
-                                } else {
-                                    tr(
-                                        "🧠 保留当前第三方听音引擎，仅将 DeepSeek 设为文本大脑",
-                                        "🧠 Keep Current ASR & Use DeepSeek for Text Brain Only",
-                                        "🧠 保留目前第三方聽音引擎，僅將 DeepSeek 設為文字大腦"
-                                    )
-                                },
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                }
-                }
-            }
+    val cloudReadyCount = remember(cloudProviders, vault) {
+        cloudProviders.count { spec ->
+            UnifiedProviderCatalog.isCredentialReady(spec.id, vault[spec.id])
         }
     }
-}
 
-@Composable
-private fun ProviderVaultTile(
-    spec: UnifiedProviderSpec,
-    isSelected: Boolean,
-    isReady: Boolean,
-    isActiveRole: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(13.dp),
-        color = if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-        },
-        border = BorderStroke(
-            width = if (isSelected) 1.6.dp else 1.dp,
-            color = when {
-                isSelected -> MaterialTheme.colorScheme.primary
-                isActiveRole -> TypeFreeEmerald.copy(alpha = 0.55f)
-                else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.32f)
-            }
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
+    MochiGroupedCard {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = spec.name,
-                    style = MaterialTheme.typography.labelLarge,
+                    text = tr(
+                        "云端服务商密钥（单 Key 即用）",
+                        "Cloud API Keys (1-Key Setup)",
+                        "雲端服務商金鑰（單 Key 即用）"
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Box(
                     modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isReady) {
-                                TypeFreeEmerald
-                            } else {
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                            }
-                        )
+                        .weight(1f)
+                        .padding(end = 8.dp)
                 )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = if (cloudReadyCount > 0) {
+                        TypeFreeEmerald.copy(alpha = 0.12f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant
+                    }
+                ) {
+                    Text(
+                        text = tr(
+                            "已就绪 $cloudReadyCount",
+                            "Ready $cloudReadyCount",
+                            "已就緒 $cloudReadyCount"
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (cloudReadyCount > 0) {
+                            TypeFreeEmerald
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
             }
             Text(
-                text = if (isActiveRole) {
-                    tr("正在使用 · ${spec.badge}", "In Use · ${spec.badge}", "正在使用 · ${spec.badge}")
-                } else {
-                    spec.badge
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isActiveRole) {
-                    TypeFreeEmerald
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                text = tr(
+                    "同一服务商仅填一次 Key，直连无中转",
+                    "One key per provider, direct connection with no relay",
+                    "同一服務商僅填一次 Key，直連無中轉"
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+
+        // Symmetric 2-column Cloud Provider Grid (2 x 3 = 6 full tiles, zero ragged wrapping)
+        AlignedSelectionGrid(
+            items = localizedCloudSpecs,
+            columns = 2,
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 8.dp
+        ) { spec, itemModifier ->
+            val isSelected = spec.id == selectedSpec.id
+            val ready = UnifiedProviderCatalog.isCredentialReady(spec.id, vault[spec.id])
+            AlignedOptionTile(
+                label = spec.name,
+                selected = isSelected,
+                onClick = { onSelectProvider(spec.id) },
+                modifier = itemModifier,
+                statusDotColor = if (ready) TypeFreeEmerald else null,
+                accentColor = TypeFreeEmerald,
+                minHeight = 40.dp
+            )
+        }
+
+        // Selected Cloud Provider Inset Form
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = ContinuousRoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.30f))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = selectedSpec.name,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = if (isSelectedReady) {
+                            TypeFreeEmerald.copy(alpha = 0.14f)
+                        } else {
+                            MaterialTheme.colorScheme.primaryContainer
+                        }
+                    ) {
+                        Text(
+                            text = if (isSelectedReady) {
+                                tr("✓ 密钥已就绪", "✓ Key Ready", "✓ 金鑰已就緒")
+                            } else {
+                                selectedSpec.badge
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isSelectedReady) {
+                                TypeFreeEmerald
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            },
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = selectedSpec.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 17.sp
+                )
+
+                val (primaryKeyTitle, primaryKeyHintTag) = when (selectedSpec.id) {
+                    UnifiedProviderCatalog.ID_GOOGLE ->
+                        "Google AI Studio Key" to "AIza..."
+                    UnifiedProviderCatalog.ID_ALIYUN ->
+                        tr("阿里云百炼 API Key", "Bailian API Key", "阿里雲百煉 API Key") to "sk-..."
+                    UnifiedProviderCatalog.ID_VOLCENGINE ->
+                        tr("火山方舟 API Key", "Volcengine Ark Key", "火山方舟 API Key") to
+                            tr("豆包 LLM / 单 Key", "Doubao LLM / 1-Key", "豆包 LLM / 單 Key")
+                    UnifiedProviderCatalog.ID_SILICONFLOW ->
+                        tr("硅基流动 API Key", "SiliconFlow Key", "矽基流動 API Key") to "sk-..."
+                    UnifiedProviderCatalog.ID_DEEPSEEK ->
+                        "DeepSeek API Key" to "sk-..."
+                    else ->
+                        "API Key" to tr("sk-... / 本地可留空", "sk-... / Local Optional", "sk-... / 本地可留空")
+                }
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = ContinuousRoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (selectedSpec.id == UnifiedProviderCatalog.ID_CUSTOM) {
+                            InsetApiTextRow(
+                                title = "Base URL",
+                                hintTag = tr("聚合网关 / 本地服务", "OpenAI / Local", "聚合閘道 / 本地服務"),
+                                externalValue = selectedCred.customBaseUrl,
+                                onValueCommit = { url ->
+                                    onUpdateCredential(selectedCred.copy(customBaseUrl = url.trim()))
+                                },
+                                placeholder = tr(
+                                    "https://api.openai.com/v1 或 http://192.168.1.10:11434/v1",
+                                    "https://api.openai.com/v1 or http://192.168.1.10:11434/v1",
+                                    "https://api.openai.com/v1 或 http://192.168.1.10:11434/v1"
+                                ),
+                                monospace = true
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+                            )
+                        }
+
+                        InsetApiSecretRow(
+                            title = primaryKeyTitle,
+                            hintTag = primaryKeyHintTag,
+                            externalKey = selectedCred.apiKey,
+                            onKeyCommit = { newKey ->
+                                onUpdateCredential(selectedCred.copy(apiKey = newKey.trim()))
+                            },
+                            isLocalUrl = selectedSpec.id == UnifiedProviderCatalog.ID_CUSTOM &&
+                                AiPipelineEngine.isLocalEndpoint(selectedCred.customBaseUrl),
+                            onPasteClipboard = onPasteClipboard
+                        )
+                        if (selectedSpec.hasSeparateSpeechToken) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+                            )
+                            InsetApiSecretRow(
+                                title = tr("流式 Access Token", "Speech Access Token", "串流 Access Token"),
+                                hintTag = tr("同 Key 可留空", "Optional if 1-Key", "同 Key 可留空"),
+                                externalKey = selectedCred.sttApiKey,
+                                onKeyCommit = { tok ->
+                                    onUpdateCredential(selectedCred.copy(sttApiKey = tok.trim()))
+                                },
+                                isLocalUrl = false,
+                                onPasteClipboard = onPasteClipboard
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 12.dp),
+                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+                            )
+                            InsetApiTextRow(
+                                title = tr("火山语音 AppID", "Volcengine AppID", "火山語音 AppID"),
+                                hintTag = tr("新版单 Key 可留空", "Optional for 1-Key", "新版單 Key 可留空"),
+                                externalValue = selectedCred.appId,
+                                onValueCommit = { app ->
+                                    onUpdateCredential(selectedCred.copy(appId = app.trim()))
+                                },
+                                placeholder = tr("选填，如 1234567890", "Optional, e.g. 1234567890", "選填，如 1234567890"),
+                                monospace = true
+                            )
+                        }
+                    }
+                }
+
+                val isCloudCurrentlyActive = settings.offlineConfig.mode == OfflineMode.OFF ||
+                    (!settings.offlineConfig.asrSlotOn && !settings.offlineConfig.slmSlotOn)
+                val isAlreadyPrimary = isCloudCurrentlyActive &&
+                    selectedSpec.id == activePrimaryProviderId &&
+                    (selectedSpec.id != UnifiedProviderCatalog.ID_GOOGLE || !isLlmEnabled) &&
+                    (selectedSpec.id != UnifiedProviderCatalog.ID_DEEPSEEK ||
+                        (activeLlmProviderId == UnifiedProviderCatalog.ID_DEEPSEEK && isLlmEnabled))
+                val isDeepSeekFullLoop = isCloudCurrentlyActive &&
+                    selectedSpec.id == UnifiedProviderCatalog.ID_DEEPSEEK &&
+                    activePrimaryProviderId == UnifiedProviderCatalog.ID_DEEPSEEK &&
+                    activeLlmProviderId == UnifiedProviderCatalog.ID_DEEPSEEK &&
+                    isLlmEnabled
+                val isDeepSeekLlmWithThirdPartyStt = selectedSpec.id == UnifiedProviderCatalog.ID_DEEPSEEK &&
+                    (activePrimaryProviderId != UnifiedProviderCatalog.ID_DEEPSEEK || settings.offlineConfig.asrSlotOn) &&
+                    activeLlmProviderId == UnifiedProviderCatalog.ID_DEEPSEEK &&
+                    isLlmEnabled &&
+                    !settings.offlineConfig.slmSlotOn
+                val hasThirdPartySttReady = (hasConfiguredStt && activePrimaryProviderId != UnifiedProviderCatalog.ID_DEEPSEEK) ||
+                    settings.offlineConfig.asrSlotOn ||
+                    UnifiedProviderCatalog.resolveFallbackSttProviderFromVault(
+                        vault = vault,
+                        excludeProviderId = UnifiedProviderCatalog.ID_DEEPSEEK
+                    ) != null
+                val useSecondaryButton = isAlreadyPrimary || isDeepSeekFullLoop
+
+                Button(
+                    onClick = { onApplyQuickSetup(selectedSpec.id, false) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(11.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (useSecondaryButton) {
+                            TypeFreeEmerald.copy(alpha = 0.13f)
+                        } else {
+                            TypeFreeEmerald
+                        },
+                        contentColor = if (useSecondaryButton) {
+                            TypeFreeEmerald
+                        } else {
+                            Color.White
+                        }
+                    )
+                ) {
+                    val btnText = when {
+                        isDeepSeekFullLoop -> tr(
+                            "✓ 已启用 DeepSeek 单 Key 方案",
+                            "✓ DeepSeek 1-Key Active",
+                            "✓ 已啟用 DeepSeek 單 Key 方案"
+                        )
+                        selectedSpec.id == UnifiedProviderCatalog.ID_DEEPSEEK -> tr(
+                            "一键设为当前主力（语音 + 润色）",
+                            "Set DeepSeek as Primary (ASR + Polish)",
+                            "一鍵設為目前主力（語音 + 潤飾）"
+                        )
+                        isAlreadyPrimary -> tr(
+                            "✓ 当前已是主力（点击重置推荐模型）",
+                            "✓ Active Primary (Tap to Reset Defaults)",
+                            "✓ 目前已是主力（點擊重置推薦模型）"
+                        )
+                        else -> tr(
+                            "一键设为当前主力",
+                            "Set as Primary Provider",
+                            "一鍵設為目前主力"
+                        )
+                    }
+                    Text(
+                        text = btnText,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                if (selectedSpec.id == UnifiedProviderCatalog.ID_DEEPSEEK && hasThirdPartySttReady) {
+                    OutlinedButton(
+                        onClick = { onApplyQuickSetup(UnifiedProviderCatalog.ID_DEEPSEEK, true) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(11.dp)
+                    ) {
+                        Text(
+                            text = if (isDeepSeekLlmWithThirdPartyStt) {
+                                tr(
+                                    "✓ 当前混搭：保留听音 + DeepSeek 文本大脑",
+                                    "✓ Mixed: Current ASR + DeepSeek Text Brain",
+                                    "✓ 目前混搭：保留聽音 + DeepSeek 文字大腦"
+                                )
+                            } else {
+                                tr(
+                                    "仅将 DeepSeek 设为文本大脑（保留当前听音）",
+                                    "Use DeepSeek for Text Brain Only (Keep Current ASR)",
+                                    "僅將 DeepSeek 設為文字大腦（保留目前聽音）"
+                                )
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 // =============================================================================
-// Layer 2: Unified Workflow & Role Model Routing Card
+// Layer 2: Material 3 ModalBottomSheet Model Slot Picker
 // =============================================================================
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun UnifiedWorkflowRoutingCard(
+private fun ModelSlotPickerSheet(
+    slot: PipelinePickerSlot,
     settings: AppSettings,
-    dictatePlan: RoutePlan,
     registrySnapshot: LocalModelRegistrySnapshot,
     vault: Map<String, ProviderCredential>,
+    cloudProviders: List<UnifiedProviderSpec>,
     fetchingSlot: ModelCapabilitySlot?,
     modelFetchErrors: Map<ModelCapabilitySlot, String>,
-    onSelectMode: (PipelineMode) -> Unit,
+    onDismiss: () -> Unit,
     onSelectLocalAsr: () -> Unit,
     onSelectLocalAsrModel: (String) -> Unit,
     onSelectLocalSlm: () -> Unit,
@@ -2051,6 +2434,14 @@ private fun UnifiedWorkflowRoutingCard(
     onFetchModels: (ModelCapabilitySlot) -> Unit
 ) {
     val appLang = LocalAppLanguage.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val installedAsrModels = remember(registrySnapshot) {
+        OfflineModelCatalog.asrModels.filter { registrySnapshot.isInstalled(it.id) }
+    }
+    val installedSlmModels = remember(registrySnapshot) {
+        OfflineModelCatalog.slmModels.filter { registrySnapshot.isInstalled(it.id) }
+    }
+
     val activeSttPid = remember(settings.sttConfig) {
         UnifiedProviderCatalog.inferSttProviderId(settings.sttConfig)
     }
@@ -2060,559 +2451,124 @@ private fun UnifiedWorkflowRoutingCard(
     val activeMmPid = remember(settings.multimodalConfig) {
         UnifiedProviderCatalog.inferMultimodalProviderId(settings.multimodalConfig)
     }
-    val installedAsrModels = remember(registrySnapshot) {
-        OfflineModelCatalog.asrModels.filter { registrySnapshot.isInstalled(it.id) }
-    }
-    val installedSlmModels = remember(registrySnapshot) {
-        OfflineModelCatalog.slmModels.filter { registrySnapshot.isInstalled(it.id) }
-    }
+
     val isLocalAsrSelected = settings.offlineConfig.mode != OfflineMode.OFF && settings.offlineConfig.asrSlotOn
     val isLocalSlmSelected = settings.llmConfig.enabled &&
         settings.offlineConfig.mode != OfflineMode.OFF &&
         settings.offlineConfig.slmSlotOn &&
         (registrySnapshot.slmEngineAvailable || installedSlmModels.isNotEmpty())
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = tr(
-                        "2. 工作流与模型自由混搭",
-                        "2. Workflow & Multi-Provider Mix",
-                        "2. 工作流與模型自由混搭"
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = tr(
-                        "无需手动填写底层 WS/HTTP 协议地址，点选服务商即可自动挂载对应密钥",
-                        "Tap any provider chip to auto-bind its stored key and protocol endpoint — no manual URL setup needed",
-                        "無需手動填寫底層 WS/HTTP 協定位址，點選服務商即可自動掛載對應金鑰"
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            // Clean 2-Segment Mode Switcher
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    PipelineSegmentPill(
-                        title = tr("⚡ 实时流式 / 双阶段", "⚡ Live / Dual-Stage", "⚡ 即時串流 / 雙階段"),
-                        selected = settings.pipelineMode == PipelineMode.DUAL_STAGE,
-                        onClick = { onSelectMode(PipelineMode.DUAL_STAGE) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    PipelineSegmentPill(
-                        title = tr("🎙️ 多模态整包直出", "🎙️ Multimodal Direct", "🎙️ 多模態整包直出"),
-                        selected = settings.pipelineMode == PipelineMode.MULTIMODAL_DIRECT,
-                        onClick = { onSelectMode(PipelineMode.MULTIMODAL_DIRECT) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            when (settings.pipelineMode) {
-                PipelineMode.DUAL_STAGE -> {
-                    // Role A: Speech Listening Engine
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.32f))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = tr(
-                                    "👂 听音转写引擎（边说边传 / 声学热词）",
-                                    "👂 Speech Engine (Live Stream / Hotwords)",
-                                    "👂 聽音轉寫引擎（邊說邊傳 / 聲學熱詞）"
-                                ),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            val sttProviders = remember {
-                                UnifiedProviderCatalog.providers.filter { it.supportsStt }
-                            }
-                            RoleProviderChipsRow(
-                                specs = sttProviders,
-                                selectedId = if (isLocalAsrSelected) ID_LOCAL_OFFLINE_PROVIDER else activeSttPid,
-                                vault = vault,
-                                includeLocalOfflineChip = true,
-                                isLocalOfflineReady = installedAsrModels.isNotEmpty(),
-                                onSelectLocalOffline = onSelectLocalAsr,
-                                onSelect = onSelectSttProvider
-                            )
-
-                            if (isLocalAsrSelected) {
-                                LocalRoleModelSelectorPanel(
-                                    title = tr("已下载的本机听音模型", "Installed Local ASR Models", "已下載的本機聽音模型"),
-                                    installedModels = installedAsrModels,
-                                    selectedModelId = settings.offlineConfig.selectedAsrModelId,
-                                    emptyTitle = tr("尚未下载本机听音模型", "No Local ASR Model Downloaded", "尚未下載本機聽音模型"),
-                                    emptySubtitle = tr(
-                                        "推荐 SenseVoiceSmall（226MB，0.24s 极速中英混说）",
-                                        "SenseVoiceSmall recommended (~163 MB, 0.24s fast multilingual ASR)",
-                                        "推薦 SenseVoiceSmall（226MB，0.24s 極速中英混說）"
-                                    ),
-                                    quickDownloadModelId = OfflineModelCatalog.ID_ASR_SENSEVOICE_SMALL,
-                                    quickDownloadLabel = tr("一键下载", "Download", "一鍵下載"),
-                                    onSelectModel = onSelectLocalAsrModel,
-                                    onQuickDownload = onQuickDownloadLocalModel,
-                                    onOpenManager = onOpenOfflineModels
-                                )
-                            } else {
-                            if (settings.sttConfig.protocol == SttProtocol.GEMINI_LIVE_WS) {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = TypeFreeEmerald.copy(alpha = 0.10f),
-                                    border = BorderStroke(1.dp, TypeFreeEmerald.copy(alpha = 0.42f))
-                                ) {
-                                    Text(
-                                        text = tr(
-                                            "✨ Gemini 3.5 Live SMART 已激活：边说边实时出字，松手 ~0.5s 秒出净稿，原生自带去口癖与改口自纠！日常口述无需开启二阶段润色；使用「帮我写 / 改写 / 快译 / 🔍 问AI」时会自动共享同一把 Gemini Key 调用 Flash-Lite。",
-                                            "✨ Gemini 3.5 Live SMART Active: Real-time streaming as you speak and ~0.5s clean text on release — natively strips fillers and merges self-corrections! Stage-2 polish stays off for speed, while Help Write, Edit, Translate & 🔍 Ask AI share the same Gemini key via Flash-Lite.",
-                                            "✨ Gemini 3.5 Live SMART 已啟用：邊說邊即時出字，放開 ~0.5s 秒出淨稿，原生自帶去口頭禪與改口自糾！日常口述無需開啟二階段潤飾；使用「幫我寫 / 改寫 / 快譯 / 🔍 問AI」時會自動共享同一把 Gemini Key 呼叫 Flash-Lite。"
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        lineHeight = 16.sp,
-                                        modifier = Modifier.padding(10.dp)
-                                    )
-                                }
-                            } else if (activeSttPid == UnifiedProviderCatalog.ID_DEEPSEEK ||
-                                EndpointResolver.isDeepSeekAsrEndpoint(settings.sttConfig.baseUrl)
-                            ) {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = TypeFreeEmerald.copy(alpha = 0.10f),
-                                    border = BorderStroke(1.dp, TypeFreeEmerald.copy(alpha = 0.42f))
-                                ) {
-                                    Text(
-                                        text = tr(
-                                            "🎙️ DeepSeek 官方语音识别已激活：与 DeepSeek 文本润色共用单 Key，自动检测中/粤/英/日/韩等语种。",
-                                            "🎙️ Official DeepSeek ASR Active: Shares a single API key with DeepSeek text polish and auto-detects ZH/YUE/EN/JA/KO.",
-                                            "🎙️ DeepSeek 官方語音識別已啟用：與 DeepSeek 文字潤飾共用單 Key，自動偵測中/粵/英/日/韓等語種。"
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        lineHeight = 16.sp,
-                                        modifier = Modifier.padding(10.dp)
-                                    )
-                                }
-                            }
-
-                            val sttSuggestions = UnifiedProviderCatalog.sttSuggestedModelsByProvider[activeSttPid]
-                                ?: ApiConfigBackupHelper.sttModelSuggestions(
-                                    settings.sttConfig.presetId,
-                                    settings.sttConfig.protocol
-                                )
-
-                            if (settings.sttConfig.protocol == SttProtocol.OPENAI_HTTP) {
-                                ProviderModelFieldSection(
-                                    externalModel = settings.sttConfig.model,
-                                    onModelCommit = { m -> onUpdateStt(settings.sttConfig.copy(model = m)) },
-                                    label = tr("听音模型名称 (Model)", "Speech Model ID (Model)", "聽音模型名稱 (Model)"),
-                                    placeholder = "FunAudioLLM/SenseVoiceSmall",
-                                    suggestions = sttSuggestions,
-                                    isFetching = fetchingSlot == ModelCapabilitySlot.STT,
-                                    fetchError = modelFetchErrors[ModelCapabilitySlot.STT],
-                                    onFetchModels = { onFetchModels(ModelCapabilitySlot.STT) }
-                                )
-                            } else {
-                                SyncedOutlinedField(
-                                    externalValue = settings.sttConfig.model,
-                                    onValueCommit = { m -> onUpdateStt(settings.sttConfig.copy(model = m)) },
-                                    label = tr("流式听音模型 (Model)", "Streaming Speech Model (Model)", "串流聽音模型 (Model)"),
-                                    placeholder = sttSuggestions.firstOrNull().orEmpty()
-                                )
-                                QuickModelChipsRow(
-                                    suggestions = sttSuggestions,
-                                    currentModel = settings.sttConfig.model,
-                                    onSelectModel = { m -> onUpdateStt(settings.sttConfig.copy(model = m)) }
-                                )
-                            }
-                            }
-                        }
-                    }
-
-                    // Role B: Optional 2nd-Stage LLM Polish & Generative Engine
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.32f))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(end = 8.dp)
-                                ) {
-                                    Text(
-                                        text = tr(
-                                            "🧠 二阶段语义润色 & 写作快译模型",
-                                            "🧠 Stage-2 Polish, Writing & Translation LLM",
-                                            "🧠 二階段語義潤飾 & 寫作快譯模型"
-                                        ),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = when {
-                                            settings.llmConfig.enabled -> tr(
-                                                "日常口述也会经过该模型按应用语气深度润色",
-                                                "Dictation transcripts are polished by this model using your app-aware tone style",
-                                                "日常口述也會經過該模型按應用語氣深度潤飾"
-                                            )
-                                            settings.sttConfig.protocol == SttProtocol.GEMINI_LIVE_WS -> tr(
-                                                "日常口述由 Gemini Live 单阶直出；帮我写/快译自动用下方模型",
-                                                "Dictation outputs directly from Gemini Live; Help Write & Translate use the model below",
-                                                "日常口述由 Gemini Live 單階直出；幫我寫/快譯自動用下方模型"
-                                            )
-                                            else -> tr(
-                                                "日常口述直出原始识别词；仅帮我写/编辑/快译调用下方模型",
-                                                "Dictation outputs raw speech transcripts; only Help Write, Edit & Translate call the model below",
-                                                "日常口述直出原始識別詞；僅幫我寫/編輯/快譯呼叫下方模型"
-                                            )
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Switch(
-                                    checked = settings.llmConfig.enabled,
-                                    onCheckedChange = { enabled ->
-                                        onUpdateLlm(settings.llmConfig.copy(enabled = enabled))
-                                    }
-                                )
-                            }
-
-                            val llmProviders = remember {
-                                UnifiedProviderCatalog.providers.filter { it.supportsLlm }
-                            }
-                            RoleProviderChipsRow(
-                                specs = llmProviders,
-                                selectedId = if (isLocalSlmSelected) ID_LOCAL_OFFLINE_PROVIDER else activeLlmPid,
-                                vault = vault,
-                                includeLocalOfflineChip = registrySnapshot.slmEngineAvailable || installedSlmModels.isNotEmpty(),
-                                isLocalOfflineReady = installedSlmModels.isNotEmpty(),
-                                onSelectLocalOffline = onSelectLocalSlm,
-                                onSelect = onSelectLlmProvider
-                            )
-
-                            if (isLocalSlmSelected) {
-                                val canQuickDownload08b = false
-                                LocalRoleModelSelectorPanel(
-                                    title = tr("已就绪的端侧净写模型", "Installed Local Text Models", "已就緒的端側淨寫模型"),
-                                    installedModels = installedSlmModels,
-                                    selectedModelId = settings.offlineConfig.selectedSlmModelId,
-                                    emptyTitle = tr("尚未下载本机净写模型", "No Local Text Model Downloaded", "尚未下載本機淨寫模型"),
-                                    emptySubtitle = tr(
-                                        "推荐轻巧净写版（0.8B，官方底座 + 12MB 精调权重）",
-                                        "0.8B Compact Clean-Write recommended (base GGUF + 12 MB fine-tuned weights)",
-                                        "推薦輕巧淨寫版（0.8B，官方底座 + 12MB 精調權重）"
-                                    ),
-                                    quickDownloadModelId = if (canQuickDownload08b) OfflineModelCatalog.ID_SLM_CORE_0_8B else null,
-                                    quickDownloadLabel = tr("一键下载 0.8B", "Get 0.8B", "一鍵下載 0.8B"),
-                                    onSelectModel = onSelectLocalSlmModel,
-                                    onQuickDownload = onQuickDownloadLocalModel,
-                                    onOpenManager = onOpenOfflineModels
-                                )
-                            } else {
-                            val llmSuggestions = UnifiedProviderCatalog.llmSuggestedModelsByProvider[activeLlmPid]
-                                ?: ApiConfigBackupHelper.llmModelSuggestions(settings.llmConfig.presetId)
-
-                            ProviderModelFieldSection(
-                                externalModel = settings.llmConfig.model,
-                                onModelCommit = { m -> onUpdateLlm(settings.llmConfig.copy(model = m)) },
-                                label = tr(
-                                    "润色 / 写作 / 翻译模型 (Model)",
-                                    "Polish / Writing / Translation Model",
-                                    "潤飾 / 寫作 / 翻譯模型 (Model)"
-                                ),
-                                placeholder = "gemini-3.5-flash-lite",
-                                suggestions = llmSuggestions,
-                                isFetching = fetchingSlot == ModelCapabilitySlot.LLM,
-                                fetchError = modelFetchErrors[ModelCapabilitySlot.LLM],
-                                onFetchModels = { onFetchModels(ModelCapabilitySlot.LLM) }
-                            )
-                            }
-                        }
-                    }
-                }
-
-                PipelineMode.MULTIMODAL_DIRECT -> {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.32f))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = tr("🎙️ 多模态音频一步直出", "🎙️ Single-Pass Multimodal Audio", "🎙️ 多模態音訊一步直出"),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            if (dictatePlan.asr is AsrRoute.Local || dictatePlan.text is TextRoute.Local) {
-                                val asrNote = (dictatePlan.asr as? AsrRoute.Local)?.let { route ->
-                                    OfflineModelCatalog.findById(route.modelId)
-                                        ?.let { offlineModelDisplayName(it, appLang) }
-                                        ?: route.modelId
-                                }
-                                val slmNote = (dictatePlan.text as? TextRoute.Local)?.let { route ->
-                                    OfflineModelCatalog.findById(route.modelId)
-                                        ?.let { offlineModelDisplayName(it, appLang) }
-                                        ?: route.modelId
-                                }
-                                val joiner = tr(" 与 ", " & ", " 與 ")
-                                val takeoverDesc = listOfNotNull(
-                                    asrNote?.let { tr("听音（$it）", "ASR ($it)", "聽音（$it）") },
-                                    slmNote?.let { tr("润色（$it）", "Polish ($it)", "潤飾（$it）") }
-                                ).joinToString(joiner)
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = TypeFreeEmerald.copy(alpha = 0.10f),
-                                    border = BorderStroke(1.dp, TypeFreeEmerald.copy(alpha = 0.42f))
-                                ) {
-                                    Text(
-                                        text = tr(
-                                            "📱 本机离线接管中：当前由本机接管 $takeoverDesc；关闭离线开关即自动恢复下方多模态云端配置（绝不清空密钥）。",
-                                            "📱 Local Takeover Active: $takeoverDesc currently runs on device. Turning off offline mode restores the multimodal cloud setup below (keys are never erased).",
-                                            "📱 本機離線接管中：目前由本機接管 $takeoverDesc；關閉離線開關即自動恢復下方多模態雲端設定（絕不清空金鑰）。"
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        lineHeight = 16.sp,
-                                        modifier = Modifier.padding(10.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = tr(
-                                    "录音结束后单次请求直接完成听音理解、语气适配与翻译（如需边说边出字，可在上方切换「实时流式」）。",
-                                    "Processes audio, tone styling, and translation in a single request after recording ends (switch to \"Live / Dual-Stage\" above for real-time streaming).",
-                                    "錄音結束後單次請求直接完成聽音理解、語氣適配與翻譯（如需邊說邊出字，可在上方切換「即時串流」）。"
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                lineHeight = 16.sp
-                            )
-
-                            val mmProviders = remember {
-                                UnifiedProviderCatalog.providers.filter { it.supportsMultimodal }
-                            }
-                            RoleProviderChipsRow(
-                                specs = mmProviders,
-                                selectedId = activeMmPid,
-                                vault = vault,
-                                onSelect = onSelectMultimodalProvider
-                            )
-
-                            val mmSuggestions = UnifiedProviderCatalog.multimodalSuggestedModelsByProvider[activeMmPid]
-                                ?: ApiConfigBackupHelper.multimodalModelSuggestions(
-                                    settings.multimodalConfig.presetId,
-                                    settings.multimodalConfig.protocol
-                                )
-
-                            ProviderModelFieldSection(
-                                externalModel = settings.multimodalConfig.model,
-                                onModelCommit = { m ->
-                                    onUpdateMultimodal(settings.multimodalConfig.copy(model = m))
-                                },
-                                label = tr("多模态音频模型 (Model)", "Multimodal Audio Model", "多模態音訊模型 (Model)"),
-                                placeholder = "gemini-3.5-flash-lite",
-                                suggestions = mmSuggestions,
-                                isFetching = fetchingSlot == ModelCapabilitySlot.MULTIMODAL,
-                                fetchError = modelFetchErrors[ModelCapabilitySlot.MULTIMODAL],
-                                onFetchModels = { onFetchModels(ModelCapabilitySlot.MULTIMODAL) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
+    val isLocalSelected = when (slot) {
+        PipelinePickerSlot.ASR -> isLocalAsrSelected
+        PipelinePickerSlot.LLM -> isLocalSlmSelected
+        PipelinePickerSlot.MULTIMODAL -> false
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
-@Composable
-private fun RoleProviderChipsRow(
-    specs: List<UnifiedProviderSpec>,
-    selectedId: String,
-    vault: Map<String, ProviderCredential>,
-    includeLocalOfflineChip: Boolean = false,
-    isLocalOfflineReady: Boolean = false,
-    onSelectLocalOffline: (() -> Unit)? = null,
-    onSelect: (String) -> Unit
-) {
-    val appLang = LocalAppLanguage.current
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        if (includeLocalOfflineChip && onSelectLocalOffline != null) {
-            val localSelected = selectedId == ID_LOCAL_OFFLINE_PROVIDER
-            val localLabel = tr("📱 本机离线", "📱 On-Device", "📱 本機離線")
-            FilterChip(
-                selected = localSelected,
-                onClick = onSelectLocalOffline,
-                label = {
-                    Text(
-                        text = if (isLocalOfflineReady) "● $localLabel" else localLabel,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = TypeFreeEmerald.copy(alpha = 0.18f),
-                    selectedLabelColor = TypeFreeEmerald
-                )
-            )
-        }
-        specs.forEach { spec ->
-            val selected = spec.id == selectedId
-            val ready = UnifiedProviderCatalog.isCredentialReady(spec.id, vault[spec.id])
-            val dispName = localizedProviderSpec(spec, appLang).name
-            FilterChip(
-                selected = selected,
-                onClick = { onSelect(spec.id) },
-                label = {
-                    Text(
-                        text = if (ready) "● $dispName" else dispName,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            )
-        }
+    val selectedProviderId = when (slot) {
+        PipelinePickerSlot.ASR -> if (isLocalAsrSelected) ID_LOCAL_OFFLINE_PROVIDER else activeSttPid
+        PipelinePickerSlot.LLM -> if (isLocalSlmSelected) ID_LOCAL_OFFLINE_PROVIDER else activeLlmPid
+        PipelinePickerSlot.MULTIMODAL -> activeMmPid
     }
-}
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
-@Composable
-private fun LocalRoleModelSelectorPanel(
-    title: String,
-    installedModels: List<com.typefree.core.offline.LocalModelDescriptor>,
-    selectedModelId: String?,
-    emptyTitle: String,
-    emptySubtitle: String,
-    quickDownloadModelId: String?,
-    quickDownloadLabel: String,
-    onSelectModel: (String) -> Unit,
-    onQuickDownload: (String) -> Unit,
-    onOpenManager: () -> Unit
-) {
-    val appLang = LocalAppLanguage.current
-    if (installedModels.isNotEmpty()) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                TextButton(
-                    onClick = onOpenManager,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)
-                ) {
-                    Text(
-                        text = tr("管理更多 →", "Manage →", "管理更多 →"),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                installedModels.forEach { model ->
-                    val selected = model.id == selectedModelId ||
-                        (selectedModelId.isNullOrBlank() && model == installedModels.first())
-                    val dispName = offlineModelDisplayName(model, appLang)
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onSelectModel(model.id) },
-                        label = {
-                            Text(
-                                text = if (selected) "✓ $dispName" else dispName,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = TypeFreeEmerald.copy(alpha = 0.16f),
-                            selectedLabelColor = TypeFreeEmerald
+    val localLabel = tr("本机离线", "On-Device", "本機離線")
+    val providerOptions = remember(
+        slot,
+        cloudProviders,
+        vault,
+        appLang,
+        installedAsrModels,
+        installedSlmModels,
+        registrySnapshot.slmEngineAvailable
+    ) {
+        buildList {
+            when (slot) {
+                PipelinePickerSlot.ASR -> {
+                    add(
+                        PickerProviderOption(
+                            id = ID_LOCAL_OFFLINE_PROVIDER,
+                            label = localLabel,
+                            ready = installedAsrModels.isNotEmpty()
                         )
                     )
+                    cloudProviders.filter { it.supportsStt }.forEach { spec ->
+                        add(
+                            PickerProviderOption(
+                                id = spec.id,
+                                label = localizedProviderSpec(spec, appLang).name,
+                                ready = UnifiedProviderCatalog.isCredentialReady(spec.id, vault[spec.id])
+                            )
+                        )
+                    }
+                }
+                PipelinePickerSlot.LLM -> {
+                    if (registrySnapshot.slmEngineAvailable || installedSlmModels.isNotEmpty()) {
+                        add(
+                            PickerProviderOption(
+                                id = ID_LOCAL_OFFLINE_PROVIDER,
+                                label = localLabel,
+                                ready = installedSlmModels.isNotEmpty()
+                            )
+                        )
+                    }
+                    cloudProviders.filter { it.supportsLlm }.forEach { spec ->
+                        add(
+                            PickerProviderOption(
+                                id = spec.id,
+                                label = localizedProviderSpec(spec, appLang).name,
+                                ready = UnifiedProviderCatalog.isCredentialReady(spec.id, vault[spec.id])
+                            )
+                        )
+                    }
+                }
+                PipelinePickerSlot.MULTIMODAL -> {
+                    cloudProviders.filter { it.supportsMultimodal }.forEach { spec ->
+                        add(
+                            PickerProviderOption(
+                                id = spec.id,
+                                label = localizedProviderSpec(spec, appLang).name,
+                                ready = UnifiedProviderCatalog.isCredentialReady(spec.id, vault[spec.id])
+                            )
+                        )
+                    }
                 }
             }
         }
-    } else {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(10.dp),
-            color = TypeFreeAmber.copy(alpha = 0.10f),
-            border = BorderStroke(1.dp, TypeFreeAmber.copy(alpha = 0.45f))
-        ) {
+    }
+
+    val sheetTitle = when (slot) {
+        PipelinePickerSlot.ASR -> tr("听音转写模型 (ASR)", "Speech Recognition Model (ASR)", "聽音轉寫模型 (ASR)")
+        PipelinePickerSlot.LLM -> tr("二阶段润色 & 写作模型", "Stage-2 Polish & Writing Model", "二階段潤飾 & 寫作模型")
+        PipelinePickerSlot.MULTIMODAL -> tr("多模态音频直出模型", "Multimodal Direct Audio Model", "多模態音訊直出模型")
+    }
+    val sheetSubtitle = when (slot) {
+        PipelinePickerSlot.ASR -> tr(
+            "选择本机离线听音或云端流式识别服务商",
+            "Choose an on-device or cloud speech recognition provider",
+            "選擇本機離線聽音或雲端串流識別服務商"
+        )
+        PipelinePickerSlot.LLM -> tr(
+            "用于二阶段语义润色、帮我写、改写与快译",
+            "Powers Stage-2 polish, Help Write, Edit & Translate",
+            "用於二階段語義潤飾、幫我寫、改寫與快譯"
+        )
+        PipelinePickerSlot.MULTIMODAL -> tr(
+            "录音结束后单次请求完成听音理解、语气适配与翻译",
+            "Single-pass audio understanding, styling, and translation",
+            "錄音結束後單次請求完成聽音理解、語氣適配與翻譯"
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Fixed Sheet Header
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                    .padding(start = 18.dp, end = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -2623,43 +2579,620 @@ private fun LocalRoleModelSelectorPanel(
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Text(
-                        text = emptyTitle,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
+                        text = sheetTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = emptySubtitle,
+                        text = sheetSubtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (!quickDownloadModelId.isNullOrBlank()) {
-                    Button(
-                        onClick = { onQuickDownload(quickDownloadModelId) },
-                        shape = RoundedCornerShape(9.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = quickDownloadLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = tr("关闭", "Close", "關閉"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.20f))
+
+            // Scrollable Sheet Body
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Provider Selector Grid (strict 2-column aligned tiles)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = tr("选择来源与服务商", "Source & Provider", "選擇來源與服務商"),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    AlignedSelectionGrid(
+                        items = providerOptions,
+                        columns = 2,
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp
+                    ) { option, itemModifier ->
+                        AlignedOptionTile(
+                            label = option.label,
+                            selected = option.id == selectedProviderId,
+                            onClick = {
+                                if (option.id == ID_LOCAL_OFFLINE_PROVIDER) {
+                                    when (slot) {
+                                        PipelinePickerSlot.ASR -> onSelectLocalAsr()
+                                        PipelinePickerSlot.LLM -> onSelectLocalSlm()
+                                        PipelinePickerSlot.MULTIMODAL -> Unit
+                                    }
+                                } else {
+                                    when (slot) {
+                                        PipelinePickerSlot.ASR -> onSelectSttProvider(option.id)
+                                        PipelinePickerSlot.LLM -> onSelectLlmProvider(option.id)
+                                        PipelinePickerSlot.MULTIMODAL -> onSelectMultimodalProvider(option.id)
+                                    }
+                                }
+                            },
+                            modifier = itemModifier,
+                            statusDotColor = if (option.ready) TypeFreeEmerald else null,
+                            accentColor = TypeFreeEmerald,
+                            minHeight = 40.dp
                         )
                     }
-                } else {
-                    OutlinedButton(
-                        onClick = onOpenManager,
-                        shape = RoundedCornerShape(9.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
+                }
+
+                // Model Selector Area
+                if (isLocalSelected) {
+                    val installedModels: List<com.typefree.core.offline.LocalModelDescriptor>
+                    val activeLocalId: String?
+                    val sectionLabel: String
+                    val emptyTitle: String
+                    val emptySubtitle: String
+                    val quickDownloadModelId: String?
+                    val quickDownloadLabel: String
+                    val onPickLocalModel: (String) -> Unit
+
+                    when (slot) {
+                        PipelinePickerSlot.ASR -> {
+                            installedModels = installedAsrModels
+                            activeLocalId = settings.offlineConfig.selectedAsrModelId
+                            sectionLabel = tr("已下载的本机听音模型", "Installed Local ASR Models", "已下載的本機聽音模型")
+                            emptyTitle = tr("尚未下载本机听音模型", "No Local ASR Model Installed", "尚未下載本機聽音模型")
+                            emptySubtitle = tr(
+                                "推荐 SenseVoiceSmall（226MB，0.24s 极速中英混说）",
+                                "SenseVoiceSmall recommended (~163 MB, 0.24s fast multilingual ASR)",
+                                "推薦 SenseVoiceSmall（226MB，0.24s 極速中英混說）"
+                            )
+                            quickDownloadModelId = OfflineModelCatalog.ID_ASR_SENSEVOICE_SMALL
+                            quickDownloadLabel = tr("一键下载", "Download", "一鍵下載")
+                            onPickLocalModel = onSelectLocalAsrModel
+                        }
+                        PipelinePickerSlot.LLM -> {
+                            installedModels = installedSlmModels
+                            activeLocalId = com.typefree.core.offline.OfflineRoutePlanner.resolveEffectiveModelId(
+                                config = settings.offlineConfig.toCoreData(),
+                                registry = registrySnapshot,
+                                slot = LocalModelSlot.SLM
+                            ) ?: settings.offlineConfig.selectedSlmModelId
+                            sectionLabel = tr("已就绪的端侧净写模型", "Installed Local Text Models", "已就緒的端側淨寫模型")
+                            emptyTitle = tr("尚未下载本机净写模型", "No Local Text Model Installed", "尚未下載本機淨寫模型")
+                            emptySubtitle = tr(
+                                "推荐轻巧净写版（0.8B，官方底座 + 12MB 精调权重）",
+                                "0.8B Compact Clean-Write recommended (base GGUF + 12 MB fine-tuned weights)",
+                                "推薦輕巧淨寫版（0.8B，官方底座 + 12MB 精調權重）"
+                            )
+                            val canQuickDownload08b = false
+                            quickDownloadModelId = if (canQuickDownload08b) OfflineModelCatalog.ID_SLM_CORE_0_8B else null
+                            quickDownloadLabel = tr("一键下载 0.8B", "Get 0.8B", "一鍵下載 0.8B")
+                            onPickLocalModel = onSelectLocalSlmModel
+                        }
+                        PipelinePickerSlot.MULTIMODAL -> {
+                            installedModels = emptyList()
+                            activeLocalId = null
+                            sectionLabel = ""
+                            emptyTitle = ""
+                            emptySubtitle = ""
+                            quickDownloadModelId = null
+                            quickDownloadLabel = ""
+                            onPickLocalModel = {}
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = tr("打开模型库", "Model Hub", "開啟模型庫"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
+                            text = sectionLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        if (installedModels.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                installedModels.forEach { model ->
+                                    val selected = model.id == activeLocalId ||
+                                        (activeLocalId.isNullOrBlank() && model == installedModels.first())
+                                    LocalOfflineModelRadioCard(
+                                        model = model,
+                                        selected = selected,
+                                        onClick = { onPickLocalModel(model.id) }
+                                    )
+                                }
+                            }
+                        } else {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = ContinuousRoundedCornerShape(14.dp),
+                                color = TypeFreeAmber.copy(alpha = 0.10f),
+                                border = BorderStroke(1.dp, TypeFreeAmber.copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            text = emptyTitle,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = emptySubtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            lineHeight = 16.sp
+                                        )
+                                    }
+                                    if (!quickDownloadModelId.isNullOrBlank()) {
+                                        Button(
+                                            onClick = { onQuickDownloadLocalModel(quickDownloadModelId) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                                        ) {
+                                            Text(
+                                                text = quickDownloadLabel,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        OutlinedButton(
+                            onClick = onOpenOfflineModels,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = ContinuousRoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                text = tr("前往本机模型管理", "Go to Local Model Manager", "前往本機模型管理"),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                } else {
+                    // Cloud Provider Selected
+                    val selectedCloudSpec = UnifiedProviderCatalog.specFor(selectedProviderId)
+                    val selectedCloudName = localizedProviderSpec(selectedCloudSpec, appLang).name
+                    val selectedCloudCred = vault[selectedProviderId]
+                    val isSelectedCloudLocalCustom = selectedProviderId == UnifiedProviderCatalog.ID_CUSTOM &&
+                        (AiPipelineEngine.isLocalEndpoint(selectedCloudCred?.customBaseUrl.orEmpty()) ||
+                            when (slot) {
+                                PipelinePickerSlot.ASR -> AiPipelineEngine.isLocalEndpoint(settings.sttConfig.baseUrl)
+                                PipelinePickerSlot.LLM -> AiPipelineEngine.isLocalEndpoint(settings.llmConfig.baseUrl)
+                                PipelinePickerSlot.MULTIMODAL -> AiPipelineEngine.isLocalEndpoint(settings.multimodalConfig.baseUrl)
+                            })
+                    val isSelectedCloudReady = UnifiedProviderCatalog.isCredentialReady(selectedProviderId, selectedCloudCred) ||
+                        isSelectedCloudLocalCustom ||
+                        when (slot) {
+                            PipelinePickerSlot.ASR -> UnifiedProviderCatalog.hasConfiguredSttCredential(settings.sttConfig)
+                            PipelinePickerSlot.LLM -> settings.llmConfig.apiKey.isNotBlank()
+                            PipelinePickerSlot.MULTIMODAL -> settings.multimodalConfig.apiKey.isNotBlank()
+                        }
+
+                    // Special ASR protocol info cards (Gemini Live SMART / DeepSeek ASR)
+                    if (slot == PipelinePickerSlot.ASR && settings.sttConfig.protocol == SttProtocol.GEMINI_LIVE_WS) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = ContinuousRoundedCornerShape(12.dp),
+                            color = TypeFreeEmerald.copy(alpha = 0.10f),
+                            border = BorderStroke(1.dp, TypeFreeEmerald.copy(alpha = 0.42f))
+                        ) {
+                            Text(
+                                text = tr(
+                                    "Gemini 3.5 Live SMART 已激活：边说边实时出字，松手 ~0.5s 秒出净稿，原生自带去口癖与改口自纠！日常口述无需开启二阶段润色；使用「帮我写 / 改写 / 快译 / 问AI」时会自动共享同一把 Gemini Key 调用 Flash-Lite。",
+                                    "Gemini 3.5 Live SMART Active: Real-time streaming as you speak and ~0.5s clean text on release — natively strips fillers and merges self-corrections! Stage-2 polish stays off for speed, while Help Write, Edit, Translate & Ask AI share the same Gemini key via Flash-Lite.",
+                                    "Gemini 3.5 Live SMART 已啟用：邊說邊即時出字，放開 ~0.5s 秒出淨稿，原生自帶去口頭禪與改口自糾！日常口述無需開啟二階段潤飾；使用「幫我寫 / 改寫 / 快譯 / 問AI」時會自動共享同一把 Gemini Key 呼叫 Flash-Lite。"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                lineHeight = 16.sp,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    } else if (slot == PipelinePickerSlot.ASR &&
+                        (activeSttPid == UnifiedProviderCatalog.ID_DEEPSEEK ||
+                            EndpointResolver.isDeepSeekAsrEndpoint(settings.sttConfig.baseUrl))
+                    ) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = ContinuousRoundedCornerShape(12.dp),
+                            color = TypeFreeEmerald.copy(alpha = 0.10f),
+                            border = BorderStroke(1.dp, TypeFreeEmerald.copy(alpha = 0.42f))
+                        ) {
+                            Text(
+                                text = tr(
+                                    "DeepSeek 官方语音识别已激活：与 DeepSeek 文本润色共用单 Key，自动检测中/粤/英/日/韩等语种。",
+                                    "Official DeepSeek ASR Active: Shares a single API key with DeepSeek text polish and auto-detects ZH/YUE/EN/JA/KO.",
+                                    "DeepSeek 官方語音識別已啟用：與 DeepSeek 文字潤飾共用單 Key，自動偵測中/粵/英/日/韓等語種。"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                lineHeight = 16.sp,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    // Compact Amber Missing-Key Reminder
+                    if (!isSelectedCloudReady && !isSelectedCloudLocalCustom) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = ContinuousRoundedCornerShape(12.dp),
+                            color = TypeFreeAmber.copy(alpha = 0.11f),
+                            border = BorderStroke(1.dp, TypeFreeAmber.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = tr(
+                                    "尚未填写 $selectedCloudName 的 API Key，请返回「云端服务商密钥」卡片填写后生效。",
+                                    "$selectedCloudName API key is not configured yet — enter it in the Cloud API Keys card above to activate.",
+                                    "尚未填寫 $selectedCloudName 的 API Key，請返回「雲端服務商金鑰」卡片填寫後生效。"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                lineHeight = 16.sp,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    val suggestedModels: List<String>
+                    val currentModelId: String
+                    val capabilitySlot: ModelCapabilitySlot
+                    val fieldLabel: String
+                    val fieldPlaceholder: String
+                    val onCommitModelId: (String) -> Unit
+
+                    when (slot) {
+                        PipelinePickerSlot.ASR -> {
+                            suggestedModels = UnifiedProviderCatalog.sttSuggestedModelsByProvider[activeSttPid]
+                                ?: ApiConfigBackupHelper.sttModelSuggestions(
+                                    settings.sttConfig.presetId,
+                                    settings.sttConfig.protocol
+                                )
+                            currentModelId = settings.sttConfig.model
+                            capabilitySlot = ModelCapabilitySlot.STT
+                            fieldLabel = tr("听音模型 ID (Model)", "Speech Model ID", "聽音模型 ID (Model)")
+                            fieldPlaceholder = suggestedModels.firstOrNull() ?: "FunAudioLLM/SenseVoiceSmall"
+                            onCommitModelId = { m -> onUpdateStt(settings.sttConfig.copy(model = m)) }
+                        }
+                        PipelinePickerSlot.LLM -> {
+                            suggestedModels = UnifiedProviderCatalog.llmSuggestedModelsByProvider[activeLlmPid].orEmpty()
+                            currentModelId = settings.llmConfig.model
+                            capabilitySlot = ModelCapabilitySlot.LLM
+                            fieldLabel = tr("润色 / 写作 / 翻译模型 ID", "Polish / Writing / Translation Model ID", "潤飾 / 寫作 / 翻譯模型 ID")
+                            fieldPlaceholder = suggestedModels.firstOrNull() ?: "gemini-3.5-flash-lite"
+                            onCommitModelId = { m -> onUpdateLlm(settings.llmConfig.copy(model = m)) }
+                        }
+                        PipelinePickerSlot.MULTIMODAL -> {
+                            suggestedModels = UnifiedProviderCatalog.multimodalSuggestedModelsByProvider[activeMmPid].orEmpty()
+                            currentModelId = settings.multimodalConfig.model
+                            capabilitySlot = ModelCapabilitySlot.MULTIMODAL
+                            fieldLabel = tr("多模态音频模型 ID", "Multimodal Audio Model ID", "多模態音訊模型 ID")
+                            fieldPlaceholder = suggestedModels.firstOrNull() ?: "gemini-3.5-flash-lite"
+                            onCommitModelId = { m -> onUpdateMultimodal(settings.multimodalConfig.copy(model = m)) }
+                        }
+                    }
+
+                    // Recommended Models (clean single-column selectable rows)
+                    if (suggestedModels.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Text(
+                                text = tr("推荐模型", "Recommended Models", "推薦模型"),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            AlignedSelectionGrid(
+                                items = suggestedModels.withIndex().toList(),
+                                columns = 1,
+                                verticalSpacing = 7.dp
+                            ) { indexedModel, itemModifier ->
+                                val modelId = indexedModel.value
+                                val isCurrent = currentModelId.trim() == modelId
+                                RecommendedCloudModelRow(
+                                    modelId = modelId,
+                                    selected = isCurrent,
+                                    isPrimaryPick = indexedModel.index == 0,
+                                    onClick = { onCommitModelId(modelId) },
+                                    modifier = itemModifier
+                                )
+                            }
+                        }
+                    }
+
+                    // Editable Model ID + Online Model Discovery Button
+                    ProviderModelFieldSection(
+                        externalModel = currentModelId,
+                        onModelCommit = onCommitModelId,
+                        label = fieldLabel,
+                        placeholder = fieldPlaceholder,
+                        isFetching = fetchingSlot == capabilitySlot,
+                        fetchError = modelFetchErrors[capabilitySlot],
+                        onFetchModels = { onFetchModels(capabilitySlot) }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalOfflineModelRadioCard(
+    model: com.typefree.core.offline.LocalModelDescriptor,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val appLang = LocalAppLanguage.current
+    val displayName = offlineModelDisplayName(model, appLang)
+    val sizeText = formatLocalModelSize(model.sizeBytes)
+    val metaLine = buildList {
+        if (sizeText.isNotEmpty()) add(sizeText)
+        if (model.supportsTrueStreaming) {
+            add(AppStrings.pick(appLang, "实时流式", "Live Streaming", "即時串流"))
+        } else if (model.approxRamMb > 0) {
+            add(AppStrings.pick(appLang, "约 ${model.approxRamMb}MB 内存", "~${model.approxRamMb} MB RAM", "約 ${model.approxRamMb}MB 記憶體"))
+        }
+    }.joinToString(" · ")
+
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = ContinuousRoundedCornerShape(12.dp),
+        color = if (selected) {
+            TypeFreeEmerald.copy(alpha = 0.12f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.40f)
+        },
+        border = BorderStroke(
+            width = if (selected) 1.4.dp else 1.dp,
+            color = if (selected) {
+                TypeFreeEmerald
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+            }
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(18.dp),
+                shape = CircleShape,
+                color = if (selected) TypeFreeEmerald else Color.Transparent,
+                border = BorderStroke(
+                    1.4.dp,
+                    if (selected) TypeFreeEmerald else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                )
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(12.dp)
                         )
                     }
                 }
             }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = displayName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (metaLine.isNotEmpty()) {
+                    Text(
+                        text = metaLine,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (selected) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = TypeFreeEmerald.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = tr("使用中", "Active", "使用中"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = TypeFreeEmerald,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun RecommendedCloudModelRow(
+    modelId: String,
+    selected: Boolean,
+    isPrimaryPick: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val (namespacePrefix, coreName) = remember(modelId) {
+        splitModelNamespaceAndName(modelId)
+    }
+
+    Surface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        shape = ContinuousRoundedCornerShape(12.dp),
+        color = if (selected) {
+            TypeFreeEmerald.copy(alpha = 0.12f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
+        },
+        border = BorderStroke(
+            width = if (selected) 1.4.dp else 1.dp,
+            color = if (selected) {
+                TypeFreeEmerald
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+            }
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                modifier = Modifier.size(18.dp),
+                shape = CircleShape,
+                color = if (selected) TypeFreeEmerald else Color.Transparent,
+                border = BorderStroke(
+                    1.4.dp,
+                    if (selected) TypeFreeEmerald else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                )
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                Text(
+                    text = coreName,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) TypeFreeEmerald else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (namespacePrefix.isNotEmpty()) {
+                    Text(
+                        text = namespacePrefix,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            if (selected) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = TypeFreeEmerald.copy(alpha = 0.16f)
+                ) {
+                    Text(
+                        text = tr("当前", "Active", "目前"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = TypeFreeEmerald,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            } else if (isPrimaryPick) {
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    Text(
+                        text = tr("推荐", "Pick", "推薦"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatLocalModelSize(sizeBytes: Long): String {
+    if (sizeBytes <= 0L) return ""
+    val mb = sizeBytes / (1024.0 * 1024.0)
+    return if (mb >= 1024.0) {
+        String.format(Locale.US, "%.2f GB", mb / 1024.0)
+    } else {
+        String.format(Locale.US, "%.0f MB", mb)
     }
 }
 
@@ -2673,13 +3206,15 @@ private fun CollapsibleStudioDrawer(
     subtitle: String,
     expanded: Boolean,
     onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    val drawerShape = remember { ContinuousRoundedCornerShape(20.dp) }
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        modifier = modifier.fillMaxWidth(),
+        shape = drawerShape,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.50f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -2714,7 +3249,7 @@ private fun CollapsibleStudioDrawer(
                 )
             }
 
-            AnimatedVisibility(visible = expanded) {
+            SmoothDisclosure(expanded = expanded) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2729,7 +3264,6 @@ private fun CollapsibleStudioDrawer(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun AdvancedParametersDrawerContent(
     settings: AppSettings,
@@ -2790,18 +3324,20 @@ private fun AdvancedParametersDrawerContent(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                languageOptions.forEach { (code, label) ->
-                    val selected = settings.sttConfig.language == code
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onUpdateStt(settings.sttConfig.copy(language = code)) },
-                        label = { Text(label, style = MaterialTheme.typography.labelMedium) }
-                    )
-                }
+            AlignedSelectionGrid(
+                items = languageOptions,
+                columns = 2,
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp
+            ) { (code, label), itemModifier ->
+                AlignedOptionTile(
+                    label = label,
+                    selected = settings.sttConfig.language == code,
+                    onClick = { onUpdateStt(settings.sttConfig.copy(language = code)) },
+                    modifier = itemModifier,
+                    accentColor = TypeFreeEmerald,
+                    minHeight = 38.dp
+                )
             }
         }
 
@@ -2859,43 +3395,34 @@ private fun AdvancedParametersDrawerContent(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                FilterChip(
-                    selected = settings.multimodalConfig.protocol == MultimodalProtocol.GEMINI_NATIVE,
-                    onClick = {
-                        onUpdateMultimodal(
-                            settings.multimodalConfig.copy(protocol = MultimodalProtocol.GEMINI_NATIVE)
-                        )
-                    },
-                    label = {
-                        Text(
-                            tr(
-                                "Gemini 原生 (generateContent)",
-                                "Gemini Native (generateContent)",
-                                "Gemini 原生 (generateContent)"
-                            )
-                        )
-                    }
+            val protocolOptions = listOf(
+                Triple(
+                    MultimodalProtocol.GEMINI_NATIVE,
+                    tr("Gemini 原生", "Gemini Native", "Gemini 原生"),
+                    "generateContent"
+                ),
+                Triple(
+                    MultimodalProtocol.OPENAI_AUDIO_CHAT,
+                    tr("OpenAI 音频兼容", "OpenAI Audio Chat", "OpenAI 音訊相容"),
+                    "input_audio"
                 )
-                FilterChip(
-                    selected = settings.multimodalConfig.protocol == MultimodalProtocol.OPENAI_AUDIO_CHAT,
+            )
+            AlignedSelectionGrid(
+                items = protocolOptions,
+                columns = 2,
+                horizontalSpacing = 8.dp,
+                verticalSpacing = 8.dp
+            ) { (protocol, label, sub), itemModifier ->
+                AlignedOptionTile(
+                    label = label,
+                    subtitle = sub,
+                    selected = settings.multimodalConfig.protocol == protocol,
                     onClick = {
-                        onUpdateMultimodal(
-                            settings.multimodalConfig.copy(protocol = MultimodalProtocol.OPENAI_AUDIO_CHAT)
-                        )
+                        onUpdateMultimodal(settings.multimodalConfig.copy(protocol = protocol))
                     },
-                    label = {
-                        Text(
-                            tr(
-                                "OpenAI 音频兼容 (input_audio)",
-                                "OpenAI Audio Chat (input_audio)",
-                                "OpenAI 音訊相容 (input_audio)"
-                            )
-                        )
-                    }
+                    modifier = itemModifier,
+                    accentColor = TypeFreeEmerald,
+                    minHeight = 46.dp
                 )
             }
         }
@@ -2926,41 +3453,6 @@ private fun AdvancedParametersDrawerContent(
                 onUpdateMultimodal(settings.multimodalConfig.copy(temperature = temp))
             }
         )
-    }
-}
-
-@Composable
-private fun PipelineSegmentPill(
-    title: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(9.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(9.dp),
-        color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
-        shadowElevation = if (selected) 1.dp else 0.dp
-    ) {
-        Box(
-            modifier = Modifier.padding(vertical = 9.dp, horizontal = 8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
     }
 }
 
@@ -3091,22 +3583,22 @@ private fun LiveApiTesterContent(
         }
     }
 
-    AnimatedVisibility(visible = successResult != null) {
+    SmoothDisclosure(expanded = successResult != null) {
         successResult?.let { res ->
             val sourceLabel = when (res.executionSource) {
-                ExecutionSource.LOCAL -> tr("📱 本机离线推理", "📱 On-Device Inference", "📱 本機離線推理")
+                ExecutionSource.LOCAL -> tr("本机离线推理", "On-Device Inference", "本機離線推理")
                 ExecutionSource.HYBRID_LOCAL_ASR_CLOUD_LLM -> tr(
-                    "⚡ 混合（本机听音 + 云端润色）",
-                    "⚡ Hybrid (Local ASR + Cloud Polish)",
-                    "⚡ 混合（本機聽音 + 雲端潤飾）"
+                    "混合（本机听音 + 云端润色）",
+                    "Hybrid (Local ASR + Cloud Polish)",
+                    "混合（本機聽音 + 雲端潤飾）"
                 )
                 ExecutionSource.LOCAL_RAW_PASSTHROUGH -> tr(
-                    "📱 本机直出（未润色）",
-                    "📱 Local Raw Output (Unpolished)",
-                    "📱 本機直出（未潤飾）"
+                    "本机直出（未润色）",
+                    "Local Raw Output (Unpolished)",
+                    "本機直出（未潤飾）"
                 )
-                ExecutionSource.CLOUD -> tr("☁️ 云端接口", "☁️ Cloud API", "☁️ 雲端介面")
-                ExecutionSource.BLOCKED -> tr("🔒 已拦截", "🔒 Blocked", "🔒 已攔截")
+                ExecutionSource.CLOUD -> tr("云端接口", "Cloud API", "雲端介面")
+                ExecutionSource.BLOCKED -> tr("已拦截", "Blocked", "已攔截")
             }
             val fullDiagnosticClipboard = buildString {
                 appendLine(
@@ -3244,9 +3736,9 @@ private fun LiveApiTesterContent(
                         ) {
                             Text(
                                 text = tr(
-                                    "📊 本机指标：${res.localMetricsSummary}",
-                                    "📊 Local Metrics: ${res.localMetricsSummary}",
-                                    "📊 本機指標：${res.localMetricsSummary}"
+                                    "本机指标：${res.localMetricsSummary}",
+                                    "Local Metrics: ${res.localMetricsSummary}",
+                                    "本機指標：${res.localMetricsSummary}"
                                 ),
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                 fontWeight = FontWeight.SemiBold,
@@ -3281,7 +3773,7 @@ private fun LiveApiTesterContent(
         }
     }
 
-    AnimatedVisibility(visible = errorMessage != null) {
+    SmoothDisclosure(expanded = errorMessage != null) {
         errorMessage?.let { errMsg ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -3503,7 +3995,7 @@ private fun ConfigBackupContent(
         }
     }
 
-    AnimatedVisibility(visible = statusMessage != null) {
+    SmoothDisclosure(expanded = statusMessage != null) {
         statusMessage?.let { msg ->
             val statusColor = if (statusIsError) TypeFreeRose else TypeFreeEmerald
             Surface(
@@ -3588,10 +4080,11 @@ private fun SyncedOutlinedField(
 }
 
 @Composable
-private fun SecretApiKeyField(
+private fun InsetApiSecretRow(
+    title: String,
+    hintTag: String,
     externalKey: String,
     onKeyCommit: (String) -> Unit,
-    label: String,
     isLocalUrl: Boolean,
     onPasteClipboard: () -> String
 ) {
@@ -3604,62 +4097,129 @@ private fun SecretApiKeyField(
         }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedTextField(
-            value = localKey,
-            onValueChange = { updated ->
-                localKey = updated
-                onKeyCommit(updated)
-            },
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            label = { Text(label) },
-            placeholder = {
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (hintTag.isNotBlank()) {
                 Text(
-                    if (isLocalUrl) {
-                        tr("局域网本地服务可留空", "Leave empty for LAN / local server", "區域網路本地服務可留空")
-                    } else {
-                        tr("粘贴或输入密钥…", "Paste or enter API key…", "貼上或輸入金鑰…")
-                    }
+                    text = hintTag,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f)
                 )
-            },
-            visualTransformation = if (keyVisible) {
-                VisualTransformation.None
-            } else {
-                PasswordVisualTransformation()
-            },
-            trailingIcon = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(end = 4.dp)
-                ) {
-                    IconButton(onClick = { keyVisible = !keyVisible }) {
-                        Icon(
-                            imageVector = if (keyVisible) TypeFreeIcons.EyeOff else TypeFreeIcons.Eye,
-                            contentDescription = if (keyVisible) {
-                                tr("隐藏密钥", "Hide Key", "隱藏金鑰")
-                            } else {
-                                tr("显示密钥", "Show Key", "顯示金鑰")
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    TextButton(
-                        onClick = {
-                            val pasted = onPasteClipboard().trim()
-                            if (pasted.isNotEmpty()) {
-                                localKey = pasted
-                                onKeyCommit(pasted)
-                            }
-                        },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            BasicTextField(
+                value = localKey,
+                onValueChange = { updated ->
+                    localKey = updated
+                    onKeyCommit(updated)
+                },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                textStyle = TextStyle(
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 13.5.sp
+                ),
+                cursorBrush = SolidColor(TypeFreeEmerald),
+                visualTransformation = if (keyVisible) {
+                    VisualTransformation.None
+                } else {
+                    PasswordVisualTransformation()
+                },
+                decorationBox = { innerTextField ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 26.dp),
+                        contentAlignment = Alignment.CenterStart
                     ) {
-                        Text(tr("粘贴", "Paste", "貼上"), style = MaterialTheme.typography.labelMedium)
+                        if (localKey.isEmpty()) {
+                            Text(
+                                text = if (isLocalUrl) {
+                                    tr("局域网本地服务可留空", "Leave empty for LAN / local server", "區域網路本地服務可留空")
+                                } else {
+                                    tr("粘贴或输入密钥…", "Paste or enter API key…", "貼上或輸入金鑰…")
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.5.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        innerTextField()
                     }
                 }
+            )
+
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { keyVisible = !keyVisible }
+                    .padding(4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (keyVisible) TypeFreeIcons.EyeOff else TypeFreeIcons.Eye,
+                    contentDescription = if (keyVisible) {
+                        tr("隐藏密钥", "Hide Key", "隱藏金鑰")
+                    } else {
+                        tr("显示密钥", "Show Key", "顯示金鑰")
+                    },
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
             }
-        )
+
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = TypeFreeEmerald.copy(alpha = 0.12f),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        val pasted = onPasteClipboard().trim()
+                        if (pasted.isNotEmpty()) {
+                            localKey = pasted
+                            onKeyCommit(pasted)
+                        }
+                    }
+            ) {
+                Text(
+                    text = tr("粘贴", "Paste", "貼上"),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = TypeFreeEmerald,
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                )
+            }
+        }
+
         if (isLocalUrl && localKey.isBlank()) {
             Text(
                 text = tr(
@@ -3671,6 +4231,94 @@ private fun SecretApiKeyField(
                 color = TypeFreeEmerald
             )
         }
+    }
+}
+
+@Composable
+private fun InsetApiTextRow(
+    title: String,
+    hintTag: String,
+    externalValue: String,
+    onValueCommit: (String) -> Unit,
+    placeholder: String,
+    monospace: Boolean = false
+) {
+    var localText by remember { mutableStateOf(externalValue) }
+    LaunchedEffect(externalValue) {
+        if (localText != externalValue) {
+            localText = externalValue
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (hintTag.isNotBlank()) {
+                Text(
+                    text = hintTag,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        BasicTextField(
+            value = localText,
+            onValueChange = { updated ->
+                localText = updated
+                onValueCommit(updated)
+            },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            textStyle = TextStyle(
+                color = MaterialTheme.colorScheme.onSurface,
+                fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
+                fontSize = 13.5.sp
+            ),
+            cursorBrush = SolidColor(TypeFreeEmerald),
+            decorationBox = { innerTextField ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 26.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    if (localText.isEmpty() && placeholder.isNotEmpty()) {
+                        Text(
+                            text = placeholder,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 13.5.sp,
+                                fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    innerTextField()
+                }
+            }
+        )
     }
 }
 
@@ -3695,7 +4343,6 @@ private fun ProviderModelFieldSection(
     onModelCommit: (String) -> Unit,
     label: String,
     placeholder: String,
-    suggestions: List<String>,
     isFetching: Boolean,
     fetchError: String?,
     onFetchModels: () -> Unit
@@ -3750,7 +4397,7 @@ private fun ProviderModelFieldSection(
             }
         }
 
-        AnimatedVisibility(visible = !fetchError.isNullOrBlank()) {
+        SmoothDisclosure(expanded = !fetchError.isNullOrBlank()) {
             fetchError?.let { err ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -3767,12 +4414,6 @@ private fun ProviderModelFieldSection(
                 }
             }
         }
-
-        QuickModelChipsRow(
-            suggestions = suggestions,
-            currentModel = externalModel,
-            onSelectModel = onModelCommit
-        )
     }
 }
 
@@ -3799,7 +4440,23 @@ private fun ProviderModelPickerDialog(
     var showRecommendedOnly by remember(models) {
         mutableStateOf(hasDistinctFilter && models.size > 6)
     }
+    var selectedFamily by remember(models) { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
+
+    val availableFamilies = remember(models) {
+        val counts = LinkedHashMap<String, Int>()
+        models.forEach { m ->
+            val fam = inferModelFamilyChip(m.id)
+            if (fam != null) {
+                counts[fam] = (counts[fam] ?: 0) + 1
+            }
+        }
+        counts.entries
+            .filter { it.value >= 2 }
+            .sortedByDescending { it.value }
+            .take(6)
+            .map { it.key to it.value }
+    }
 
     var probeResults by remember(models, thinkingMode, baseUrl) {
         mutableStateOf<Map<String, ModelProbeResult>>(emptyMap())
@@ -3857,23 +4514,26 @@ private fun ProviderModelPickerDialog(
         launchBatchProbe(autoTargets)
     }
 
-    val filteredModels = remember(models, showRecommendedOnly, searchQuery, probeResults) {
+    val filteredModels = remember(models, showRecommendedOnly, selectedFamily, searchQuery, probeResults) {
         val q = searchQuery.trim().lowercase()
         val baseFiltered = models.filter { item ->
             val passFilter = !showRecommendedOnly || item.isRecommended || item.id == currentModel.trim()
+            val passFamily = selectedFamily == null || inferModelFamilyChip(item.id) == selectedFamily
             val passQuery = q.isEmpty() ||
                 item.id.lowercase().contains(q) ||
                 item.displayName.lowercase().contains(q) ||
                 item.ownedBy.lowercase().contains(q)
-            passFilter && passQuery
+            passFilter && passFamily && passQuery
         }
         baseFiltered.sortedWith(
             compareBy<DiscoveredModelItem> { item ->
-                val res = probeResults[item.id]
-                when {
-                    res?.latencyMs != null -> 0
-                    res == null -> 1
-                    else -> 2
+                if (item.id == currentModel.trim()) -1 else {
+                    val res = probeResults[item.id]
+                    when {
+                        res?.latencyMs != null -> 0
+                        res == null -> 1
+                        else -> 2
+                    }
                 }
             }.thenBy { item ->
                 probeResults[item.id]?.latencyMs ?: Long.MAX_VALUE
@@ -3884,168 +4544,221 @@ private fun ProviderModelPickerDialog(
     val slotDisp = modelSlotLabel(slot, appLang)
     val thinkingDisp = AppStrings.thinkingModeLabel(thinkingMode, appLang)
 
-    AlertDialog(
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = tr(
-                        "选择可用模型 · $slotDisp",
-                        "Select Model · $slotDisp",
-                        "選擇可用模型 · $slotDisp"
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = if (slot == ModelCapabilitySlot.STT) {
-                        tr(
-                            "共 ${models.size} 个模型 · 实测短音频耗时并按延迟从低到高排序",
-                            "${models.size} models · Tested on short audio and sorted fastest first",
-                            "共 ${models.size} 個模型 · 實測短音訊耗時並按延遲從低到高排序"
-                        )
-                    } else {
-                        tr(
-                            "共 ${models.size} 个模型 · 实测 1-Token 首包延迟（$thinkingDisp）自动排最前",
-                            "${models.size} models · Sorted by live 1-token first-byte latency ($thinkingDisp)",
-                            "共 ${models.size} 個模型 · 實測 1-Token 首包延遲（$thinkingDisp）自動排最前"
-                        )
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        text = {
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .padding(vertical = 20.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 3.dp,
+            shadowElevation = 12.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+        ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
+                // Header Row
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    placeholder = {
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
-                            tr(
-                                "搜索模型 ID（如 gemini / seed / qwen）",
-                                "Search model ID (e.g. gemini / seed / qwen)",
-                                "搜尋模型 ID（如 gemini / seed / qwen）"
-                            )
+                            text = tr(
+                                "选择模型 · $slotDisp",
+                                "Select Model · $slotDisp",
+                                "選擇模型 · $slotDisp"
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold
                         )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                        Text(
+                            text = if (slot == ModelCapabilitySlot.STT) {
+                                tr(
+                                    "已拉取 ${models.size} 个模型 · 完整展示后缀与实测延迟",
+                                    "${models.size} models · Full model IDs & live latency",
+                                    "已拉取 ${models.size} 個模型 · 完整展示後綴與實測延遲"
+                                )
+                            } else {
+                                tr(
+                                    "已拉取 ${models.size} 个模型 · 首包测速（$thinkingDisp）自动排最前",
+                                    "${models.size} models · Sorted by live 1-token latency ($thinkingDisp)",
+                                    "已拉取 ${models.size} 個模型 · 首包測速（$thinkingDisp）自動排最前"
+                                )
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    },
-                    trailingIcon = if (searchQuery.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { searchQuery = "" }) {
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        IconButton(
+                            onClick = onRefresh,
+                            enabled = !isRefreshing,
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            if (isRefreshing) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
                                 Icon(
-                                    imageVector = Icons.Default.Close,
-                                    contentDescription = tr("清空搜索", "Clear search", "清空搜尋"),
-                                    modifier = Modifier.size(18.dp)
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = tr("重新拉取", "Refresh", "重新拉取"),
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                         }
-                    } else null
-                )
-
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (hasDistinctFilter) {
-                        FilterChip(
-                            selected = showRecommendedOnly,
-                            onClick = { showRecommendedOnly = true },
-                            label = {
-                                Text(
-                                    tr(
-                                        "适配模型 ($recommendedCount)",
-                                        "Compatible ($recommendedCount)",
-                                        "適配模型 ($recommendedCount)"
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            },
-                            leadingIcon = if (showRecommendedOnly) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            } else null,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.size(34.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = tr("关闭", "Close", "關閉"),
+                                modifier = Modifier.size(19.dp)
                             )
-                        )
-                        FilterChip(
-                            selected = !showRecommendedOnly,
-                            onClick = { showRecommendedOnly = false },
-                            label = {
-                                Text(
-                                    tr("全部 (${models.size})", "All (${models.size})", "全部 (${models.size})"),
-                                    style = MaterialTheme.typography.labelMedium
-                                )
-                            },
-                            leadingIcon = if (!showRecommendedOnly) {
-                                {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            } else null,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        )
+                        }
                     }
+                }
 
-                    FilterChip(
-                        selected = probingIds.isNotEmpty(),
+                // Search Box + Batch Probe Button
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        textStyle = MaterialTheme.typography.bodyMedium,
+                        placeholder = {
+                            Text(
+                                tr(
+                                    "搜索名称或后缀（如 pro / flash / r1）",
+                                    "Filter by name or suffix (pro / flash / r1)",
+                                    "搜尋名稱或後綴（如 pro / flash / r1）"
+                                ),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        },
+                        trailingIcon = if (searchQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Close,
+                                        contentDescription = tr("清空搜索", "Clear search", "清空搜尋"),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        } else null
+                    )
+
+                    Surface(
                         onClick = {
-                            if (probingIds.isEmpty()) {
+                            if (probingIds.isEmpty() && filteredModels.isNotEmpty()) {
                                 launchBatchProbe(filteredModels.take(12).map { it.id })
                             }
                         },
                         enabled = filteredModels.isNotEmpty() && probingIds.isEmpty(),
-                        label = {
-                            Text(
-                                text = if (probingIds.isNotEmpty()) {
-                                    tr(
-                                        "⚡ 测速中 (${probingIds.size})...",
-                                        "⚡ Probing (${probingIds.size})...",
-                                        "⚡ 測速中 (${probingIds.size})..."
-                                    )
-                                } else {
-                                    tr("⚡ 测速当前列表", "⚡ Probe List", "⚡ 測速目前清單")
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    )
+                        shape = RoundedCornerShape(12.dp),
+                        color = TypeFreeEmerald.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, TypeFreeEmerald.copy(alpha = 0.50f))
+                    ) {
+                        Text(
+                            text = if (probingIds.isNotEmpty()) {
+                                tr("测速中 ${probingIds.size}", "Probing ${probingIds.size}", "測速中 ${probingIds.size}")
+                            } else {
+                                tr("批量测速", "Probe", "批量測速")
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = TypeFreeEmerald,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 14.dp)
+                        )
+                    }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+                // Horizontal Filter Chips (Recommended / All + Auto-Detected Model Families)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (hasDistinctFilter) {
+                        FilterChip(
+                            selected = showRecommendedOnly && selectedFamily == null,
+                            onClick = {
+                                showRecommendedOnly = true
+                                selectedFamily = null
+                            },
+                            label = {
+                                Text(
+                                    tr("适配 ($recommendedCount)", "Fit ($recommendedCount)", "適配 ($recommendedCount)"),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        )
+                        FilterChip(
+                            selected = !showRecommendedOnly && selectedFamily == null,
+                            onClick = {
+                                showRecommendedOnly = false
+                                selectedFamily = null
+                            },
+                            label = {
+                                Text(
+                                    tr("全部 (${models.size})", "All (${models.size})", "全部 (${models.size})"),
+                                    style = MaterialTheme.typography.labelSmall
+                                )
+                            }
+                        )
+                    }
+                    availableFamilies.forEach { (fam, count) ->
+                        val active = selectedFamily == fam
+                        FilterChip(
+                            selected = active,
+                            onClick = {
+                                selectedFamily = if (active) null else fam
+                                if (!active) showRecommendedOnly = false
+                            },
+                            label = {
+                                Text("$fam ($count)", style = MaterialTheme.typography.labelSmall)
+                            }
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.20f))
 
                 if (filteredModels.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp),
+                            .padding(vertical = 28.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(
@@ -4057,15 +4770,12 @@ private fun ProviderModelPickerDialog(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (showRecommendedOnly) {
-                                TextButton(onClick = { showRecommendedOnly = false }) {
-                                    Text(
-                                        tr(
-                                            "查看全部 ${models.size} 个模型",
-                                            "Show all ${models.size} models",
-                                            "查看全部 ${models.size} 個模型"
-                                        )
-                                    )
+                            if (showRecommendedOnly || selectedFamily != null) {
+                                TextButton(onClick = {
+                                    showRecommendedOnly = false
+                                    selectedFamily = null
+                                }) {
+                                    Text(tr("查看全部 ${models.size} 个模型", "Show all ${models.size} models", "查看全部 ${models.size} 個模型"))
                                 }
                             }
                         }
@@ -4074,31 +4784,37 @@ private fun ProviderModelPickerDialog(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 360.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .heightIn(max = 420.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)
                     ) {
                         items(filteredModels, key = { it.id }) { item ->
                             val isSelected = item.id == currentModel.trim()
                             val probeResult = probeResults[item.id]
                             val isProbingItem = item.id in probingIds
+                            val (namespacePrefix, coreModelName) = remember(item.id) {
+                                splitModelNamespaceAndName(item.id)
+                            }
+                            val semanticTags = remember(item.id, item.badge, appLang) {
+                                buildModelSemanticTags(item, appLang)
+                            }
 
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .clickable { onSelectModel(item.id) },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primaryContainer
+                                    TypeFreeEmerald.copy(alpha = 0.12f)
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
                                 },
                                 border = BorderStroke(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    width = if (isSelected) 1.5.dp else 0.8.dp,
                                     color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
+                                        TypeFreeEmerald.copy(alpha = 0.85f)
                                     } else {
-                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
                                     }
                                 )
                             ) {
@@ -4107,39 +4823,98 @@ private fun ProviderModelPickerDialog(
                                         .fillMaxWidth()
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                                    ) {
-                                        Text(
-                                            text = if (isSelected) "✓ ${item.id}" else item.id,
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontFamily = FontFamily.Monospace
-                                            ),
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                    // Selection Indicator Circle
+                                    Surface(
+                                        modifier = Modifier.size(18.dp),
+                                        shape = CircleShape,
+                                        color = if (isSelected) TypeFreeEmerald else Color.Transparent,
+                                        border = BorderStroke(
+                                            1.4.dp,
+                                            if (isSelected) TypeFreeEmerald else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
                                         )
-                                        val subMeta = buildList {
-                                            if (item.badge.isNotBlank()) add(localizeDiscoveredBadge(item.badge, appLang))
-                                            if (item.displayName.isNotBlank()) add(item.displayName)
-                                            else if (item.ownedBy.isNotBlank()) add(item.ownedBy)
-                                        }.joinToString(" · ")
-                                        if (subMeta.isNotBlank()) {
-                                            Text(
-                                                text = subMeta,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Check,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(12.dp)
+                                                )
+                                            }
                                         }
                                     }
 
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    // Full Wrapping Model Name + Structured Namespace/Variant Tags
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Text(
+                                            text = coreModelName,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontFamily = FontFamily.Monospace,
+                                                fontSize = 13.sp,
+                                                lineHeight = 17.5.sp
+                                            ),
+                                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 3
+                                        )
+
+                                        if (namespacePrefix.isNotEmpty() || semanticTags.isNotEmpty() || item.displayName.isNotBlank()) {
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                                            ) {
+                                                if (namespacePrefix.isNotEmpty()) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(5.dp),
+                                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.30f))
+                                                    ) {
+                                                        Text(
+                                                            text = namespacePrefix,
+                                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                                fontFamily = FontFamily.Monospace,
+                                                                fontSize = 10.sp
+                                                            ),
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                                        )
+                                                    }
+                                                }
+                                                semanticTags.forEach { tag ->
+                                                    Surface(
+                                                        shape = RoundedCornerShape(5.dp),
+                                                        color = TypeFreeEmerald.copy(alpha = 0.12f)
+                                                    ) {
+                                                        Text(
+                                                            text = tag,
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = TypeFreeEmerald,
+                                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                                        )
+                                                    }
+                                                }
+                                                val humanDesc = item.displayName.takeIf {
+                                                    it.isNotBlank() && !it.equals(item.id, ignoreCase = true) && !it.equals(coreModelName, ignoreCase = true)
+                                                }
+                                                if (humanDesc != null) {
+                                                    Text(
+                                                        text = humanDesc,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
 
                                     ModelLatencyBadge(
                                         probeResult = probeResult,
@@ -4156,27 +4931,57 @@ private fun ProviderModelPickerDialog(
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(tr("关闭", "Close", "關閉"))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onRefresh,
-                enabled = !isRefreshing
-            ) {
-                Text(
-                    if (isRefreshing) {
-                        tr("刷新中...", "Refreshing...", "重新整理中...")
-                    } else {
-                        tr("重新拉取", "Refresh", "重新拉取")
-                    }
-                )
-            }
         }
-    )
+    }
+}
+
+private fun splitModelNamespaceAndName(rawId: String): Pair<String, String> {
+    val clean = rawId.trim()
+    val slashIdx = clean.lastIndexOf('/')
+    if (slashIdx <= 0 || slashIdx >= clean.lastIndex) {
+        return "" to clean
+    }
+    val prefix = clean.substring(0, slashIdx).replace("/", " / ")
+    val core = clean.substring(slashIdx + 1)
+    return prefix to core
+}
+
+private fun inferModelFamilyChip(rawId: String): String? {
+    val lower = rawId.lowercase()
+    return when {
+        "deepseek" in lower -> "DeepSeek"
+        "gemini" in lower -> "Gemini"
+        "qwen" in lower || "qwq" in lower -> "Qwen"
+        "doubao" in lower || "seed" in lower -> "Doubao"
+        "claude" in lower -> "Claude"
+        "gpt-" in lower || "o1" in lower || "o3" in lower || "o4" in lower -> "OpenAI"
+        "glm" in lower -> "GLM"
+        "kimi" in lower || "moonshot" in lower -> "Kimi"
+        "minimax" in lower -> "MiniMax"
+        "whisper" in lower || "sensevoice" in lower || "paraformer" in lower -> "ASR"
+        else -> null
+    }
+}
+
+private fun buildModelSemanticTags(item: DiscoveredModelItem, lang: AppLang): List<String> {
+    val lower = item.id.lowercase()
+    return buildList {
+        if (item.badge.isNotBlank()) {
+            add(localizeDiscoveredBadge(item.badge, lang))
+        }
+        if ("thinking" in lower || "reasoner" in lower || "-r1" in lower || "/r1" in lower || "qwq" in lower) {
+            add(AppStrings.pick(lang, "深度思考", "Reasoning", "深度思考"))
+        }
+        if ("flash" in lower || "lite" in lower || "mini" in lower || "turbo" in lower) {
+            add(AppStrings.pick(lang, "低延迟", "Fast", "低延遲"))
+        }
+        if ("-vl" in lower || "vision" in lower) {
+            add(AppStrings.pick(lang, "视觉", "Vision", "視覺"))
+        }
+        if (":free" in lower || "-free" in lower) {
+            add(AppStrings.pick(lang, "免费", "Free", "免費"))
+        }
+    }.distinct().take(3)
 }
 
 @Composable
@@ -4200,7 +5005,7 @@ private fun ModelLatencyBadge(
             TypeFreeEmerald.copy(alpha = 0.14f),
             TypeFreeEmerald.copy(alpha = 0.50f),
             TypeFreeEmerald,
-            "⚡ $latency ms"
+            "$latency ms"
         )
         latency != null && latency <= 900L -> Quad(
             TypeFreeAmber.copy(alpha = 0.14f),
@@ -4224,7 +5029,7 @@ private fun ModelLatencyBadge(
             MaterialTheme.colorScheme.surface.copy(alpha = 0.80f),
             MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
             MaterialTheme.colorScheme.primary,
-            tr("⚡ 测速", "⚡ Probe", "⚡ 測速")
+            tr("测速", "Probe", "測速")
         )
     }
 
@@ -4259,7 +5064,6 @@ private fun ModelLatencyBadge(
 
 private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun ThinkingModeSelectorSection(
     thinkingMode: ThinkingMode,
@@ -4276,36 +5080,20 @@ private fun ThinkingModeSelectorSection(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            ThinkingMode.entries.forEach { mode ->
-                val selected = thinkingMode == mode
-                FilterChip(
-                    selected = selected,
-                    onClick = { onSelectMode(mode) },
-                    label = {
-                        Text(
-                            text = AppStrings.thinkingModeLabel(mode, appLang),
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    },
-                    leadingIcon = if (selected) {
-                        {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    } else null,
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                )
-            }
+        AlignedSelectionGrid(
+            items = ThinkingMode.entries,
+            columns = 3,
+            horizontalSpacing = 8.dp,
+            verticalSpacing = 8.dp
+        ) { mode, itemModifier ->
+            AlignedOptionTile(
+                label = AppStrings.thinkingModeLabel(mode, appLang),
+                selected = thinkingMode == mode,
+                onClick = { onSelectMode(mode) },
+                modifier = itemModifier,
+                accentColor = TypeFreeEmerald,
+                minHeight = 38.dp
+            )
         }
         val modeDesc = thinkingModeDescription(thinkingMode, appLang)
         Text(
@@ -4322,32 +5110,6 @@ private fun ThinkingModeSelectorSection(
             },
             lineHeight = 16.sp
         )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun QuickModelChipsRow(
-    suggestions: List<String>,
-    currentModel: String,
-    onSelectModel: (String) -> Unit
-) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        suggestions.forEach { modelName ->
-            val isCurrent = currentModel.trim() == modelName
-            SuggestionChip(
-                onClick = { onSelectModel(modelName) },
-                label = {
-                    Text(
-                        text = if (isCurrent) "✓ $modelName" else modelName,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace)
-                    )
-                }
-            )
-        }
     }
 }
 
@@ -4432,7 +5194,7 @@ private fun localizedLocalVaultSpec(
     lang: AppLang
 ): UnifiedProviderSpec {
     return LOCAL_OFFLINE_VAULT_SPEC.copy(
-        name = AppStrings.pick(lang, "📱 本机离线", "📱 On-Device", "📱 本機離線"),
+        name = AppStrings.pick(lang, "本机离线", "On-Device", "本機離線"),
         badge = if (isPureOfflineLocked) {
             AppStrings.pick(lang, "纯离线零出网", "Offline Lock", "純離線零連網")
         } else {
@@ -4530,42 +5292,42 @@ private fun localizeShortModelTag(tag: String, lang: AppLang): String {
 }
 
 private fun localizeRouteShortLabel(raw: String, lang: AppLang): String {
-    if (lang == AppLang.ZH_CN) return raw
+    val cleanRaw = raw.removePrefix("⚡ ").removePrefix("📱 ").removePrefix("☁️ ").trim()
     return when {
-        raw == "安全输入域禁用" -> AppStrings.pick(lang, raw, "Disabled in Secure Field", "安全輸入域停用")
-        raw == "纯离线不支持" -> AppStrings.pick(lang, raw, "Unsupported Offline", "純離線不支援")
-        raw == "纯离线未就绪" -> AppStrings.pick(lang, raw, "Offline Not Ready", "純離線未就緒")
-        raw == "本机模型不可用" -> AppStrings.pick(lang, raw, "Local Model Unavailable", "本機模型不可用")
-        raw == "未配置引擎" -> AppStrings.pick(lang, raw, "Setup Required", "未設定引擎")
-        raw == "⚡ 混合 · 本机净写 + 云端进阶" ->
-            AppStrings.pick(lang, raw, "⚡ Hybrid · Local Polish + Cloud", "⚡ 混合 · 本機淨寫 + 雲端進階")
-        raw == "⚡ 混合 · 本机听音 + 云端润色" ->
-            AppStrings.pick(lang, raw, "⚡ Hybrid · Local ASR + Cloud Polish", "⚡ 混合 · 本機聽音 + 雲端潤飾")
-        raw == "📱 本机听音 · 仅转写" ->
-            AppStrings.pick(lang, raw, "📱 Local ASR · Raw Only", "📱 本機聽音 · 僅轉寫")
-        raw == "☁️ 云端 · 双阶段" ->
-            AppStrings.pick(lang, raw, "☁️ Cloud · Dual-Stage", "☁️ 雲端 · 雙階段")
-        raw == "☁️ 云端 · Gemini 多模态" ->
-            AppStrings.pick(lang, raw, "☁️ Cloud · Gemini Multimodal", "☁️ 雲端 · Gemini 多模態")
-        raw == "☁️ 云端 · 音频直连" ->
-            AppStrings.pick(lang, raw, "☁️ Cloud · Direct Audio", "☁️ 雲端 · 音訊直連")
-        raw.startsWith("📱 纯离线 · 仅转写 (") && raw.endsWith(")") -> {
-            val inner = localizeShortModelTag(raw.removePrefix("📱 纯离线 · 仅转写 (").removeSuffix(")"), lang)
-            AppStrings.pick(lang, raw, "📱 Offline · Raw ($inner)", "📱 純離線 · 僅轉寫 ($inner)")
+        cleanRaw == "安全输入域禁用" -> AppStrings.pick(lang, cleanRaw, "Disabled in Secure Field", "安全輸入域停用")
+        cleanRaw == "纯离线不支持" -> AppStrings.pick(lang, cleanRaw, "Unsupported Offline", "純離線不支援")
+        cleanRaw == "纯离线未就绪" -> AppStrings.pick(lang, cleanRaw, "Offline Not Ready", "純離線未就緒")
+        cleanRaw == "本机模型不可用" -> AppStrings.pick(lang, cleanRaw, "Local Model Unavailable", "本機模型不可用")
+        cleanRaw == "未配置引擎" -> AppStrings.pick(lang, cleanRaw, "Setup Required", "未設定引擎")
+        cleanRaw == "混合 · 本机净写 + 云端进阶" ->
+            AppStrings.pick(lang, cleanRaw, "Hybrid · Local Polish + Cloud", "混合 · 本機淨寫 + 雲端進階")
+        cleanRaw == "混合 · 本机听音 + 云端润色" ->
+            AppStrings.pick(lang, cleanRaw, "Hybrid · Local ASR + Cloud Polish", "混合 · 本機聽音 + 雲端潤飾")
+        cleanRaw == "本机听音 · 仅转写" ->
+            AppStrings.pick(lang, cleanRaw, "Local ASR · Raw Only", "本機聽音 · 僅轉寫")
+        cleanRaw == "云端 · 双阶段" ->
+            AppStrings.pick(lang, cleanRaw, "Cloud · Dual-Stage", "雲端 · 雙階段")
+        cleanRaw == "云端 · Gemini 多模态" ->
+            AppStrings.pick(lang, cleanRaw, "Cloud · Gemini Multimodal", "雲端 · Gemini 多模態")
+        cleanRaw == "云端 · 音频直连" ->
+            AppStrings.pick(lang, cleanRaw, "Cloud · Direct Audio", "雲端 · 音訊直連")
+        cleanRaw.startsWith("纯离线 · 仅转写 (") && cleanRaw.endsWith(")") -> {
+            val inner = localizeShortModelTag(cleanRaw.removePrefix("纯离线 · 仅转写 (").removeSuffix(")"), lang)
+            AppStrings.pick(lang, cleanRaw, "Offline · Raw ($inner)", "純離線 · 僅轉寫 ($inner)")
         }
-        raw.startsWith("📱 纯离线 · ") -> {
-            val inner = localizeShortModelTag(raw.removePrefix("📱 纯离线 · "), lang)
-            AppStrings.pick(lang, raw, "📱 Offline · $inner", "📱 純離線 · $inner")
+        cleanRaw.startsWith("纯离线 · ") -> {
+            val inner = localizeShortModelTag(cleanRaw.removePrefix("纯离线 · "), lang)
+            AppStrings.pick(lang, cleanRaw, "Offline · $inner", "純離線 · $inner")
         }
-        raw.startsWith("⚡ 混合 · 本机大脑 (") && raw.endsWith(")") -> {
-            val inner = localizeShortModelTag(raw.removePrefix("⚡ 混合 · 本机大脑 (").removeSuffix(")"), lang)
-            AppStrings.pick(lang, raw, "⚡ Hybrid · Local Brain ($inner)", "⚡ 混合 · 本機大腦 ($inner)")
+        cleanRaw.startsWith("混合 · 本机大脑 (") && cleanRaw.endsWith(")") -> {
+            val inner = localizeShortModelTag(cleanRaw.removePrefix("混合 · 本机大脑 (").removeSuffix(")"), lang)
+            AppStrings.pick(lang, cleanRaw, "Hybrid · Local Brain ($inner)", "混合 · 本機大腦 ($inner)")
         }
-        raw.startsWith("⚡ 混合 · ") -> {
-            val inner = localizeShortModelTag(raw.removePrefix("⚡ 混合 · "), lang)
-            AppStrings.pick(lang, raw, "⚡ Hybrid · $inner", "⚡ 混合 · $inner")
+        cleanRaw.startsWith("混合 · ") -> {
+            val inner = localizeShortModelTag(cleanRaw.removePrefix("混合 · "), lang)
+            AppStrings.pick(lang, cleanRaw, "Hybrid · $inner", "混合 · $inner")
         }
-        else -> raw
+        else -> cleanRaw
     }
 }
 
@@ -4634,8 +5396,8 @@ private fun thinkingModeDescription(mode: ThinkingMode, lang: AppLang): String =
 }
 
 private fun localizeDiscoveredBadge(badge: String, lang: AppLang): String = when (badge) {
-    "🔊 语音转写" -> AppStrings.pick(lang, "🔊 语音转写", "🔊 Speech-to-Text", "🔊 語音轉寫")
-    "🎙 原生音频" -> AppStrings.pick(lang, "🎙 原生音频", "🎙 Native Audio", "🎙 原生音訊")
+    "🔊 语音转写", "语音转写" -> AppStrings.pick(lang, "语音转写", "Speech-to-Text", "語音轉寫")
+    "🎙 原生音频", "原生音频" -> AppStrings.pick(lang, "原生音频", "Native Audio", "原生音訊")
     else -> badge
 }
 

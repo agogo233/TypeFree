@@ -227,7 +227,7 @@ internal fun T93dRailKeycapItem(
 
     Box(
         modifier = modifier
-            .padding(T9_CELL_PAD)
+            .padding(horizontal = T9_CELL_PAD, vertical = LocalKeyboardMetrics.current.keyRowVerticalPad)
             .graphicsLayer {
                 val s = if (pressed) 0.965f else 1f
                 scaleX = s
@@ -341,6 +341,7 @@ fun BuiltInT9Keyboard(
     onClearComposing: () -> Unit,
     onFlushComposingBeforeLayerSwitch: () -> Unit,
     onBackspace: () -> Unit,
+    onBackspaceRepeat: (Int) -> Unit = { onBackspace() },
     onSwipeUpBackspaceUndo: () -> Unit,
     onSwipeDownBackspaceUndo: () -> Unit = onSwipeUpBackspaceUndo,
     swipeUpBackspaceBadge: String = "",
@@ -426,12 +427,17 @@ fun BuiltInT9Keyboard(
             return
         }
         when (binding.type) {
+            KeyGestureActionType.NONE,
+            KeyGestureActionType.T9_LETTER_STRIP,
+            KeyGestureActionType.SPACE_DEFAULT_HOLD,
+            KeyGestureActionType.REPEAT_LAST,
+            KeyGestureActionType.EDITOR_SHORTCUT,
+            KeyGestureActionType.HIDE_KEYBOARD -> Unit
             KeyGestureActionType.COMMIT_TEXT -> if (binding.text.isNotEmpty()) {
                 onCommitSecondarySymbol(binding.text)
             }
             KeyGestureActionType.COMMIT_PAIRED -> onInsertPairedSymbol(binding.text, binding.rightText)
             KeyGestureActionType.UNDO_LAST -> onSwipeDownBackspaceUndo()
-            else -> Unit
         }
     }
 
@@ -505,6 +511,7 @@ fun BuiltInT9Keyboard(
                         }
                     },
                     onBackspace = onBackspace,
+                    onBackspaceRepeat = onBackspaceRepeat,
                     onSwipeUpBackspaceUndo = onSwipeUpBackspaceUndo,
                     onSwipeDownBackspaceUndo = onSwipeDownBackspaceUndo,
                     swipeUpBackspaceBadge = swipeUpBackspaceBadge,
@@ -543,6 +550,21 @@ fun BuiltInT9Keyboard(
                         isMoreSymbols = false
                         isNumberHorizontalSymbols = true
                         activeLayer = T9KeyboardLayer.SYMBOL
+                    },
+                    onOpenEmojiPanel = {
+                        isNumberHorizontalSymbols = false
+                        activeLayer = T9KeyboardLayer.MAIN
+                        onOpenExpressionPanel?.invoke(ExpressionTab.EMOJI)
+                    },
+                    onOpenSymbolPanel = {
+                        isNumberHorizontalSymbols = false
+                        activeLayer = T9KeyboardLayer.MAIN
+                        if (onOpenExpressionPanel != null) {
+                            onOpenExpressionPanel(ExpressionTab.SYMBOL)
+                        } else {
+                            isMoreSymbols = false
+                            activeLayer = T9KeyboardLayer.SYMBOL
+                        }
                     }
                 )
             }
@@ -702,6 +724,7 @@ private fun T9MainPad(
     onOpenSymbolLayer: () -> Unit,
     onOpenEmojiPanel: () -> Unit,
     onBackspace: () -> Unit,
+    onBackspaceRepeat: (Int) -> Unit = { onBackspace() },
     onSwipeUpBackspaceUndo: () -> Unit,
     onSwipeDownBackspaceUndo: () -> Unit = onSwipeUpBackspaceUndo,
     swipeUpBackspaceBadge: String = "",
@@ -973,6 +996,7 @@ private fun T9MainPad(
         ) {
             T9BackspaceKey(
                 onBackspace = onBackspace,
+                onBackspaceRepeat = onBackspaceRepeat,
                 onSwipeUpUndo = onSwipeUpBackspaceUndo,
                 onSwipeDownUndo = onSwipeDownBackspaceUndo,
                 swipeUpBadge = swipeUpBackspaceBadge,
@@ -1117,6 +1141,53 @@ private fun T9SymbolPad(
     }
 }
 
+internal object T9SwipeGestureGuard {
+    const val IDLE_SWIPE_THRESHOLD_DP: Float = 26f
+    const val COMPOSING_CHAR_SWIPE_THRESHOLD_DP: Float = 32f
+    const val VERTICAL_SLOPE_RATIO: Float = 1.45f
+    const val IDLE_MIN_DURATION_MS: Long = 45L
+    const val COMPOSING_CHAR_MIN_DURATION_MS: Long = 80L
+    const val FAST_FLICK_OVERRIDE_MULTIPLIER: Float = 1.38f
+
+    /**
+     * Guards T9 digit/char keys against accidental swipe-up digit commits caused by natural
+     * upward thumb rebound during rapid multi-syllable T9 typing (Issue #54):
+     * - Raises base travel threshold from 18dp to 26dp (32dp while actively composing on 2..9 keys).
+     * - Requires clear vertical intent (`|dy| > |dx| * 1.45`) to reject diagonal neighbor transitions.
+     * - Applies a brief duration floor (45ms idle / 80ms composing) while still allowing deliberate
+     *   fast flicks exceeding 1.38x the threshold to arm immediately.
+     */
+    fun shouldArmVerticalSwipe(
+        dxPx: Float,
+        dyPx: Float,
+        elapsedMs: Long,
+        density: Float,
+        isComposing: Boolean,
+        isDelimiterKey: Boolean,
+        isUpward: Boolean
+    ): Boolean {
+        val strictComposing = isComposing && !isDelimiterKey
+        val thresholdDp = if (strictComposing) {
+            COMPOSING_CHAR_SWIPE_THRESHOLD_DP
+        } else {
+            IDLE_SWIPE_THRESHOLD_DP
+        }
+        val thresholdPx = thresholdDp * density
+        val directedDy = if (isUpward) -dyPx else dyPx
+        if (directedDy < thresholdPx) return false
+        if (directedDy <= abs(dxPx) * VERTICAL_SLOPE_RATIO) return false
+        val minDurationMs = if (strictComposing) {
+            COMPOSING_CHAR_MIN_DURATION_MS
+        } else {
+            IDLE_MIN_DURATION_MS
+        }
+        if (elapsedMs < minDurationMs && directedDy < thresholdPx * FAST_FLICK_OVERRIDE_MULTIPLIER) {
+            return false
+        }
+        return true
+    }
+}
+
 @Composable
 private fun T9DigitCharKey(
     spec: T9KeySpec,
@@ -1139,8 +1210,8 @@ private fun T9DigitCharKey(
     val density = LocalDensity.current
     val keyFeedback = LocalKeyFeedbackTrigger.current
     val hostView = LocalView.current
-    val swipeUpThresholdPx = with(density) { 18.dp.toPx() }
     val stripStepPx = with(density) { 23.dp.toPx() }
+    val latestIsComposing by rememberUpdatedState(isComposing)
     val latestOnTap by rememberUpdatedState(onTap)
     val latestOnSecondaryCommit by rememberUpdatedState(onSecondaryCommit)
     val latestOnExecuteGesture by rememberUpdatedState(onExecuteGesture)
@@ -1190,6 +1261,7 @@ private fun T9DigitCharKey(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()
+                        val downUptimeMs = down.uptimeMillis
                         pressed = true
                         keyFeedback.onTouchFeedback(HapticTier.ALPHA_KEY, hostView, KeySoundType.STANDARD, true)
                         swipeUpArmed = false
@@ -1273,18 +1345,35 @@ private fun T9DigitCharKey(
                                 } else {
                                     val upBind = latestSwipeUpBinding
                                     val downBind = latestSwipeDownBinding
-                                    val nowSwipeUp = upBind != null && dy <= -swipeUpThresholdPx && abs(dy) > abs(dx)
-                                    val nowSwipeDown = downBind != null && dy >= swipeUpThresholdPx && abs(dy) > abs(dx)
+                                    val elapsedMs = (change.uptimeMillis - downUptimeMs).coerceAtLeast(0L)
+                                    val nowSwipeUp = upBind != null && T9SwipeGestureGuard.shouldArmVerticalSwipe(
+                                        dxPx = dx,
+                                        dyPx = dy,
+                                        elapsedMs = elapsedMs,
+                                        density = density.density,
+                                        isComposing = latestIsComposing,
+                                        isDelimiterKey = spec.isDelimiterKey,
+                                        isUpward = true
+                                    )
+                                    val nowSwipeDown = downBind != null && T9SwipeGestureGuard.shouldArmVerticalSwipe(
+                                        dxPx = dx,
+                                        dyPx = dy,
+                                        elapsedMs = elapsedMs,
+                                        density = density.density,
+                                        isComposing = latestIsComposing,
+                                        isDelimiterKey = spec.isDelimiterKey,
+                                        isUpward = false
+                                    )
                                     if ((nowSwipeUp != swipeUpArmed || nowSwipeDown != swipeDownArmed) && !longPressFired) {
                                         swipeUpArmed = nowSwipeUp
                                         swipeDownArmed = nowSwipeDown
-                                        if (nowSwipeUp && upBind != null) {
+                                        if (nowSwipeUp) {
                                             longPressJob?.cancel()
                                             keyFeedback.onTouchFeedback(HapticTier.GESTURE_CONFIRM, hostView, KeySoundType.NONE, false)
                                             latestHidePreview(previewToken)
                                             val b = upBind.compactKeycapBadge().ifEmpty { upBind.displayBadge() }
                                             if (b.isNotEmpty()) previewToken = latestShowPreview(b, cx, topY)
-                                        } else if (nowSwipeDown && downBind != null) {
+                                        } else if (nowSwipeDown) {
                                             longPressJob?.cancel()
                                             keyFeedback.onTouchFeedback(HapticTier.GESTURE_CONFIRM, hostView, KeySoundType.NONE, false)
                                             latestHidePreview(previewToken)
@@ -1332,7 +1421,7 @@ private fun T9DigitCharKey(
                     }
                 }
             }
-            .padding(T9_CELL_PAD)
+            .padding(horizontal = T9_CELL_PAD, vertical = LocalKeyboardMetrics.current.keyRowVerticalPad)
     ) {
         Box(
             modifier = Modifier
@@ -1363,7 +1452,7 @@ private fun T9DigitCharKey(
                 )
             }
 
-            // Center main letters / delimiter label
+            // Center main letters / delimiter label (4-letter keys PQRS/WXYZ gently damped so 125% keyFontScale never clips keycap edges)
             val baseMainSp = when {
                 spec.isDelimiterKey -> 15.8f
                 primaryText.length >= 4 && metrics.keyFontScale > 1.05f -> 16.8f
@@ -1372,7 +1461,7 @@ private fun T9DigitCharKey(
             Text(
                 text = primaryText,
                 fontSize = (baseMainSp * metrics.keyFontScale).sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = if (spec.isDelimiterKey && isComposing) FontWeight.Medium else FontWeight.Normal,
                 color = if (spec.isDelimiterKey && isComposing) palette.primaryMicSolid else palette.keyTextPrimary,
                 maxLines = 1,
                 softWrap = false,
@@ -1621,7 +1710,7 @@ private fun T9SpaceKey(
                     }
                 }
             }
-            .padding(T9_CELL_PAD)
+            .padding(horizontal = T9_CELL_PAD, vertical = LocalKeyboardMetrics.current.keyRowVerticalPad)
     ) {
         val activeSpaceVoice = isVoiceHolding && isInPlaceVoiceActive
         val faceBg = when {
@@ -1697,6 +1786,7 @@ private fun T9SpaceKey(
 @Composable
 private fun T9BackspaceKey(
     onBackspace: () -> Unit,
+    onBackspaceRepeat: (Int) -> Unit = { onBackspace() },
     onSwipeUpUndo: () -> Unit,
     onSwipeDownUndo: () -> Unit = onSwipeUpUndo,
     swipeUpBadge: String = "",
@@ -1709,6 +1799,7 @@ private fun T9BackspaceKey(
     val hostView = LocalView.current
     val swipeThresholdPx = with(density) { 18.dp.toPx() }
     val latestBackspace by rememberUpdatedState(onBackspace)
+    val latestBackspaceRepeat by rememberUpdatedState(onBackspaceRepeat)
     val latestSwipeUp by rememberUpdatedState(onSwipeUpUndo)
     val latestSwipeDown by rememberUpdatedState(onSwipeDownUndo)
     var pressed by remember { mutableStateOf(false) }
@@ -1725,12 +1816,14 @@ private fun T9BackspaceKey(
                         var swipedVertical = BackspaceVerticalSwipe.NONE
                         var didRepeat = false
                         val repeatJob = launch {
-                            delay(380L)
+                            delay(340L)
+                            var tick = 0
                             while (isActive && swipedVertical == BackspaceVerticalSwipe.NONE) {
                                 didRepeat = true
+                                tick++
                                 keyFeedback.onTouchFeedback(HapticTier.CURSOR_TICK, hostView, KeySoundType.DELETE, true)
-                                latestBackspace()
-                                delay(54L)
+                                latestBackspaceRepeat(tick)
+                                delay(48L)
                             }
                         }
                         while (true) {
@@ -1766,7 +1859,7 @@ private fun T9BackspaceKey(
                     }
                 }
             }
-            .padding(T9_CELL_PAD)
+            .padding(horizontal = T9_CELL_PAD, vertical = LocalKeyboardMetrics.current.keyRowVerticalPad)
     ) {
         Box(
             modifier = Modifier
@@ -1881,7 +1974,7 @@ private fun T9SymbolEmojiKey(
                     }
                 }
             }
-            .padding(T9_CELL_PAD)
+            .padding(horizontal = T9_CELL_PAD, vertical = LocalKeyboardMetrics.current.keyRowVerticalPad)
     ) {
         Box(
             modifier = Modifier
@@ -1948,7 +2041,7 @@ private fun T9ActionKey(
     }
     Box(
         modifier = modifier
-            .padding(T9_CELL_PAD)
+            .padding(horizontal = T9_CELL_PAD, vertical = LocalKeyboardMetrics.current.keyRowVerticalPad)
             .clip(RoundedCornerShape(T9_KEY_CORNER))
             .background(palette.keyShadow)
             .padding(bottom = T9_KEY_RIM)
@@ -2110,6 +2203,7 @@ fun BuiltInT9KeyboardHost(
         onClearComposing = { onAction(ImeUiAction.ClearFlypyComposing) },
         onFlushComposingBeforeLayerSwitch = { onAction(ImeUiAction.FlushFlypyComposing) },
         onBackspace = { onAction(ImeUiAction.Backspace) },
+        onBackspaceRepeat = { tick -> onAction(ImeUiAction.BackspaceRepeat(tick)) },
         onSwipeUpBackspaceUndo = {
             onAction(if (backspaceSwipeUpClearEnabled) ImeUiAction.ClearInputBox else ImeUiAction.TriggerUndo)
         },

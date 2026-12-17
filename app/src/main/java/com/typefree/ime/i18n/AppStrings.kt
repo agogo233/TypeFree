@@ -71,10 +71,11 @@ object AppStrings {
                 if (lang.startsWith("zh")) {
                     val country = systemLocale.country.uppercase(Locale.ROOT)
                     val script = systemLocale.script.lowercase(Locale.ROOT)
-                    if (country in setOf("TW", "HK", "MO") || script == "hant") {
-                        AppLang.ZH_TW
-                    } else {
-                        AppLang.ZH_CN
+                    when {
+                        script == "hans" -> AppLang.ZH_CN
+                        script == "hant" -> AppLang.ZH_TW
+                        country in setOf("TW", "HK", "MO") -> AppLang.ZH_TW
+                        else -> AppLang.ZH_CN
                     }
                 } else {
                     AppLang.EN

@@ -417,7 +417,12 @@ class VoiceController(
                 }
             },
             pauseMediaPlayback = settingsSnap.pauseMediaWhileRecording,
-            whisperMode = settingsSnap.whisperModeEnabled
+            whisperMode = settingsSnap.whisperModeEnabled,
+            onAudioFocusLost = { focusChange ->
+                host.scope.launch {
+                    handleAudioFocusLostDuringRecording(focusChange)
+                }
+            }
         )
         startRes.fold(
             onSuccess = {
@@ -592,6 +597,36 @@ class VoiceController(
             }
         }
         return lastKnownSelectionStart.coerceAtLeast(0)
+    }
+
+    internal fun handleAudioFocusLostDuringRecording(focusChange: Int) {
+        val snapshot = host.stateFlow.value
+        if (snapshot.voicePhase !is VoicePhase.Recording) return
+        micPressDownTimeMs = 0L
+        ImeDiagnosticLogger.record(
+            category = "VOICE_FOCUS",
+            event = "auto_stop_commit",
+            detail = "focusChange=$focusChange intent=${snapshot.activeIntentMode.name}"
+        )
+        host.stateFlow.update {
+            it.copy(
+                voicePhase = VoicePhase.Processing(stageText = "录音被中断，正在识别已录内容..."),
+                isArcTranslateActive = false,
+                arcStartedFromHandsFree = false,
+                isArcCancelHovered = false
+            )
+        }
+        if (snapshot.activeIntentMode == VoiceIntentMode.TRANSLATE) {
+            val targetLang = snapshot.arcSelectedLanguage.ifBlank {
+                host.repository.settings.value.activeTranslateTarget
+            }
+            stopRecordingAndRunPipeline(
+                intentOverride = VoiceIntentMode.TRANSLATE,
+                translateLangOverride = targetLang
+            )
+        } else {
+            stopRecordingAndRunPipeline()
+        }
     }
 
     fun finishHandsFreeRecording() {

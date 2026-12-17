@@ -4,10 +4,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,10 +30,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,6 +46,9 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchColors
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -67,6 +74,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -75,6 +83,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.typefree.ime.ui.theme.LocalTypeFreeKeyboardPalette
+import com.typefree.ime.ui.theme.TypeFreeEmerald
 
 /**
  * Pure geometric G2-like continuous rounded corner (squircle-blended cubic Bézier outline).
@@ -399,7 +408,8 @@ fun Modifier.horizontalFadeEdge(
     }
 
 /**
- * Spring-driven vertical expand/collapse container with synchronized fade.
+ * Smooth critically-damped vertical expand/collapse container with synchronized fade.
+ * Uses deterministic easing curves (no underdamped spring bounce/hitch on collapse) and clips cleanly.
  */
 @Composable
 fun SmoothDisclosure(
@@ -411,25 +421,27 @@ fun SmoothDisclosure(
         visible = expanded,
         modifier = modifier.fillMaxWidth(),
         enter = expandVertically(
-            animationSpec = spring(
-                dampingRatio = 0.82f,
-                stiffness = Spring.StiffnessMediumLow
-            )
+            animationSpec = tween(
+                durationMillis = 220,
+                easing = FastOutSlowInEasing
+            ),
+            clip = true
         ) + fadeIn(
-            animationSpec = spring(
-                dampingRatio = 0.9f,
-                stiffness = Spring.StiffnessMedium
+            animationSpec = tween(
+                durationMillis = 180,
+                easing = FastOutSlowInEasing
             )
         ),
         exit = shrinkVertically(
-            animationSpec = spring(
-                dampingRatio = 0.86f,
-                stiffness = Spring.StiffnessMedium
-            )
+            animationSpec = tween(
+                durationMillis = 180,
+                easing = FastOutSlowInEasing
+            ),
+            clip = true
         ) + fadeOut(
-            animationSpec = spring(
-                dampingRatio = 0.9f,
-                stiffness = Spring.StiffnessMedium
+            animationSpec = tween(
+                durationMillis = 120,
+                easing = FastOutSlowInEasing
             )
         )
     ) {
@@ -576,5 +588,155 @@ fun MochiGroupedCard(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             content = content
         )
+    }
+}
+
+/**
+ * Unified TypeFree emerald switch color palette matching the Clipboard & Phrases visual style.
+ */
+@Composable
+fun typeFreeEmeraldSwitchColors(): SwitchColors = SwitchDefaults.colors(
+    checkedThumbColor = Color.White,
+    checkedTrackColor = TypeFreeEmerald,
+    checkedBorderColor = TypeFreeEmerald,
+    uncheckedThumbColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+    uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+    uncheckedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+)
+
+/**
+ * Unified TypeFree Switch using the emerald active track across all settings and subpages.
+ */
+@Composable
+fun TypeFreeSwitch(
+    checked: Boolean,
+    onCheckedChange: ((Boolean) -> Unit)?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        colors = typeFreeEmeraldSwitchColors()
+    )
+}
+
+/**
+ * Strict equal-column selection grid that eliminates jagged FlowRow wrapping across settings sheets.
+ */
+@Composable
+fun <T> AlignedSelectionGrid(
+    items: List<T>,
+    columns: Int,
+    modifier: Modifier = Modifier,
+    horizontalSpacing: Dp = 8.dp,
+    verticalSpacing: Dp = 8.dp,
+    itemContent: @Composable (item: T, itemModifier: Modifier) -> Unit
+) {
+    if (items.isEmpty()) return
+    val safeCols = columns.coerceAtLeast(1)
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(verticalSpacing)
+    ) {
+        items.chunked(safeCols).forEach { rowItems ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(horizontalSpacing)
+            ) {
+                rowItems.forEach { item ->
+                    itemContent(item, Modifier.weight(1f))
+                }
+                val emptySlots = safeCols - rowItems.size
+                repeat(emptySlots) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Uniform-height, consistent-border option tile designed for [AlignedSelectionGrid].
+ * Keeps identical outer geometry between selected and unselected states so borders never jump.
+ */
+@Composable
+fun AlignedOptionTile(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    statusDotColor: Color? = null,
+    accentColor: Color = TypeFreeEmerald,
+    minHeight: Dp = 38.dp
+) {
+    val shape = remember { ContinuousRoundedCornerShape(11.dp) }
+    val bgColor = if (selected) {
+        accentColor.copy(alpha = 0.13f)
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
+    val borderColor = if (selected) {
+        accentColor
+    } else {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.36f)
+    }
+    val borderWidth = if (selected) 1.3.dp else 1.dp
+
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = minHeight),
+        shape = shape,
+        color = bgColor,
+        border = BorderStroke(borderWidth, borderColor)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = if (subtitle != null) 7.dp else 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+            ) {
+                if (statusDotColor != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(6.dp)
+                            .clip(CircleShape)
+                            .background(statusDotColor)
+                    )
+                }
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                    color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.5.sp,
+                    color = if (selected) {
+                        accentColor.copy(alpha = 0.85f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
     }
 }

@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InlineSuggestionsRequest
@@ -27,6 +28,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import com.typefree.core.ime.coordinator.CommitAction
 import com.typefree.ime.TypeFreeApp
 import com.typefree.ime.audio.WavAudioRecorder
 import com.typefree.ime.data.AppRepository
@@ -108,6 +110,8 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
 
     val inlineAutofillController = InlineAutofillController()
     val typingController = TypingController(host = this)
+    private val textEditPanelController = TextEditPanelController()
+    private var textEditOpenedDirectlyFromTopBar: Boolean = false
     val voiceController = VoiceController(
         host = this,
         audioRecorderProvider = { audioRecorder },
@@ -152,6 +156,7 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
             TypeFreeApp.instance.rimeDataManager.isSchemeHandledByEnhancedEngine(scheme)
         }
         typingController.onUndoRequested = { performUndo() }
+        typingController.onHideKeyboardRequested = { hideKeyboardSelf() }
         typingController.reverseLookupMapProvider = {
             TypeFreeApp.instance.rimeDataManager.activeReverseLookupMap
         }
@@ -237,6 +242,7 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
                     typingController.codetableEnhancedEngine?.let { eng ->
                         eng.reloadUserDictWordsCache()
                         eng.reloadShadowRules()
+                        eng.reloadContextTriggers()
                         applyCodetableV362Settings(eng, repository.settings.value)
                     }
                     syncCodetableUiFlags()
@@ -319,13 +325,10 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
                 }
                 val prevSetting = lastFlypySetting
                 lastFlypySetting = currentSettings.flypyEnabled
-                if (prevSetting != null && prevSetting != currentSettings.flypyEnabled) {
+                if (prevSetting != null && prevSetting != currentSettings.flypyEnabled && !currentSettings.rememberLastKeyboardMode) {
                     typingController.resetComposing()
                     val isPwd = ImeLogic.isPasswordEditorInputType(_imeState.value.currentInputType)
                     val nextChinese = currentSettings.flypyEnabled && !isPwd
-                    if (currentSettings.flypyEnabled) {
-                        repository.updateSettings { s -> s.copy(lastQwertyIsChinese = true) }
-                    }
                     _imeState.update {
                         it.copy(
                             isFlypyChineseMode = nextChinese,
@@ -371,6 +374,8 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
             // Do NOT reset inlineAutofillController here: onCreateInlineSuggestionsRequest /
             // onInlineSuggestionsResponse often execute between onStartInput and onStartInputView.
             typingController.resetComposing()
+            textEditPanelController.reset()
+            textEditOpenedDirectlyFromTopBar = false
             _imeState.update {
                 it.copy(
                     isClipboardOpen = false,
@@ -379,6 +384,8 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
                     isToolPanelHeightExpanded = false,
                     isToolPanelSchemeExpanded = false,
                     isToolPanelDoublePinyinSubOpen = false,
+                    isToolPanelTextEditExpanded = false,
+                    isTextEditSelectionMode = false,
                     voiceSubPanel = VoiceSubPanel.NONE,
                     isPunctuationStripOpen = false,
                     isStylePickerExpanded = false,
@@ -386,6 +393,7 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
                     activeT9CycleSymbol = null,
                     flypyComposingCode = "",
                     preeditDisplay = "",
+                    isInlinePreeditActiveInHost = false,
                     flypyCandidates = emptyList(),
                     isOrqDateActive = false,
                     orqDateOffsetDays = 0,
@@ -442,6 +450,7 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
         }
         typingController.codetableEnhancedEngine?.let { eng ->
             eng.reloadShadowRules()
+            eng.reloadContextTriggers()
             eng.reloadUserDictWordsCache()
         }
         syncCodetableUiFlags()
@@ -463,6 +472,7 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        val wasInlineResize = _imeState.value.isInlineResizeActive
         ImeDiagnosticLogger.record(
             category = "IME_LIFECYCLE",
             event = "onFinishInputView",
@@ -474,16 +484,34 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
         typingController.dismissT9QuickPunctuation()
         tryAutoLearnFromRecentEdit()
         repository.setImeWindowVisible(false)
+        textEditPanelController.reset()
+        textEditOpenedDirectlyFromTopBar = false
         _imeState.update {
             it.copy(
                 isT9QuickPunctuationOpen = false,
                 activeT9CycleSymbol = null,
                 isNumberLayerActive = false,
                 isNineGridNumberPadActive = false,
-                externalNineGridOverride = null
+                externalNineGridOverride = null,
+                isToolPanelTextEditExpanded = false,
+                isTextEditSelectionMode = false,
+                isInlineResizeActive = false,
+                inlineResizeStageHeightDp = 0,
+                inlineResizeEntryFrameHeightDp = 0
             )
         }
+        if (wasInlineResize) {
+            requestRefreshImeInsets()
+        }
         super.onFinishInputView(finishingInput)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && _imeState.value.isInlineResizeActive) {
+            cancelInlineKeyboardResize()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onFinishInput() {
@@ -502,7 +530,8 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
             settings = settingsSnap,
             isLandscape = isLandscape,
             screenWidthDp = cfg.screenWidthDp,
-            systemFontScale = cfg.fontScale
+            systemFontScale = cfg.fontScale,
+            screenHeightDp = cfg.screenHeightDp
         )
         val dm = resources.displayMetrics
         val rawInputType = currentInputEditorInfo?.inputType ?: _imeState.value.currentInputType
@@ -540,8 +569,15 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
     override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
         val settingsSnap = repository.settings.value
-        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val metrics = KeyboardMetrics.fromSettings(settingsSnap, isLandscape = isLandscape)
+        val cfg = resources.configuration
+        val isLandscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val metrics = KeyboardMetrics.fromSettings(
+            settings = settingsSnap,
+            isLandscape = isLandscape,
+            screenWidthDp = cfg.screenWidthDp,
+            systemFontScale = cfg.fontScale,
+            screenHeightDp = cfg.screenHeightDp
+        )
         val dm = resources.displayMetrics
         return inlineAutofillController.onInlineSuggestionsResponse(
             response = response,
@@ -576,7 +612,28 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
     override fun onComputeInsets(outInsets: Insets?) {
         super.onComputeInsets(outInsets)
         if (outInsets == null) return
-        val decorHeight = window?.window?.decorView?.height ?: 0
+        val decorView = window?.window?.decorView
+        val decorHeight = decorView?.height ?: 0
+        val decorWidth = decorView?.width ?: resources.displayMetrics.widthPixels
+        val stateSnap = _imeState.value
+        if (stateSnap.isInlineResizeActive && stateSnap.inlineResizeStageHeightDp > 0 && decorHeight > 0) {
+            val density = resources.displayMetrics.density
+            val baseTop = outInsets.contentTopInsets.coerceIn(0, decorHeight)
+            val stagePx = kotlin.math.round(stateSnap.inlineResizeStageHeightDp * density).toInt()
+            val entryFramePx = kotlin.math.round(stateSnap.inlineResizeEntryFrameHeightDp * density).toInt()
+            val adjustedTop = KeyboardMetrics.computeInlineResizeContentTopInset(
+                baseContentTopInsets = baseTop,
+                stageHeightPx = stagePx,
+                entryFrameHeightPx = entryFramePx,
+                decorHeight = decorHeight
+            )
+            outInsets.contentTopInsets = adjustedTop
+            outInsets.visibleTopInsets = adjustedTop
+            outInsets.touchableInsets = Insets.TOUCHABLE_INSETS_REGION
+            outInsets.touchableRegion.set(0, baseTop, decorWidth.coerceAtLeast(1), decorHeight)
+            ImeDiagnosticLogger.updateRuntimeStateEntry("imeContentTopPx", adjustedTop.toString())
+            return
+        }
         val floatingOverhangPx = (KeyboardMetrics.FLOATING_PREEDIT_OVERHANG_DP * resources.displayMetrics.density).toInt()
         if (floatingOverhangPx > 0 && decorHeight > floatingOverhangPx) {
             val adjustedTop = KeyboardMetrics.computeFloatingOverhangContentTopInset(
@@ -630,6 +687,9 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
         )
         typingController.setIncognitoMode(isIncognito)
 
+        if (!restarting) {
+            textEditPanelController.reset()
+        }
         var shouldEnsureFlypyDict = false
         _imeState.update { prev ->
             val sessionMode = ImeLogic.resolveSessionKeyboardMode(
@@ -668,11 +728,14 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
                 isIncognitoMode = isIncognito,
                 activeInputScheme = settingsSnapshot.inputScheme,
                 rawSelectedText = selected,
+                textEditSelectedCharCount = selected.length,
+                isTextEditSelectionMode = if (!restarting) false else prev.isTextEditSelectionMode,
                 ignoreSelectionForThisTurn = nextIgnore,
                 hasCachedAudioForRetry = hasCachedWav,
                 isFlypyChineseMode = sessionMode.isFlypyChineseMode,
                 flypyComposingCode = if (!restarting) "" else prev.flypyComposingCode,
                 preeditDisplay = if (!restarting) "" else prev.preeditDisplay,
+                isInlinePreeditActiveInHost = if (!restarting) false else prev.isInlinePreeditActiveInHost,
                 flypyCandidates = if (!restarting) emptyList() else prev.flypyCandidates,
                 isFlypyCandidateSheetExpanded = if (!restarting) false else prev.isFlypyCandidateSheetExpanded,
                 undoSnapshot = if (!restarting) null else prev.undoSnapshot
@@ -709,9 +772,16 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
         } else {
             ""
         }
+        val selectedCharCount = if (newSelStart >= 0 && newSelEnd >= 0) {
+            kotlin.math.abs(newSelEnd - newSelStart)
+        } else {
+            selected.length
+        }
+        textEditPanelController.onExternalSelectionChanged(newSelStart, newSelEnd)
         _imeState.update { prev ->
             prev.copy(
                 rawSelectedText = selected,
+                textEditSelectedCharCount = selectedCharCount,
                 ignoreSelectionForThisTurn = if (selected.isBlank()) {
                     false
                 } else {
@@ -766,6 +836,8 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
         inlineAutofillController.onFinishInputSession()
         voiceController.stopRecordingOnTabSwitchOrWindowHidden()
         typingController.resetComposing()
+        textEditPanelController.reset()
+        textEditOpenedDirectlyFromTopBar = false
         val hiddenBaseMode = ImeLogic.resolveInitialKeyboardMode(
             settings = repository.settings.value,
             isPasswordField = false
@@ -789,6 +861,9 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
                 isToolPanelHeightExpanded = false,
                 isToolPanelSchemeExpanded = false,
                 isToolPanelDoublePinyinSubOpen = false,
+                isInlineResizeActive = false,
+                inlineResizeStageHeightDp = 0,
+                inlineResizeEntryFrameHeightDp = 0,
                 flypyComposingCode = "",
                 preeditDisplay = "",
                 flypyCandidates = emptyList(),
@@ -809,7 +884,10 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
                 aiCompletionSuggestion = null,
                 isNumberLayerActive = false,
                 isNineGridNumberPadActive = false,
-                externalNineGridOverride = null
+                externalNineGridOverride = null,
+                isToolPanelTextEditExpanded = false,
+                isTextEditSelectionMode = false,
+                textEditSelectedCharCount = 0
             )
         }
     }
@@ -846,22 +924,43 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
 
         val resolvedBottomLiftDp = settings.resolvedBottomLiftDp()
         val screenWidthDp = configuration.screenWidthDp
+        val screenHeightDp = configuration.screenHeightDp
         val systemFontScale = configuration.fontScale
         val keyboardMetrics = remember(
             settings.keyboardHeightLevel,
+            settings.keyboardHeightScale,
             resolvedBottomLiftDp,
             settings.qwertyShowNumberRow,
             settings.candidateFontScale,
             isLandscape,
             screenWidthDp,
-            systemFontScale
+            screenHeightDp,
+            systemFontScale,
+            uiState.isInlineResizeActive,
+            uiState.inlineResizePreviewHeightScale,
+            uiState.inlineResizePreviewBottomLiftDp
         ) {
-            KeyboardMetrics.fromSettings(
-                settings = settings,
-                isLandscape = isLandscape,
-                screenWidthDp = screenWidthDp,
-                systemFontScale = systemFontScale
-            )
+            if (uiState.isInlineResizeActive) {
+                KeyboardMetrics.resolve(
+                    level = KeyboardMetrics.nearestLevelForScale(uiState.inlineResizePreviewHeightScale),
+                    bottomLiftDp = uiState.inlineResizePreviewBottomLiftDp,
+                    isLandscape = isLandscape,
+                    showNumberRow = settings.qwertyShowNumberRow,
+                    candidateFontScale = settings.candidateFontScale,
+                    screenWidthDp = screenWidthDp,
+                    systemFontScale = systemFontScale,
+                    screenHeightDp = screenHeightDp,
+                    heightScaleOverride = uiState.inlineResizePreviewHeightScale
+                )
+            } else {
+                KeyboardMetrics.fromSettings(
+                    settings = settings,
+                    isLandscape = isLandscape,
+                    screenWidthDp = screenWidthDp,
+                    systemFontScale = systemFontScale,
+                    screenHeightDp = screenHeightDp
+                )
+            }
         }
 
         val (activeStyle, isAutoMatched) = remember(
@@ -975,6 +1074,12 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
             is ImeUiAction.SelectKeyboardBottomLiftDp -> selectKeyboardBottomLiftDp(action.bottomLiftDp)
             is ImeUiAction.SelectCandidateFontScale -> selectCandidateFontScale(action.scale)
             ImeUiAction.ResetKeyboardAdjustments -> resetKeyboardAdjustments()
+            ImeUiAction.EnterInlineKeyboardResize -> enterInlineKeyboardResize()
+            ImeUiAction.OpenTopBarAdjust -> openTopBarAdjust()
+            is ImeUiAction.UpdateInlineResizePreview -> updateInlineResizePreview(action.heightScale, action.bottomLiftDp)
+            ImeUiAction.ResetInlineKeyboardResizePreview -> resetInlineResizePreview()
+            ImeUiAction.CancelInlineKeyboardResize -> cancelInlineKeyboardResize()
+            ImeUiAction.ConfirmInlineKeyboardResize -> confirmInlineKeyboardResize()
 
             ImeUiAction.TriggerUndo -> performUndo()
             ImeUiAction.ClearInputBox -> clearCurrentInputBox()
@@ -991,6 +1096,7 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
             is ImeUiAction.SelectPassiveMath -> typingController.selectPassiveMath(action.result)
             is ImeUiAction.SelectEnglishSuggestion -> typingController.selectEnglishSuggestion(action.word)
             is ImeUiAction.CommitText -> commitDirectText(action.text, recordUndo = true, markManualEdit = true)
+            is ImeUiAction.CommitCommonPhrase -> commitExpandedCommonPhrase(action.template)
             is ImeUiAction.CommitQwertyChar -> typingController.commitQwertyChar(action.char)
             is ImeUiAction.CommaOrPeriodKey -> typingController.handleCommaOrPeriodKey(action.isComma)
             ImeUiAction.ToggleFlypyLanguageMode -> typingController.toggleFlypyLanguageMode()
@@ -1040,6 +1146,7 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
             is ImeUiAction.MoveCursorByChars -> typingController.moveCursorByChars(action.delta)
             ImeUiAction.InsertSpace -> typingController.insertSpace()
             ImeUiAction.Backspace -> typingController.deleteBackward()
+            is ImeUiAction.BackspaceRepeat -> typingController.deleteBackward(repeatTick = action.repeatTick)
             ImeUiAction.EnterOrNewline -> performEnterOrNewline()
             ImeUiAction.HideKeyboard -> hideKeyboardSelf()
             ImeUiAction.SwitchKeyboard -> switchKeyboard()
@@ -1076,6 +1183,16 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
                 performKeyFeedback(strong = false)
                 repository.deleteCommonPhrase(action.id)
             }
+            is ImeUiAction.ToggleTopBarTool -> {
+                performKeyFeedback(strong = false)
+                repository.updateSettings { it.withToggledTopBarTool(action.toolId) }
+            }
+            ImeUiAction.ResetTopBarCustomization -> {
+                performKeyFeedback(strong = false)
+                repository.updateSettings { it.withResetTopBarCustomization() }
+            }
+            ImeUiAction.ToggleToolPanelTextEdit -> toggleToolPanelTextEdit()
+            is ImeUiAction.ExecuteTextEdit -> executeTextEditCommand(action.command)
         }
     }
 
@@ -1105,6 +1222,8 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
         }
 
         voiceController.stopRecordingOnTabSwitchOrWindowHidden()
+        textEditPanelController.reset()
+        textEditOpenedDirectlyFromTopBar = false
 
         if (!ImeLogic.isPasswordEditorInputType(_imeState.value.currentInputType)) {
             repository.updateSettings { it.copy(lastKeyboardTab = mode.name) }
@@ -1124,13 +1243,18 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
                 isExpressionPanelOpen = false,
                 isToolPanelOpen = false,
                 isToolPanelHeightExpanded = false,
+                isInlineResizeActive = false,
+                inlineResizeStageHeightDp = 0,
+                inlineResizeEntryFrameHeightDp = 0,
                 flypyComposingCode = "",
                 preeditDisplay = "",
                 flypyCandidates = emptyList(),
                 isFlypyCandidateSheetExpanded = false,
                 isNumberLayerActive = false,
                 isNineGridNumberPadActive = false,
-                externalNineGridOverride = null
+                externalNineGridOverride = null,
+                isToolPanelTextEditExpanded = false,
+                isTextEditSelectionMode = false
             )
         }
     }
@@ -1232,6 +1356,204 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
             }
         }
         syncCurrentEditorText()
+    }
+
+    override fun commitTextWithCursorOffset(
+        text: String,
+        cursorLeftOffset: Int,
+        recordUndo: Boolean,
+        markManualEdit: Boolean,
+        playFeedback: Boolean
+    ) {
+        val clampedLeft = cursorLeftOffset.coerceIn(0, text.length)
+        if (clampedLeft <= 0) {
+            commitDirectText(text, recordUndo, markManualEdit, playFeedback)
+            return
+        }
+        if (playFeedback) {
+            performKeyFeedback(strong = false)
+        }
+        val ic = currentInputConnection ?: return
+        val existingSelection = readSelectedTextSafely()
+        val leftLen = text.length - clampedLeft
+        val rightPart = text.substring(leftLen)
+        val cursorBefore = runCatching {
+            ic.getExtractedText(ExtractedTextRequest(), 0)?.selectionStart?.takeIf { it >= 0 }
+        }.getOrNull()
+        ic.beginBatchEdit()
+        ic.commitText(text, 1)
+        val cursorAfter = runCatching {
+            ic.getExtractedText(ExtractedTextRequest(), 0)?.selectionStart?.takeIf { it >= 0 }
+        }.getOrNull()
+        val targetCursor: Int? = when {
+            cursorBefore != null && cursorAfter != null &&
+                cursorAfter != cursorBefore && cursorAfter >= rightPart.length ->
+                cursorAfter - rightPart.length
+            cursorBefore != null ->
+                cursorBefore + leftLen
+            cursorAfter != null && cursorAfter >= text.length ->
+                cursorAfter - rightPart.length
+            else -> null
+        }
+        if (targetCursor != null && targetCursor >= 0) {
+            runCatching { ic.setSelection(targetCursor, targetCursor) }
+        } else {
+            val steps = rightPart.codePointCount(0, rightPart.length).coerceAtLeast(1)
+            repeat(steps) {
+                runCatching {
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT))
+                }
+            }
+        }
+        ic.endBatchEdit()
+
+        if (text.isNotBlank()) {
+            typingController.recordExternalCommit(text)
+        }
+        if (markManualEdit) {
+            recordManualEditTouch()
+            recordKeyboardCommitStatsIfEligible(text)
+        }
+        if (recordUndo) {
+            val undo = ImeLogic.createUndoSnapshot(
+                committedText = text,
+                replacedSelection = existingSelection
+            )
+            pushUndoSnapshot(undo)
+            _imeState.update {
+                it.copy(
+                    undoSnapshot = undoStack.firstOrNull(),
+                    rawSelectedText = "",
+                    ignoreSelectionForThisTurn = false
+                )
+            }
+        }
+        syncCurrentEditorText()
+    }
+
+    override fun executeDirectCommand(commandType: DirectCommandType) {
+        when (commandType) {
+            DirectCommandType.OPEN_HELP_ME_WRITE -> openHelpMeWriteFromCommand()
+            DirectCommandType.OPEN_ASK_AI -> voiceController.openAskAiCardPanel()
+            DirectCommandType.OPEN_QUICK_ADD_WORD -> {
+                if (typingController.activeEngine is CodetableEnhancedInputEngine) {
+                    typingController.togglePhraseRecording()
+                } else {
+                    com.typefree.ime.ui.screens.ClipboardAndPhrasesNavigator.openInHostApp(
+                        context = this,
+                        editPhraseId = com.typefree.ime.ui.screens.ClipboardAndPhrasesNavigator.EDIT_ID_NEW,
+                        fromBackgroundService = true
+                    )
+                }
+            }
+            DirectCommandType.TOGGLE_SIMPLIFICATION -> {
+                val dm = TypeFreeApp.instance.rimeDataManager
+                val next = !dm.rimeBridge.getOption("simplification")
+                dm.rimeBridge.setOption("simplification", next)
+                showQuickActionToast(if (next) "繁體中文模式" else "简体中文模式")
+            }
+            DirectCommandType.TOGGLE_SINGLE_CHAR_MODE -> toggleSingleCharMode()
+            DirectCommandType.TOGGLE_FULL_CODE_DICT -> {
+                val dm = TypeFreeApp.instance.rimeDataManager
+                val next = typingController.codetableEnhancedEngine
+                    ?.subDictToggleManager
+                    ?.toggleFullCodeDict(dm.activeSchemaProfile.schemaId) ?: false
+                showQuickActionToast(if (next) "✓ 全码字词库已开启" else "✓ 全码字词库已关闭")
+            }
+            DirectCommandType.TOGGLE_ASCII_PUNCT -> {
+                val dm = TypeFreeApp.instance.rimeDataManager
+                val next = !dm.rimeBridge.getOption("ascii_punct")
+                dm.rimeBridge.setOption("ascii_punct", next)
+                showQuickActionToast(if (next) "英文标点 (.)" else "中文标点 (。)")
+            }
+            DirectCommandType.TRIGGER_DUAL_LOOKUP -> {
+                typingController.codetableEnhancedEngine?.triggerDualLookup()
+            }
+        }
+    }
+
+    override fun executeCommitAction(action: CommitAction) {
+        when (action) {
+            is CommitAction.OpenUrl -> com.typefree.ime.ime.engine.AndroidDirectCommandUrlLauncher.openSafeUrl(
+                context = this,
+                rawUrl = action.url,
+                onCopyFallback = ::copyTextToClipboard,
+                onToast = ::showQuickActionToast
+            )
+            is CommitAction.Command -> executeDirectCommand(action.commandType)
+            is CommitAction.EditorAction,
+            is CommitAction.EditorSequence -> {
+                val exec = androidCommitExecutor ?: AndroidCommitExecutor.fromInputConnection(
+                    inputConnectionProvider = { currentInputConnection() },
+                    onCopyClipboard = { code, toast ->
+                        copyTextToClipboard(code)
+                        showQuickActionToast(toast)
+                    },
+                    onDirectCommand = { cmd -> executeDirectCommand(cmd) },
+                    onOpenUrl = { url ->
+                        com.typefree.ime.ime.engine.AndroidDirectCommandUrlLauncher.openSafeUrl(
+                            context = this,
+                            rawUrl = url,
+                            onCopyFallback = ::copyTextToClipboard,
+                            onToast = ::showQuickActionToast
+                        )
+                    }
+                )
+                exec.execute(
+                    action = action,
+                    profile = TypeFreeApp.instance.rimeDataManager.activeSchemaProfile,
+                    feedToAutoLearn = false
+                )
+            }
+            is CommitAction.PairedText -> commitTextWithCursorOffset(
+                text = action.left + action.right,
+                cursorLeftOffset = action.right.length,
+                recordUndo = true,
+                markManualEdit = false,
+                playFeedback = false
+            )
+            is CommitAction.PlainText -> if (action.text.isNotEmpty()) {
+                commitDirectText(
+                    text = action.text,
+                    recordUndo = true,
+                    markManualEdit = false,
+                    playFeedback = false
+                )
+            }
+            else -> {}
+        }
+    }
+
+    private fun commitExpandedCommonPhrase(template: String) {
+        if (template.isEmpty()) return
+        if (com.typefree.ime.data.SnippetMatcher.isDesktopOnlySnippetContent(template)) return
+        if (_imeState.value.isFlypyComposing) {
+            typingController.resetComposing()
+        }
+        freshClipBannerJob?.cancel()
+        _imeState.update { it.copy(freshClipboardBannerItem = null) }
+        val curr = _imeState.value
+        val isPrivate = repository.settings.value.manualIncognitoMode ||
+            curr.isIncognitoMode ||
+            ImeLogic.isPasswordEditorInputType(curr.currentInputType)
+        val clip = if (isPrivate) "" else readSystemClipboardText()
+        val expanded = com.typefree.ime.data.SnippetMatcher.expandPhraseTemplate(
+            template = template,
+            clipboardText = clip,
+            incognito = isPrivate
+        )
+        if (expanded.text.isEmpty()) return
+        val leftOffset = if (expanded.hasCursorMarker) expanded.rightPart.length else 0
+        commitTextWithCursorOffset(
+            text = expanded.text,
+            cursorLeftOffset = leftOffset,
+            recordUndo = true,
+            markManualEdit = true,
+            playFeedback = true
+        )
+        val lang = AppStrings.resolveLang(repository.settings.value.appLanguage)
+        showQuickActionToast(AppStrings.pick(lang, "✓ 已插入常用语", "✓ Inserted phrase", "✓ 已插入常用語"))
     }
 
     override fun currentEditorFieldId(): Int = currentEditorFieldId
@@ -1616,6 +1938,8 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
             typingController.onPanelSwitched()
         }
         voiceController.stopRecordingOnTabSwitchOrWindowHidden()
+        textEditPanelController.reset()
+        textEditOpenedDirectlyFromTopBar = false
         freshClipBannerJob?.cancel()
         _imeState.update { prev ->
             prev.copy(
@@ -1623,6 +1947,11 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
                 isExpressionPanelOpen = false,
                 isToolPanelOpen = false,
                 isToolPanelHeightExpanded = false,
+                isInlineResizeActive = false,
+                inlineResizeStageHeightDp = 0,
+                inlineResizeEntryFrameHeightDp = 0,
+                isToolPanelTextEditExpanded = false,
+                isTextEditSelectionMode = false,
                 freshClipboardBannerItem = null,
                 voicePhase = if (prev.voicePhase is VoicePhase.Recording) VoicePhase.Idle else prev.voicePhase,
                 isStylePickerExpanded = false,
@@ -1647,6 +1976,8 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
             typingController.onPanelSwitched()
         }
         voiceController.stopRecordingOnTabSwitchOrWindowHidden()
+        textEditPanelController.reset()
+        textEditOpenedDirectlyFromTopBar = false
         _imeState.update { prev ->
             prev.copy(
                 isExpressionPanelOpen = true,
@@ -1654,6 +1985,11 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
                 isClipboardOpen = false,
                 isToolPanelOpen = false,
                 isToolPanelHeightExpanded = false,
+                isInlineResizeActive = false,
+                inlineResizeStageHeightDp = 0,
+                inlineResizeEntryFrameHeightDp = 0,
+                isToolPanelTextEditExpanded = false,
+                isTextEditSelectionMode = false,
                 voicePhase = if (prev.voicePhase is VoicePhase.Recording) VoicePhase.Idle else prev.voicePhase,
                 isStylePickerExpanded = false,
                 isPunctuationStripOpen = false
@@ -1781,6 +2117,8 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
     private fun toggleToolPanel() {
         performKeyFeedback(strong = false)
         val willOpen = !_imeState.value.isToolPanelOpen
+        textEditPanelController.reset()
+        textEditOpenedDirectlyFromTopBar = false
         if (willOpen) {
             if (_imeState.value.isFlypyComposing) {
                 typingController.resetComposing()
@@ -1792,9 +2130,14 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
         _imeState.update { prev ->
             prev.copy(
                 isToolPanelOpen = willOpen,
-                isToolPanelHeightExpanded = if (willOpen) prev.isToolPanelHeightExpanded else false,
-                isToolPanelSchemeExpanded = if (willOpen) prev.isToolPanelSchemeExpanded else false,
-                isToolPanelDoublePinyinSubOpen = if (willOpen) prev.isToolPanelDoublePinyinSubOpen else false,
+                isToolPanelHeightExpanded = false,
+                isInlineResizeActive = false,
+                inlineResizeStageHeightDp = 0,
+                inlineResizeEntryFrameHeightDp = 0,
+                isToolPanelSchemeExpanded = false,
+                isToolPanelDoublePinyinSubOpen = false,
+                isToolPanelTextEditExpanded = false,
+                isTextEditSelectionMode = false,
                 isClipboardOpen = false,
                 isExpressionPanelOpen = false,
                 voicePhase = if (willOpen && prev.voicePhase is VoicePhase.Recording) VoicePhase.Idle else prev.voicePhase,
@@ -1806,43 +2149,164 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
 
     private fun toggleToolPanelHeight() {
         performKeyFeedback(strong = false)
+        textEditPanelController.reset()
+        textEditOpenedDirectlyFromTopBar = false
         _imeState.update {
             val next = !it.isToolPanelHeightExpanded
             it.copy(
                 isToolPanelHeightExpanded = next,
                 isToolPanelSchemeExpanded = false,
-                isToolPanelDoublePinyinSubOpen = false
+                isToolPanelDoublePinyinSubOpen = false,
+                isToolPanelTextEditExpanded = false,
+                isTextEditSelectionMode = false
             )
         }
     }
 
     private fun toggleToolPanelScheme() {
         performKeyFeedback(strong = false)
+        textEditPanelController.reset()
+        textEditOpenedDirectlyFromTopBar = false
         _imeState.update {
             val next = !it.isToolPanelSchemeExpanded
             it.copy(
                 isToolPanelSchemeExpanded = next,
                 isToolPanelDoublePinyinSubOpen = false,
-                isToolPanelHeightExpanded = false
+                isToolPanelHeightExpanded = false,
+                isToolPanelTextEditExpanded = false,
+                isTextEditSelectionMode = false
             )
         }
     }
 
     private fun toggleToolPanelDoublePinyinSub() {
         performKeyFeedback(strong = false)
+        textEditPanelController.reset()
+        textEditOpenedDirectlyFromTopBar = false
         _imeState.update {
             it.copy(
                 isToolPanelSchemeExpanded = true,
                 isToolPanelDoublePinyinSubOpen = !it.isToolPanelDoublePinyinSubOpen,
-                isToolPanelHeightExpanded = false
+                isToolPanelHeightExpanded = false,
+                isToolPanelTextEditExpanded = false,
+                isTextEditSelectionMode = false
             )
         }
+    }
+
+    private fun toggleToolPanelTextEdit() {
+        performKeyFeedback(strong = false)
+        val curr = _imeState.value
+        val currentlyOpen = curr.isToolPanelOpen && curr.isToolPanelTextEditExpanded
+        if (currentlyOpen) {
+            val closeEntirePanel = textEditOpenedDirectlyFromTopBar
+            textEditPanelController.reset()
+            textEditOpenedDirectlyFromTopBar = false
+            _imeState.update {
+                it.copy(
+                    isToolPanelOpen = !closeEntirePanel,
+                    isToolPanelTextEditExpanded = false,
+                    isTextEditSelectionMode = false
+                )
+            }
+            return
+        }
+
+        textEditOpenedDirectlyFromTopBar = !curr.isToolPanelOpen
+        if (curr.isFlypyComposing) {
+            typingController.flushFlypyComposing()
+        } else {
+            typingController.onPanelSwitched()
+        }
+        voiceController.stopRecordingOnTabSwitchOrWindowHidden()
+        textEditPanelController.reset()
+        val initialSelectedCount = textEditPanelController.currentSelectedCharCount(currentInputConnection)
+        _imeState.update { prev ->
+            prev.copy(
+                isToolPanelOpen = true,
+                isToolPanelHeightExpanded = false,
+                isInlineResizeActive = false,
+                inlineResizeStageHeightDp = 0,
+                inlineResizeEntryFrameHeightDp = 0,
+                isToolPanelSchemeExpanded = false,
+                isToolPanelDoublePinyinSubOpen = false,
+                isToolPanelTextEditExpanded = true,
+                isTextEditSelectionMode = false,
+                textEditSelectedCharCount = initialSelectedCount,
+                isClipboardOpen = false,
+                isExpressionPanelOpen = false,
+                voicePhase = if (prev.voicePhase is VoicePhase.Recording) VoicePhase.Idle else prev.voicePhase,
+                isStylePickerExpanded = false,
+                isPunctuationStripOpen = false
+            )
+        }
+    }
+
+    private fun executeTextEditCommand(command: TextEditPanelCommand) {
+        if (_imeState.value.isFlypyComposing) {
+            typingController.flushFlypyComposing()
+        }
+        when (command) {
+            TextEditPanelCommand.MOVE_LEFT,
+            TextEditPanelCommand.MOVE_RIGHT,
+            TextEditPanelCommand.MOVE_UP,
+            TextEditPanelCommand.MOVE_DOWN,
+            TextEditPanelCommand.BACKSPACE -> performTieredHaptic(HapticTier.CURSOR_TICK)
+            TextEditPanelCommand.CLEAR_ALL,
+            TextEditPanelCommand.CUT,
+            TextEditPanelCommand.SELECT_ALL -> performTieredHaptic(HapticTier.GESTURE_CONFIRM)
+            else -> performKeyFeedback(strong = false)
+        }
+        val lang = AppStrings.resolveLang(repository.settings.value.appLanguage)
+        val result = textEditPanelController.execute(
+            command = command,
+            ic = currentInputConnection,
+            lang = lang,
+            readClipboardText = ::readSystemClipboardText,
+            onCommitFallbackPaste = { clipText ->
+                commitDirectText(
+                    text = clipText,
+                    recordUndo = true,
+                    markManualEdit = true,
+                    playFeedback = false
+                )
+            },
+            onNativePasteSucceeded = {
+                recordManualEditTouch()
+                syncCurrentEditorText()
+            },
+            onCutOrDelete = {
+                recordManualEditTouch()
+                syncCurrentEditorText()
+            },
+            onClipboardMutated = {
+                syncSystemClipboardIfNeeded(allowFreshBanner = false)
+            },
+            onFallbackUndo = {
+                if (undoStack.isNotEmpty() || _imeState.value.undoSnapshot != null) {
+                    performUndo()
+                    true
+                } else {
+                    false
+                }
+            },
+            onClearAll = {
+                clearCurrentInputBox()
+            }
+        )
+        _imeState.update {
+            it.copy(
+                isTextEditSelectionMode = result.isSelectionMode,
+                textEditSelectedCharCount = result.selectedCharCount
+            )
+        }
+        result.toastMessage?.takeIf { it.isNotBlank() }?.let(::showQuickActionToast)
     }
 
     private fun selectKeyboardHeightLevel(level: Int) {
         val clamped = level.coerceIn(KeyboardMetrics.MIN_LEVEL, KeyboardMetrics.MAX_LEVEL)
         performKeyFeedback(strong = false)
-        repository.updateSettings { it.copy(keyboardHeightLevel = clamped) }
+        repository.updateSettings { it.copy(keyboardHeightLevel = clamped, keyboardHeightScale = -1f) }
         _imeState.update { it.copy(activeHeightLevel = clamped) }
         requestRefreshImeInsets()
     }
@@ -1897,6 +2361,7 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
         repository.updateSettings {
             it.copy(
                 keyboardHeightLevel = KeyboardMetrics.DEFAULT_LEVEL,
+                keyboardHeightScale = -1f,
                 keyboardLiftLevel = KeyboardMetrics.DEFAULT_LIFT_LEVEL,
                 keyboardBottomLiftDp = KeyboardMetrics.DEFAULT_BOTTOM_LIFT_DP,
                 candidateFontScale = CandidateFontScale.STANDARD
@@ -1908,6 +2373,185 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
                 activeLiftLevel = KeyboardMetrics.DEFAULT_LIFT_LEVEL,
                 activeBottomLiftDp = KeyboardMetrics.DEFAULT_BOTTOM_LIFT_DP,
                 activeCandidateFontScale = CandidateFontScale.STANDARD
+            )
+        }
+        requestRefreshImeInsets()
+    }
+
+    private fun isCompactLandscapeViewportNow(): Boolean {
+        val cfg = resources.configuration
+        return KeyboardMetrics.isCompactLandscapeViewport(
+            isLandscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE,
+            screenHeightDp = cfg.screenHeightDp
+        )
+    }
+
+    private fun openTopBarAdjust() {
+        if (_imeState.value.isInlineResizeActive) {
+            cancelInlineKeyboardResize()
+            return
+        }
+        if (isCompactLandscapeViewportNow()) {
+            performKeyFeedback(strong = false)
+            _imeState.update {
+                val reopenAdjust = !it.isToolPanelOpen || !it.isToolPanelHeightExpanded
+                it.copy(
+                    isToolPanelOpen = reopenAdjust,
+                    isToolPanelHeightExpanded = reopenAdjust,
+                    isToolPanelSchemeExpanded = false,
+                    isToolPanelDoublePinyinSubOpen = false,
+                    isToolPanelTextEditExpanded = false,
+                    isTextEditSelectionMode = false,
+                    isClipboardOpen = false,
+                    isExpressionPanelOpen = false
+                )
+            }
+            return
+        }
+        enterInlineKeyboardResize()
+    }
+
+    private fun enterInlineKeyboardResize() {
+        val cfg = resources.configuration
+        val isLandscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val screenWidthDp = cfg.screenWidthDp
+        val screenHeightDp = cfg.screenHeightDp
+        val systemFontScale = cfg.fontScale
+        if (KeyboardMetrics.isCompactLandscapeViewport(isLandscape, screenHeightDp)) {
+            // Compact landscape keeps the classic adjust sub-panel and never enters drag overlay
+            toggleToolPanelHeight()
+            return
+        }
+        val settingsSnap = repository.settings.value
+        val currentScale = settingsSnap.resolvedHeightScale()
+        val currentLiftDp = settingsSnap.resolvedBottomLiftDp()
+        val entryMetrics = KeyboardMetrics.fromSettings(
+            settings = settingsSnap,
+            isLandscape = isLandscape,
+            screenWidthDp = screenWidthDp,
+            systemFontScale = systemFontScale,
+            screenHeightDp = screenHeightDp
+        )
+        val stageHeightDp = KeyboardMetrics.maxInlineResizeStageHeightDp(
+            isLandscape = isLandscape,
+            showNumberRow = settingsSnap.qwertyShowNumberRow,
+            candidateFontScale = settingsSnap.candidateFontScale,
+            screenWidthDp = screenWidthDp,
+            systemFontScale = systemFontScale,
+            screenHeightDp = screenHeightDp
+        ).coerceAtLeast(kotlin.math.round(entryMetrics.frameHeight.value).toInt())
+
+        performKeyFeedback(strong = false)
+        textEditPanelController.reset()
+        textEditOpenedDirectlyFromTopBar = false
+        typingController.resetComposing()
+        _imeState.update {
+            it.copy(
+                tabMode = KeyboardTabMode.QWERTY,
+                voiceSubPanel = VoiceSubPanel.NONE,
+                isToolPanelOpen = false,
+                isToolPanelHeightExpanded = false,
+                isToolPanelSchemeExpanded = false,
+                isToolPanelDoublePinyinSubOpen = false,
+                isToolPanelTextEditExpanded = false,
+                isTextEditSelectionMode = false,
+                isClipboardOpen = false,
+                isExpressionPanelOpen = false,
+                isStylePickerExpanded = false,
+                isPunctuationStripOpen = false,
+                isFlypyCandidateSheetExpanded = false,
+                isInlineResizeActive = true,
+                inlineResizePreviewHeightScale = currentScale,
+                inlineResizePreviewBottomLiftDp = currentLiftDp,
+                inlineResizeStageHeightDp = stageHeightDp,
+                inlineResizeEntryFrameHeightDp = kotlin.math.round(entryMetrics.frameHeight.value).toInt()
+            )
+        }
+        requestRefreshImeInsets()
+    }
+
+    private fun updateInlineResizePreview(heightScale: Float, bottomLiftDp: Int) {
+        if (!_imeState.value.isInlineResizeActive) return
+        val clampedScale = KeyboardMetrics.clampHeightScale(heightScale)
+        val clampedLift = bottomLiftDp.coerceIn(
+            KeyboardMetrics.MIN_BOTTOM_LIFT_DP,
+            KeyboardMetrics.MAX_BOTTOM_LIFT_DP
+        )
+        _imeState.update { prev ->
+            if (!prev.isInlineResizeActive) prev
+            else if (
+                kotlin.math.abs(prev.inlineResizePreviewHeightScale - clampedScale) < 0.0005f &&
+                prev.inlineResizePreviewBottomLiftDp == clampedLift
+            ) {
+                prev
+            } else {
+                prev.copy(
+                    inlineResizePreviewHeightScale = clampedScale,
+                    inlineResizePreviewBottomLiftDp = clampedLift
+                )
+            }
+        }
+    }
+
+    private fun resetInlineResizePreview() {
+        if (!_imeState.value.isInlineResizeActive) return
+        _imeState.update {
+            if (!it.isInlineResizeActive) it
+            else it.copy(
+                inlineResizePreviewHeightScale = KeyboardMetrics.DEFAULT_HEIGHT_SCALE,
+                inlineResizePreviewBottomLiftDp = KeyboardMetrics.DEFAULT_BOTTOM_LIFT_DP
+            )
+        }
+    }
+
+    private fun cancelInlineKeyboardResize() {
+        if (!_imeState.value.isInlineResizeActive) return
+        performKeyFeedback(strong = false)
+        val settingsSnap = repository.settings.value
+        _imeState.update {
+            it.copy(
+                isInlineResizeActive = false,
+                inlineResizePreviewHeightScale = settingsSnap.resolvedHeightScale(),
+                inlineResizePreviewBottomLiftDp = settingsSnap.resolvedBottomLiftDp(),
+                inlineResizeStageHeightDp = 0,
+                inlineResizeEntryFrameHeightDp = 0
+            )
+        }
+        requestRefreshImeInsets()
+    }
+
+    private fun confirmInlineKeyboardResize() {
+        val snap = _imeState.value
+        if (!snap.isInlineResizeActive) return
+        val finalScale = KeyboardMetrics.clampHeightScale(snap.inlineResizePreviewHeightScale)
+        val finalLift = snap.inlineResizePreviewBottomLiftDp.coerceIn(
+            KeyboardMetrics.MIN_BOTTOM_LIFT_DP,
+            KeyboardMetrics.MAX_BOTTOM_LIFT_DP
+        )
+        val nearestLevel = KeyboardMetrics.nearestLevelForScale(finalScale)
+        val nearestLiftLevel = (finalLift / 8).coerceIn(
+            KeyboardMetrics.MIN_LIFT_LEVEL,
+            KeyboardMetrics.MAX_LIFT_LEVEL
+        )
+        performKeyFeedback(strong = true)
+        repository.updateSettings {
+            it.copy(
+                keyboardHeightScale = finalScale,
+                keyboardHeightLevel = nearestLevel,
+                keyboardLiftLevel = nearestLiftLevel,
+                keyboardBottomLiftDp = finalLift
+            )
+        }
+        _imeState.update {
+            it.copy(
+                activeHeightLevel = nearestLevel,
+                activeLiftLevel = nearestLiftLevel,
+                activeBottomLiftDp = finalLift,
+                isInlineResizeActive = false,
+                inlineResizePreviewHeightScale = finalScale,
+                inlineResizePreviewBottomLiftDp = finalLift,
+                inlineResizeStageHeightDp = 0,
+                inlineResizeEntryFrameHeightDp = 0
             )
         }
         requestRefreshImeInsets()
@@ -1956,7 +2600,6 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
             it.copy(
                 inputScheme = scheme,
                 doublePinyinLayout = dpLayout,
-                flypyEnabled = true,
                 lastQwertyIsChinese = true
             )
         }
@@ -2080,25 +2723,41 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
     private fun saveUserPhraseAsync(word: String, code: String) {
         val cleanWord = word.trim()
         val cleanCode = code.trim().lowercase()
-        if (cleanWord.isEmpty() || cleanCode.isEmpty()) return
+        if (cleanWord.isEmpty()) return
+        val isCmdLike = cleanWord.startsWith("\$cmd(", ignoreCase = true) ||
+            cleanWord.startsWith("\$ddcmd(", ignoreCase = true) ||
+            cleanWord.contains('\t')
+        if (cleanCode.isEmpty() && !isCmdLike) return
         serviceScope.launch(Dispatchers.IO) {
             val dm = TypeFreeApp.instance.rimeDataManager
             val schemaId = dm.activeSchemaProfile.schemaId.ifBlank { "flypy" }
             val result = runCatching {
-                dm.getUserPhraseEditor(schemaId).addPhrase(cleanWord, cleanCode, isTopPinned = false)
-                val sharedUserFile = File(dm.sharedDir, "${schemaId}_user.txt")
-                if (sharedUserFile.isFile) {
-                    runCatching {
-                        dm.userDir.mkdirs()
-                        sharedUserFile.copyTo(File(dm.userDir, "${schemaId}_user.txt"), overwrite = true)
+                val cmdParsed = dm.tryUpsertDirectCommandFromPhraseInput(cleanWord, cleanCode, schemaId)
+                when (cmdParsed) {
+                    is com.typefree.core.ime.enhancer.DdcmdParseResult.Accepted -> {
+                        "✓ 已解析为直通模板：${cmdParsed.command.label} · ${cmdParsed.command.code}"
+                    }
+                    is com.typefree.core.ime.enhancer.DdcmdParseResult.Rejected -> {
+                        throw IllegalArgumentException(cmdParsed.reason)
+                    }
+                    null -> {
+                        dm.getUserPhraseEditor(schemaId).addPhrase(cleanWord, cleanCode, isTopPinned = false)
+                        val sharedUserFile = File(dm.sharedDir, "${schemaId}_user.txt")
+                        if (sharedUserFile.isFile) {
+                            runCatching {
+                                dm.userDir.mkdirs()
+                                sharedUserFile.copyTo(File(dm.userDir, "${schemaId}_user.txt"), overwrite = true)
+                            }
+                        }
+                        dm.reloadActiveEnhancedSchemaSync(schemaId)
+                        "✓ 已存入个人词：$cleanWord · $cleanCode"
                     }
                 }
-                dm.reloadActiveEnhancedSchemaSync(schemaId)
             }
             withContext(Dispatchers.Main) {
                 if (result.isSuccess) {
                     typingController.codetableEnhancedEngine?.reloadUserDictWordsCache(schemaId)
-                    showQuickActionToast("✓ 已存入个人词：$cleanWord · $cleanCode")
+                    showQuickActionToast(result.getOrThrow())
                 } else {
                     showQuickActionToast("保存个人词失败：${result.exceptionOrNull()?.message ?: "未知错误"}")
                 }
@@ -2136,6 +2795,8 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
                 when (cmd) {
                     DirectCommandType.OPEN_HELP_ME_WRITE ->
                         openHelpMeWriteFromCommand()
+                    DirectCommandType.OPEN_ASK_AI ->
+                        voiceController.openAskAiCardPanel()
                     DirectCommandType.TOGGLE_FULL_CODE_DICT -> {
                         val next = typingController.codetableEnhancedEngine
                             ?.subDictToggleManager
@@ -2157,7 +2818,21 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
                         _imeState.update { it.copy(singleCharModeEnabled = enabled) }
                         showQuickActionToast(if (enabled) "✓ 单字模式已开启 (odz)" else "✓ 单字模式已关闭 (odz)")
                     }
+                    DirectCommandType.OPEN_QUICK_ADD_WORD -> {
+                        typingController.togglePhraseRecording()
+                    }
+                    DirectCommandType.TRIGGER_DUAL_LOOKUP -> {
+                        typingController.codetableEnhancedEngine?.triggerDualLookup()
+                    }
                 }
+            },
+            onOpenUrl = { url ->
+                com.typefree.ime.ime.engine.AndroidDirectCommandUrlLauncher.openSafeUrl(
+                    context = this,
+                    rawUrl = url,
+                    onCopyFallback = ::copyTextToClipboard,
+                    onToast = ::showQuickActionToast
+                )
             },
             onAutoLearnEligibleCommit = { recordManualEditTouch() },
             onTextCommitted = { committedText, allowAutoLearn ->
@@ -2175,10 +2850,14 @@ class TypeFreeInputMethodService : ComposeInputMethodService(), ImeHostCallbacks
             briefIndex = dm.activeBriefIndex,
             reverseLookupMap = dm.activeReverseLookupMap,
             schemaDir = dm.sharedDir,
+            userDir = dm.userDir,
             clipboardReader = { readSystemClipboardText() },
             commitExecutor = executor,
             onToast = { msg -> showQuickActionToast(msg) },
             onOpenHelpMeWrite = { openHelpMeWriteFromCommand() },
+            onOpenAskAi = { voiceController.openAskAiCardPanel() },
+            onOpenQuickAddWord = { typingController.togglePhraseRecording() },
+            userDirectCommandRegistryOverride = TypeFreeApp.instance.userDirectCommandRegistry,
             onAsyncReloadSchema = { schemaId ->
                 serviceScope.launch(Dispatchers.IO) {
                     dm.rimeBridge.deploy(schemaId)

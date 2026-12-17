@@ -223,8 +223,10 @@ abstract class ComposeInputMethodService :
             navBarColorArgb
         }
         runCatching {
-            @Suppress("DEPRECATION")
-            softWindow.navigationBarColor = effectiveWindowBarColor
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                @Suppress("DEPRECATION")
+                softWindow.navigationBarColor = effectiveWindowBarColor
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 softWindow.isNavigationBarContrastEnforced = false
             }

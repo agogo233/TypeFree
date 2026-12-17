@@ -152,6 +152,17 @@ fun resolveCompletionBackendHintState(
             ),
             tone = CompletionHintTone.WARNING_AMBER
         )
+
+        else -> CompletionBackendHintState(
+            compactLabel = AppStrings.pick(lang, "未配置引擎", "Not Configured", "未設定引擎"),
+            detailedHint = AppStrings.pick(
+                lang,
+                "⚠️ 尚未配置云端补全模型或本机离线大脑，开启后暂无法触发",
+                "⚠️ No cloud or on-device completion model configured yet",
+                "⚠️ 尚未設定雲端補全模型或本機離線大腦，開啟後暫無法觸發"
+            ),
+            tone = CompletionHintTone.WARNING_AMBER
+        )
     }
 }
 

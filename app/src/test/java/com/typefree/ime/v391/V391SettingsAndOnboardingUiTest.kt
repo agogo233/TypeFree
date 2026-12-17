@@ -46,13 +46,13 @@ class V391SettingsAndOnboardingUiTest {
     @Test
     fun `KeyboardStudioV391Helper decouples key height scale and 0_to_56dp bottom lift while preserving legacy lift`() {
         assertEquals(
-            listOf(0, 8, 16, 24, 32, 40, 48, 56),
+            listOf(0, 12, 24, 36, 48, 56),
             KeyboardStudioV391Helper.BOTTOM_LIFT_STEP_OPTIONS_DP
         )
 
         val defaultSettings = AppSettings()
         assertFalse(KeyboardStudioV391Helper.isHeightOrBottomLiftCustomized(defaultSettings))
-        assertEquals(252.dp, KeyboardMetrics.fromSettings(defaultSettings, isLandscape = false).frameHeight)
+        assertEquals(305.dp, KeyboardMetrics.fromSettings(defaultSettings, isLandscape = false).frameHeight)
 
         // Legacy user upgrading with LIFT level 3 (24dp) and keyboardBottomLiftDp = -1:
         // Selecting Comfort (+2, 114%) MUST preserve the 24dp bottom cushion rather than zeroing it!
@@ -94,14 +94,14 @@ class V391SettingsAndOnboardingUiTest {
         assertEquals(56.dp, mCompactMaxXl.liftHeight)
         assertEquals(293.dp, mCompactMaxXl.frameHeight) // 52 + 185 + 56
 
-        // Reset restores exact 252dp standard state
+        // Reset restores default 108% + 36dp cushion state (42 + 227 + 36 = 305dp)
         val reset = KeyboardStudioV391Helper.resetHeightAndBottomLift(comfortPlus48)
         assertFalse(KeyboardStudioV391Helper.isHeightOrBottomLiftCustomized(reset))
-        assertEquals(0, reset.keyboardHeightLevel)
-        assertEquals(0, reset.keyboardBottomLiftDp)
-        assertEquals(0, reset.keyboardLiftLevel)
+        assertEquals(KeyboardMetrics.DEFAULT_LEVEL, reset.keyboardHeightLevel)
+        assertEquals(KeyboardMetrics.DEFAULT_BOTTOM_LIFT_DP, reset.keyboardBottomLiftDp)
+        assertEquals(KeyboardMetrics.DEFAULT_LIFT_LEVEL, reset.keyboardLiftLevel)
         assertEquals(KeyboardHeightMode.LIFT, reset.keyboardHeightMode)
-        assertEquals(252.dp, KeyboardMetrics.fromSettings(reset, isLandscape = false).frameHeight)
+        assertEquals(305.dp, KeyboardMetrics.fromSettings(reset, isLandscape = false).frameHeight)
     }
 
     @Test
@@ -110,7 +110,9 @@ class V391SettingsAndOnboardingUiTest {
         assertEquals("紧凑 88%", KeyboardStudioV391Helper.keyHeightOptionLabel(-2, AppLang.ZH_CN))
         assertEquals("偏低 94%", KeyboardStudioV391Helper.keyHeightOptionLabel(-1, AppLang.ZH_CN))
         assertEquals("标准 100%", KeyboardStudioV391Helper.keyHeightOptionLabel(0, AppLang.ZH_CN))
-        assertEquals("偏高 107%", KeyboardStudioV391Helper.keyHeightOptionLabel(1, AppLang.ZH_CN))
+        assertEquals("偏高 108%", KeyboardStudioV391Helper.keyHeightOptionLabel(1, AppLang.ZH_CN))
+        assertEquals("Tall 108%", KeyboardStudioV391Helper.keyHeightOptionLabel(1, AppLang.EN))
+        assertEquals("偏高 108%", KeyboardStudioV391Helper.keyHeightOptionLabel(1, AppLang.ZH_TW))
         assertEquals("舒适 114%", KeyboardStudioV391Helper.keyHeightOptionLabel(2, AppLang.ZH_CN))
         assertEquals("Standard 100%", KeyboardStudioV391Helper.keyHeightOptionLabel(0, AppLang.EN))
         assertEquals("舒適 114%", KeyboardStudioV391Helper.keyHeightOptionLabel(2, AppLang.ZH_TW))
@@ -160,9 +162,9 @@ class V391SettingsAndOnboardingUiTest {
         val summaryZh = KeyboardStudioV391Helper.formatLiveHeightSummary(sampleMetrics, AppLang.ZH_CN)
         val summaryEn = KeyboardStudioV391Helper.formatLiveHeightSummary(sampleMetrics, AppLang.EN)
         val summaryTw = KeyboardStudioV391Helper.formatLiveHeightSummary(sampleMetrics, AppLang.ZH_TW)
-        assertTrue(summaryZh.contains("287dp") && summaryZh.contains("46dp") && summaryZh.contains("225dp") && summaryZh.contains("16dp"))
-        assertTrue(summaryEn.contains("Total Height 287dp"))
-        assertTrue(summaryTw.contains("即時總高度 287dp"))
+        assertTrue(summaryZh.contains("289dp") && summaryZh.contains("46dp") && summaryZh.contains("227dp") && summaryZh.contains("16dp"))
+        assertTrue(summaryEn.contains("Total Height 289dp"))
+        assertTrue(summaryTw.contains("即時總高度 289dp"))
     }
 
     @Test

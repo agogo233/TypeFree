@@ -952,4 +952,142 @@ class CodetableEnhancerQaSuiteTest {
         )
         assertTrue("Real quick_symbols.yaml must have >= 36 entries", quickTrie.size >= 36)
     }
+
+    @Test
+    fun `QA-SYMBOL-TRIE-EDITOR-ACTION-01 serializes and reparses editor_action semicolon bindings`() {
+        val entries = SymbolTrie.defaultXiaoheEntries().map { entry ->
+            if (entry.key == "n") {
+                com.typefree.core.ime.overlay.OverlaySymbolEntry(
+                    key = "n",
+                    displayText = SymbolTrie.formatEditorActionDisplay(com.typefree.core.ime.coordinator.SafeEditorAction.END),
+                    label = "出括号",
+                    action = CommitAction.EditorAction(com.typefree.core.ime.coordinator.SafeEditorAction.END)
+                )
+            } else {
+                entry
+            }
+        }
+        val trie = SymbolTrie(entries = entries)
+        val yaml = trie.serializeQuickSymbolsYaml()
+        assertTrue(yaml.contains("""n: { type: "editor_action", editorAction: "END", label: "出括号" }"""))
+
+        val reparsed = SymbolTrie.parseQuickSymbolsYaml(yaml)
+        val candN = reparsed.collectCandidates("n").firstOrNull()
+        assertNotNull("Expected ;n candidate after YAML round-trip", candN)
+        assertEquals(
+            CommitAction.EditorAction(com.typefree.core.ime.coordinator.SafeEditorAction.END),
+            candN!!.action
+        )
+        assertEquals("⇥End", candN.displayText)
+        assertEquals(CommitAction.UndoLastCommit, reparsed.collectCandidates("i").first().action)
+        assertEquals(CommitAction.RepeatLastCommit, reparsed.collectCandidates("f").first().action)
+        assertEquals("\u3000", reparsed.collectCandidates("b").first().commitText)
+    }
+
+    @Test
+    fun `QA-CUSTOM-DATE-FORMAT-01 custom date pattern common phrase ranks first for orq and slash rq with day stepping`() {
+        val fixedZone = java.time.ZoneId.of("Asia/Shanghai")
+        val fixedNowMs = java.time.ZonedDateTime.of(2026, 12, 12, 14, 35, 9, 0, fixedZone).toInstant().toEpochMilli()
+
+        // 1. Direct expander checks: custom pattern, invalid pattern fallback, and dateOffsetDays
+        val customFmt = com.typefree.core.ime.enhancer.SnippetTemplateExpander.expand(
+            template = "{{date:yyyy/MM/dd}} {{date:MM.dd E}} {{time:HH:mm:ss}}",
+            nowMillis = fixedNowMs,
+            zoneId = fixedZone
+        )
+        assertEquals("2026/12/12 12.12 周六 14:35:09", customFmt.text)
+
+        val shifted = com.typefree.core.ime.enhancer.SnippetTemplateExpander.expand(
+            template = "{{date:yyyyMMdd}}",
+            nowMillis = fixedNowMs,
+            zoneId = fixedZone,
+            dateOffsetDays = -1
+        )
+        assertEquals("20261211", shifted.text)
+
+        val invalidSafe = com.typefree.core.ime.enhancer.SnippetTemplateExpander.expand(
+            template = "{{date:invalid_%%%_pattern}}",
+            nowMillis = fixedNowMs,
+            zoneId = fixedZone
+        )
+        assertEquals("{{date:invalid_%%%_pattern}}", invalidSafe.text)
+
+        // 2. Cross-platform Common Phrase (`/orq` and `/rq`) ranks #1 ahead of built-in date candidates
+        //    AND displays live stepped date when calling adjustOrqDateOffset(-1 / +1)
+        val coord = TypeFreeKeyCoordinator(
+            profile = SchemaProfile.defaultXiaoheFlypy(),
+            rimePort = InMemoryTableRimePort(emptyMap()),
+            directCommandEngine = DirectCommandEngine(zoneId = fixedZone)
+        )
+        coord.updateSlashSnippets(
+            listOf(
+                com.typefree.core.ime.coordinator.SlashSnippetEntry(
+                    code = "orq",
+                    title = "斜杠日期",
+                    content = "{{date:yyyy/MM/dd}}"
+                ),
+                com.typefree.core.ime.coordinator.SlashSnippetEntry(
+                    code = "rq",
+                    title = "紧凑日期",
+                    content = "{{date:yyyyMMdd}}"
+                )
+            )
+        )
+
+        coord.onCharKey('o', fixedNowMs)
+        coord.onCharKey('r', fixedNowMs)
+        val orqOut = coord.onCharKey('q', fixedNowMs) as CoordinatorKeyOutcome.Consumed
+        assertEquals("2026/12/12", orqOut.ui.candidates[0].displayText)
+        assertEquals("2026/12/12", orqOut.ui.candidates[0].commitText)
+        assertEquals("斜杠日期", orqOut.ui.candidates[0].codeHint)
+        assertTrue("Built-in CN date should remain as fallback", orqOut.ui.candidates.any { it.commitText == "2026年12月12日" })
+
+        val steppedBack = coord.adjustOrqDateOffset(-1, fixedNowMs)
+        assertEquals("2026/12/11", steppedBack.candidates[0].displayText)
+        assertEquals("2026/12/11", steppedBack.candidates[0].commitText)
+        assertTrue(steppedBack.candidates.any { it.commitText == "2026年12月11日" })
+        coord.reset()
+
+        // 3. Universal `/rq` also puts Common Phrase at #1 and steps with adjustOrqDateOffset(+1)
+        coord.onCharKey('/', fixedNowMs)
+        coord.onCharKey('r', fixedNowMs)
+        val slashRq = coord.onCharKey('q', fixedNowMs) as CoordinatorKeyOutcome.Consumed
+        assertEquals("20261212", slashRq.ui.candidates[0].displayText)
+        assertEquals("20261212", slashRq.ui.candidates[0].commitText)
+        assertEquals("紧凑日期", slashRq.ui.candidates[0].codeHint)
+
+        val slashNext = coord.adjustOrqDateOffset(1, fixedNowMs)
+        assertEquals("20261213", slashNext.candidates[0].displayText)
+        assertEquals("20261213", slashNext.candidates[0].commitText)
+    }
+
+    @Test
+    fun `29_semicolon_overlay_surfaces_semicolon_first_for_space_tap_and_double_tap`() {
+        val port = InMemoryTableRimePort(emptyMap())
+        val coord = TypeFreeKeyCoordinator(
+            profile = SchemaProfile.defaultXiaoheFlypy(),
+            rimePort = port
+        )
+
+        // 1. Enter `;` overlay in Chinese punctuation mode -> Candidate #1 is `；`
+        val entered = coord.onCharKey(';') as CoordinatorKeyOutcome.Consumed
+        assertEquals("；", entered.ui.candidates.firstOrNull()?.commitText)
+        assertTrue(entered.ui.candidates.any { it.commitText == "：“" })
+
+        // 2. Space immediately commits `；`
+        val spaceOut = coord.onSpace() as CoordinatorKeyOutcome.Commit
+        assertEquals(CommitAction.PlainText("；"), spaceOut.action)
+
+        // 3. Double-tap `;;` commits `；`
+        coord.onCharKey(';')
+        val doubleOut = coord.onCharKey(';') as CoordinatorKeyOutcome.Commit
+        assertEquals(CommitAction.PlainText("；"), doubleOut.action)
+
+        // 4. ASCII punctuation mode: `;` + Space and `;;` commit half-width `;`
+        port.setOption("ascii_punct", true)
+        val asciiEntered = coord.onCharKey(';') as CoordinatorKeyOutcome.Consumed
+        assertEquals(";", asciiEntered.ui.candidates.firstOrNull()?.commitText)
+        val asciiSpace = coord.onSpace() as CoordinatorKeyOutcome.Commit
+        assertEquals(CommitAction.PlainText(";"), asciiSpace.action)
+    }
 }

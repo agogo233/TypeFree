@@ -3,7 +3,20 @@
 
 cmake_minimum_required(VERSION 3.22.1)
 
+if(POLICY CMP0091)
+  cmake_policy(SET CMP0091 NEW)
+endif()
+set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
+
+if(WIN32 AND NOT MINGW AND NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "MSVC runtime library" FORCE)
+endif()
+
 project(typefree_rime VERSION 2.7.0 LANGUAGES C CXX)
+
+if(MSVC)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "MSVC runtime library" FORCE)
+endif()
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,16 +26,31 @@ if(ANDROID)
   add_link_options("LINKER:--build-id=none" "LINKER:--strip-debug" "LINKER:--gc-sections")
 elseif(APPLE)
   set(CMAKE_MACOSX_RPATH ON)
+elseif(MSVC)
+  add_compile_options(
+    "$<$<COMPILE_LANG_AND_ID:C,MSVC>:/utf-8>"
+    "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/utf-8;/Zc:__cplusplus>"
+  )
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()
 
 # Ensure upstream librime & dependencies are fetched before configuring subdirectories
 if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/librime/CMakeLists.txt")
-  message(STATUS "Fetching upstream librime & dependencies via fetch_librime_deps.sh...")
-  execute_process(
-    COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/fetch_librime_deps.sh"
-    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-    RESULT_VARIABLE FETCH_RES
-  )
+  if(WIN32 AND NOT MINGW)
+    message(STATUS "Fetching upstream librime & dependencies via fetch_librime_deps.ps1...")
+    execute_process(
+      COMMAND powershell -NoProfile -ExecutionPolicy Bypass -File "${CMAKE_CURRENT_SOURCE_DIR}/fetch_librime_deps.ps1"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+      RESULT_VARIABLE FETCH_RES
+    )
+  else()
+    message(STATUS "Fetching upstream librime & dependencies via fetch_librime_deps.sh...")
+    execute_process(
+      COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/fetch_librime_deps.sh"
+      WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+      RESULT_VARIABLE FETCH_RES
+    )
+  endif()
   if(NOT FETCH_RES EQUAL 0)
     message(FATAL_ERROR "Failed to fetch upstream librime dependencies")
   endif()
@@ -40,30 +68,38 @@ set(WITH_GFLAGS OFF CACHE BOOL "Use gflags" FORCE)
 set(WITH_GTEST OFF CACHE BOOL "Use googletest" FORCE)
 set(WITH_UNWIND none CACHE STRING "unwind driver" FORCE)
 add_subdirectory(librime/deps/glog)
-target_compile_options(
-  glog_internal PRIVATE "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
+if(NOT MSVC)
+  target_compile_options(
+    glog_internal PRIVATE "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
+endif()
 
+set(YAML_MSVC_SHARED_RT OFF CACHE BOOL "" FORCE)
+set(YAML_CPP_BUILD_CONTRIB OFF CACHE BOOL "" FORCE)
 set(YAML_CPP_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 set(YAML_CPP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(YAML_CPP_INSTALL OFF CACHE BOOL "" FORCE)
 add_subdirectory(librime/deps/yaml-cpp)
 
+set(SNAPPY_MSVC_STATIC_RUNTIME ON CACHE BOOL "" FORCE)
 set(SNAPPY_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(SNAPPY_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
 set(SNAPPY_INSTALL OFF CACHE BOOL "" FORCE)
 add_subdirectory(snappy)
 
-set(HAVE_SNAPPY TRUE)
+set(HAVE_SNAPPY TRUE CACHE BOOL "" FORCE)
 set(LEVELDB_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LEVELDB_BUILD_BENCHMARKS OFF CACHE BOOL "" FORCE)
 set(LEVELDB_INSTALL OFF CACHE BOOL "" FORCE)
 add_subdirectory(librime/deps/leveldb)
 
+set(ENABLE_TOOLS OFF CACHE BOOL "" FORCE)
 add_subdirectory(librime/deps/marisa-trie)
-target_compile_options(
-  marisa PRIVATE "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
+if(NOT MSVC)
+  target_compile_options(
+    marisa PRIVATE "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
+endif()
 
-set(LIBMARISA marisa)
+set(LIBMARISA marisa CACHE FILEPATH "" FORCE)
 set(USE_SYSTEM_MARISA ON CACHE BOOL "" FORCE)
 set(BUILD_DOCUMENTATION OFF CACHE BOOL "" FORCE)
 add_subdirectory(librime/deps/opencc)
@@ -72,18 +108,26 @@ include(OpenccWorkarounds)
 set(X11Keysym "${CMAKE_SOURCE_DIR}/librime/include")
 include_directories("${X11Keysym}")
 
-# Build upstream librime (librime.so) + plugins (librime-lua.so, librime-octagram.so, librime-predict.so)
+# Build upstream librime (librime.so / librime.dylib / rime.dll) + merged plugins
 include(Rime)
 
 find_package(Opencc REQUIRED)
 if(ANDROID)
   find_library(ANDROID_LOG_LIB log)
+elseif(DEFINED JNI_INCLUDE_DIRS)
+  message(STATUS "Using explicit JNI_INCLUDE_DIRS: ${JNI_INCLUDE_DIRS}")
 else()
   find_package(JNI COMPONENTS JVM REQUIRED)
 endif()
 
-# Build thin JNI bridge (librime_jni.so / librime_jni.dylib) over librime C API (rime_get_api())
+# Build thin JNI bridge (librime_jni.so / librime_jni.dylib / rime_jni.dll) over librime C API (rime_get_api())
 add_library(rime_jni SHARED rime_jni.cpp)
+if(WIN32 AND NOT MINGW)
+  target_compile_definitions(rime_jni PRIVATE RIME_IMPORTS)
+endif()
+if(TYPEFREE_ENABLE_OCTAGRAM)
+  target_compile_definitions(rime_jni PRIVATE TYPEFREE_ENABLE_OCTAGRAM=1)
+endif()
 target_include_directories(rime_jni PRIVATE
   "${CMAKE_BINARY_DIR}/librime/src"
   "${CMAKE_SOURCE_DIR}/librime/src"
@@ -100,5 +144,39 @@ if(APPLE)
     BUILD_RPATH "@loader_path"
     INSTALL_RPATH "@loader_path"
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+  )
+elseif(MINGW)
+  set_target_properties(rime rime_jni PROPERTIES
+    PREFIX ""
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+  )
+  target_link_options(rime PRIVATE
+    -Wl,--gc-sections
+    -static
+    -static-libgcc
+    -static-libstdc++
+    -Wl,-Bstatic -lstdc++ -lwinpthread
+  )
+  target_link_options(rime_jni PRIVATE
+    -Wl,--kill-at,--gc-sections
+    -static
+    -static-libgcc
+    -static-libstdc++
+    -Wl,-Bstatic -lstdc++ -lwinpthread
+  )
+elseif(WIN32)
+  set_target_properties(rime rime_jni PROPERTIES
+    PREFIX ""
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}"
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+    LIBRARY_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+    ARCHIVE_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
   )
 endif()

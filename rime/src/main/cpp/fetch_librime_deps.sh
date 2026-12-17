@@ -28,7 +28,16 @@ fetch_github_tarball() {
     local repo="$1"
     local sha="$2"
     local dest="$3"
-    if [ -f "$dest/CMakeLists.txt" ] || [ -d "$dest/lua5.4" ]; then
+    local marker="$dest/.typefree_sha"
+    local need_refresh="false"
+    if [ "$repo" = "lotem/librime-octagram" ]; then
+        if [ ! -f "$marker" ] || [ "$(cat "$marker" 2>/dev/null || true)" != "$sha" ]; then
+            need_refresh="true"
+        elif [ -f "$dest/LICENSE" ] && grep -qi "GNU GENERAL PUBLIC LICENSE" "$dest/LICENSE"; then
+            need_refresh="true"
+        fi
+    fi
+    if [ "$need_refresh" = "false" ] && { [ -f "$dest/CMakeLists.txt" ] || [ -d "$dest/lua5.4" ]; }; then
         echo "[skip] $dest already populated"
         return 0
     fi
@@ -36,6 +45,7 @@ fetch_github_tarball() {
     rm -rf "$dest"
     mkdir -p "$dest"
     curl -sL "https://codeload.github.com/${repo}/tar.gz/${sha}" | tar -xz -C "$dest" --strip-components=1
+    printf '%s\n' "$sha" > "$marker"
 }
 
 fetch_github_tarball "rime/librime" "56737cd29a4d393a104a2098ece3697aa2810465" "$CPP_DIR/librime"
@@ -47,7 +57,7 @@ fetch_github_tarball "BYVoid/OpenCC" "025f371dc76b598d77384fbdab90c937471844d8" 
 fetch_github_tarball "google/snappy" "9c28114a38866f6deeaa826db918293bc28ae410" "$CPP_DIR/snappy"
 fetch_github_tarball "hchunhui/librime-lua" "6da5d6cedb853380ed1b5b9b6979cb1a9c028353" "$CPP_DIR/librime-lua"
 fetch_github_tarball "hchunhui/librime-lua" "9e5bb71db1544913f8005dadc3df8439c00d08b7" "$CPP_DIR/librime-lua-deps"
-fetch_github_tarball "lotem/librime-octagram" "bd12863f45fbbd5c7db06d5ec8be8987b10253bf" "$CPP_DIR/librime-octagram"
+fetch_github_tarball "lotem/librime-octagram" "57d18b9f58e5284bd891d559f6bdd16cf60341e9" "$CPP_DIR/librime-octagram"
 fetch_github_tarball "rime/librime-predict" "67c2881914a0242fc14ec7d6877782771b75800c" "$CPP_DIR/librime-predict"
 
 BOOST_VER="1.92.0"
@@ -109,8 +119,8 @@ replace_once(
 )
 replace_once(
     os.path.join(cpp_dir, "librime-octagram/CMakeLists.txt"),
-    "add_subdirectory(tools)",
-    "if(NOT ANDROID)\n  add_subdirectory(tools)\nendif()"
+    'option(BUILD_TOOLS "Build tools" ON)',
+    'option(BUILD_TOOLS "Build tools" OFF)'
 )
 replace_once(
     os.path.join(cpp_dir, "librime-predict/CMakeLists.txt"),

@@ -6,9 +6,9 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,43 +21,46 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -72,15 +75,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.typefree.core.ime.enhancer.DdcmdCompatibilityParser
+import com.typefree.core.ime.enhancer.DdcmdParseResult
 import com.typefree.core.ime.enhancer.DirectCommandEngine
+import com.typefree.core.ime.enhancer.PinyinTypoCorrectionCatalog
 import com.typefree.core.ime.enhancer.ShadowDictManager
+import com.typefree.core.ime.enhancer.UserDbPrunePreview
+import com.typefree.core.ime.enhancer.UserDbPruneScanner
 import com.typefree.core.ime.importer.CustomUserPhraseFileEditor
 import com.typefree.core.ime.importer.SubDictToggleManager
 import com.typefree.core.ime.profile.SchemaArchetype
@@ -90,10 +96,8 @@ import com.typefree.ime.TypeFreeApp
 import com.typefree.ime.data.AppRepository
 import com.typefree.ime.data.AppSettings
 import com.typefree.ime.data.CandidateFontScale
-import com.typefree.ime.data.DefaultPresets
 import com.typefree.ime.data.InputScheme
 import com.typefree.ime.data.KeyboardHeightMode
-import com.typefree.ime.data.KeycapBadgeMode
 import com.typefree.ime.data.SnippetEntry
 import com.typefree.ime.data.SnippetMatcher
 import com.typefree.ime.data.SpaceLongPressAction
@@ -109,12 +113,27 @@ import com.typefree.ime.ime.engine.RimeDataManager
 import com.typefree.ime.ime.engine.RimeDeploymentState
 import com.typefree.ime.ime.flypy.FlypyDictionary
 import com.typefree.ime.ui.AppDestinations
+import com.typefree.ime.ui.components.AlignedOptionTile
+import com.typefree.ime.ui.components.AlignedSelectionGrid
 import com.typefree.ime.ui.components.ContinuousRoundedCornerShape
+import com.typefree.ime.ui.components.MochiGroupedCard
+import com.typefree.ime.ui.components.SmoothDisclosure
 import com.typefree.ime.ui.components.SpringSegmentedControl
 import com.typefree.ime.ui.components.TypeFreeIcons
+import com.typefree.ime.ui.components.TypeFreeSwitch
+import com.typefree.ime.ui.search.LocalSettingsSearchController
+import com.typefree.ime.ui.search.SettingAnchorId
+import com.typefree.ime.ui.search.SettingsExpandSectionIds
+import com.typefree.ime.ui.search.SettingsSearchIconButton
+import com.typefree.ime.ui.search.settingSearchAnchor
 import com.typefree.ime.ui.theme.TypeFreeAmber
 import com.typefree.ime.ui.theme.TypeFreeEmerald
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.nio.charset.StandardCharsets
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -209,16 +228,8 @@ private fun formatCustomSchemaBadgeLabel(
     }
 }
 
-private fun compactKeycapBadgeModeLabel(mode: KeycapBadgeMode, lang: AppLang): String {
-    return when (mode) {
-        KeycapBadgeMode.SWIPE_UP -> AppStrings.pick(lang, "上滑角标", "Swipe-Up", "上滑角標")
-        KeycapBadgeMode.LONG_PRESS -> AppStrings.pick(lang, "长按角标", "Long-Press", "長按角標")
-        KeycapBadgeMode.NONE -> AppStrings.pick(lang, "隐藏角标", "Hidden", "隱藏角標")
-    }
-}
-
 internal object KeyboardStudioV391Helper {
-    val BOTTOM_LIFT_STEP_OPTIONS_DP: List<Int> = listOf(0, 8, 16, 24, 32, 40, 48, 56)
+    val BOTTOM_LIFT_STEP_OPTIONS_DP: List<Int> = listOf(0, 12, 24, 36, 48, 56)
 
     fun applyKeyHeightLevel(current: AppSettings, level: Int): AppSettings {
         val clampedLevel = level.coerceIn(KeyboardMetrics.MIN_LEVEL, KeyboardMetrics.MAX_LEVEL)
@@ -229,6 +240,7 @@ internal object KeyboardStudioV391Helper {
         )
         return current.copy(
             keyboardHeightLevel = clampedLevel,
+            keyboardHeightScale = -1f,
             keyboardHeightMode = if (clampedLevel == KeyboardMetrics.DEFAULT_LEVEL) {
                 KeyboardHeightMode.LIFT
             } else {
@@ -262,6 +274,7 @@ internal object KeyboardStudioV391Helper {
     fun resetHeightAndBottomLift(current: AppSettings): AppSettings {
         return current.copy(
             keyboardHeightLevel = KeyboardMetrics.DEFAULT_LEVEL,
+            keyboardHeightScale = -1f,
             keyboardHeightMode = KeyboardHeightMode.LIFT,
             keyboardLiftLevel = KeyboardMetrics.DEFAULT_LIFT_LEVEL,
             keyboardBottomLiftDp = KeyboardMetrics.DEFAULT_BOTTOM_LIFT_DP
@@ -269,7 +282,7 @@ internal object KeyboardStudioV391Helper {
     }
 
     fun isHeightOrBottomLiftCustomized(settings: AppSettings): Boolean {
-        return settings.keyboardHeightLevel != KeyboardMetrics.DEFAULT_LEVEL ||
+        return kotlin.math.abs(settings.resolvedHeightScale() - KeyboardMetrics.DEFAULT_HEIGHT_SCALE) > 0.005f ||
             settings.resolvedBottomLiftDp() != KeyboardMetrics.DEFAULT_BOTTOM_LIFT_DP
     }
 
@@ -278,7 +291,7 @@ internal object KeyboardStudioV391Helper {
             -2 -> AppStrings.pick(lang, "紧凑 88%", "Compact 88%", "緊湊 88%")
             -1 -> AppStrings.pick(lang, "偏低 94%", "Low 94%", "偏低 94%")
             0 -> AppStrings.pick(lang, "标准 100%", "Standard 100%", "標準 100%")
-            1 -> AppStrings.pick(lang, "偏高 107%", "Tall 107%", "偏高 107%")
+            1 -> AppStrings.pick(lang, "偏高 108%", "Tall 108%", "偏高 108%")
             2 -> AppStrings.pick(lang, "舒适 114%", "Comfort 114%", "舒適 114%")
             else -> AppStrings.pick(lang, "标准 100%", "Standard 100%", "標準 100%")
         }
@@ -406,6 +419,7 @@ fun KeyboardStudioScreen(
             initialSubTab.coerceIn(AppDestinations.SUBTAB_KB_SCHEME, AppDestinations.SUBTAB_KB_DICT)
         )
     }
+    var gestureInitialModeTab by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(initialSubTab) {
         val coerced = initialSubTab.coerceIn(AppDestinations.SUBTAB_KB_SCHEME, AppDestinations.SUBTAB_KB_DICT)
         if (activeSubTab != coerced) activeSubTab = coerced
@@ -419,6 +433,9 @@ fun KeyboardStudioScreen(
 
     fun selectSubTab(idx: Int) {
         val coerced = idx.coerceIn(AppDestinations.SUBTAB_KB_SCHEME, AppDestinations.SUBTAB_KB_DICT)
+        if (coerced != AppDestinations.SUBTAB_KB_GESTURE) {
+            gestureInitialModeTab = 0
+        }
         activeSubTab = coerced
         onSubTabChanged?.invoke(coerced)
     }
@@ -443,7 +460,7 @@ fun KeyboardStudioScreen(
             )
             else -> AppStrings.inputSchemeLabel(settings.inputScheme, appLang, settings.doublePinyinLayout)
         }
-        if (!settings.lastQwertyIsChinese || !settings.flypyEnabled) {
+        if (!settings.lastQwertyIsChinese) {
             if (activeSubTab == AppDestinations.SUBTAB_KB_DICT) {
                 "$activeChineseLabel · ${AppStrings.pick(appLang, "英文态", "EN", "英文態")}"
             } else {
@@ -473,31 +490,42 @@ fun KeyboardStudioScreen(
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.ExtraBold
                 )
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                Row(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = schemeDisplayBadge,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    Surface(
+                        modifier = Modifier.weight(1f, fill = false),
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                    ) {
+                        Text(
+                            text = schemeDisplayBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                    SettingsSearchIconButton()
                 }
             }
 
             SpringSegmentedControl(
                 options = listOf(
-                    tr("方案与布局", "Layouts", "方案與佈局"),
-                    tr("手势与短语", "Gestures", "手勢與短語"),
-                    tr("词库管理", "Dictionaries", "詞庫管理")
+                    tr("方案", "Schemes", "方案"),
+                    tr("按键", "Keys", "按鍵"),
+                    tr("词库", "Dicts", "詞庫")
                 ),
                 selectedIndex = activeSubTab,
-                onSelect = ::selectSubTab,
+                onSelect = { idx ->
+                    gestureInitialModeTab = 0
+                    selectSubTab(idx)
+                },
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -518,15 +546,14 @@ fun KeyboardStudioScreen(
                         installedCustomSchemas = installedCustomSchemas,
                         activeCustomSchemaId = activeCustomSchemaId,
                         activeProfile = activeProfile,
-                        onSelectEnglishQwerty = {
-                            repository.updateSettings { it.copy(lastQwertyIsChinese = false) }
+                        onToggleEnglishQwerty = {
+                            repository.updateSettings { it.copy(lastQwertyIsChinese = !it.lastQwertyIsChinese) }
                         },
                         onSwitchScheme = { nextScheme ->
                             repository.updateSettings {
                                 it.copy(
                                     inputScheme = nextScheme,
-                                    lastQwertyIsChinese = true,
-                                    flypyEnabled = true
+                                    lastQwertyIsChinese = true
                                 )
                             }
                             scope.launch(Dispatchers.IO) {
@@ -548,8 +575,7 @@ fun KeyboardStudioScreen(
                             repository.updateSettings {
                                 it.copy(
                                     inputScheme = InputScheme.RIME_CUSTOM,
-                                    lastQwertyIsChinese = true,
-                                    flypyEnabled = true
+                                    lastQwertyIsChinese = true
                                 )
                             }
                         },
@@ -561,7 +587,8 @@ fun KeyboardStudioScreen(
                     KeyboardGestureAndSnippetsPane(
                         repository = repository,
                         settings = settings,
-                        activeSchemaId = activeProfile.schemaId.ifBlank { "flypy" }
+                        activeSchemaId = activeProfile.schemaId.ifBlank { "flypy" },
+                        initialModeTab = gestureInitialModeTab
                     )
                 }
 
@@ -571,7 +598,11 @@ fun KeyboardStudioScreen(
                         settings = settings,
                         isolationKind = isolationKind,
                         activeProfile = activeProfile,
-                        rimeDeployState = rimeDeployState
+                        rimeDeployState = rimeDeployState,
+                        onGoToQuickSymbols = {
+                            gestureInitialModeTab = 2
+                            selectSubTab(AppDestinations.SUBTAB_KB_GESTURE)
+                        }
                     )
                 }
             }
@@ -579,7 +610,7 @@ fun KeyboardStudioScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun KeyboardSchemeAndLayoutPane(
     repository: AppRepository,
@@ -590,1281 +621,1695 @@ private fun KeyboardSchemeAndLayoutPane(
     installedCustomSchemas: List<RimeDataManager.InstalledCustomSchema>,
     activeCustomSchemaId: String,
     activeProfile: SchemaProfile,
-    onSelectEnglishQwerty: () -> Unit,
+    onToggleEnglishQwerty: () -> Unit,
     onSwitchScheme: (InputScheme) -> Unit,
     onSelectCustomSchema: (String) -> Unit,
     onGoToDictTab: () -> Unit
 ) {
     val appLang = LocalAppLanguage.current
+    val dpScope = rememberCoroutineScope()
     var showCheatSheetDialog by remember { mutableStateOf(false) }
-    val isEnglishQwertyActive = !settings.lastQwertyIsChinese || !settings.flypyEnabled
+    var showDoublePinyinSheet by remember { mutableStateOf(false) }
+    var showCodetableSchemaSheet by remember { mutableStateOf(false) }
+    var showPinyinTypoRulesSheet by remember { mutableStateOf(false) }
+    val isEnglishQwertyActive = !settings.lastQwertyIsChinese
 
-    val customChipTitle = remember(hasCustomImported, customSchemaName, activeProfile, activeCustomSchemaId, appLang) {
-        when {
-            hasCustomImported && (!customSchemaName.isNullOrBlank() || activeProfile.displayName.isNotBlank()) ->
-                formatCustomSchemaChipLabel(
-                    schemaId = activeCustomSchemaId,
-                    rawDisplayName = customSchemaName?.takeIf { it.isNotBlank() } ?: activeProfile.displayName,
-                    lang = appLang
-                )
-            else -> AppStrings.pick(appLang, "五笔 / 虎码 / 自定义", "Wubi / Custom Rime", "五筆 / 虎碼 / 自訂")
+    // 模糊音与全拼纠错共享防抖状态
+    var draftFuzzyCfg by remember { mutableStateOf(settings.fuzzyPinyinConfig) }
+    var lastPersistedFuzzyCfg by remember { mutableStateOf(settings.fuzzyPinyinConfig) }
+    var lastDeployedFuzzyCfg by remember { mutableStateOf(settings.fuzzyPinyinConfig) }
+    var draftTypoCorrection by remember { mutableStateOf(settings.pinyinTypoCorrectionEnabled) }
+    var lastPersistedTypoCorrection by remember { mutableStateOf(settings.pinyinTypoCorrectionEnabled) }
+    var lastDeployedTypoCorrection by remember { mutableStateOf(settings.pinyinTypoCorrectionEnabled) }
+    val settingsTypoDisabledRuleIds = settings.safePinyinTypoDisabledRuleIds()
+    var draftTypoDisabledRuleIds by remember { mutableStateOf(settingsTypoDisabledRuleIds) }
+    var lastPersistedTypoDisabledRuleIds by remember { mutableStateOf(settingsTypoDisabledRuleIds) }
+    var lastDeployedTypoDisabledRuleIds by remember { mutableStateOf(settingsTypoDisabledRuleIds) }
+    val fuzzyCfg = draftFuzzyCfg
+
+    LaunchedEffect(
+        settings.fuzzyPinyinConfig,
+        settings.pinyinTypoCorrectionEnabled,
+        settingsTypoDisabledRuleIds
+    ) {
+        if (settings.fuzzyPinyinConfig != lastPersistedFuzzyCfg) {
+            draftFuzzyCfg = settings.fuzzyPinyinConfig
+            lastPersistedFuzzyCfg = settings.fuzzyPinyinConfig
+        }
+        if (settings.pinyinTypoCorrectionEnabled != lastPersistedTypoCorrection) {
+            draftTypoCorrection = settings.pinyinTypoCorrectionEnabled
+            lastPersistedTypoCorrection = settings.pinyinTypoCorrectionEnabled
+        }
+        if (settingsTypoDisabledRuleIds != lastPersistedTypoDisabledRuleIds) {
+            draftTypoDisabledRuleIds = settingsTypoDisabledRuleIds
+            lastPersistedTypoDisabledRuleIds = settingsTypoDisabledRuleIds
         }
     }
+
+    LaunchedEffect(draftFuzzyCfg, draftTypoCorrection, draftTypoDisabledRuleIds) {
+        if (draftFuzzyCfg != lastPersistedFuzzyCfg ||
+            draftTypoCorrection != lastPersistedTypoCorrection ||
+            draftTypoDisabledRuleIds != lastPersistedTypoDisabledRuleIds
+        ) {
+            kotlinx.coroutines.delay(250L)
+            val toSave = draftFuzzyCfg
+            val toSaveTypo = draftTypoCorrection
+            val toSaveDisabled = PinyinTypoCorrectionCatalog.normalizeRuleIds(draftTypoDisabledRuleIds)
+            kotlinx.coroutines.withContext(Dispatchers.IO) {
+                repository.updateSettings {
+                    it.copy(
+                        fuzzyPinyinConfig = toSave,
+                        pinyinTypoCorrectionEnabled = toSaveTypo,
+                        pinyinTypoDisabledRuleIds = toSaveDisabled.takeIf { ids -> ids.isNotEmpty() }
+                    )
+                }
+            }
+            lastPersistedFuzzyCfg = toSave
+            lastPersistedTypoCorrection = toSaveTypo
+            lastPersistedTypoDisabledRuleIds = toSaveDisabled
+        }
+        if (draftFuzzyCfg != lastDeployedFuzzyCfg ||
+            draftTypoCorrection != lastDeployedTypoCorrection ||
+            draftTypoDisabledRuleIds != lastDeployedTypoDisabledRuleIds
+        ) {
+            kotlinx.coroutines.delay(1500L)
+            val toDeploy = draftFuzzyCfg
+            val toDeployTypo = draftTypoCorrection
+            val toDeployDisabled = PinyinTypoCorrectionCatalog.normalizeRuleIds(draftTypoDisabledRuleIds)
+            lastDeployedFuzzyCfg = toDeploy
+            lastDeployedTypoCorrection = toDeployTypo
+            lastDeployedTypoDisabledRuleIds = toDeployDisabled
+            TypeFreeApp.instance.scheduleFuzzyPinyinRebuild(toDeploy, toDeployTypo, toDeployDisabled)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            val finalCfg = draftFuzzyCfg
+            val finalTypo = draftTypoCorrection
+            val finalDisabled = PinyinTypoCorrectionCatalog.normalizeRuleIds(draftTypoDisabledRuleIds)
+            if (finalCfg != lastPersistedFuzzyCfg ||
+                finalTypo != lastPersistedTypoCorrection ||
+                finalDisabled != lastPersistedTypoDisabledRuleIds
+            ) {
+                repository.updateSettings {
+                    it.copy(
+                        fuzzyPinyinConfig = finalCfg,
+                        pinyinTypoCorrectionEnabled = finalTypo,
+                        pinyinTypoDisabledRuleIds = finalDisabled.takeIf { ids -> ids.isNotEmpty() }
+                    )
+                }
+            }
+            if (finalCfg != lastDeployedFuzzyCfg ||
+                finalTypo != lastDeployedTypoCorrection ||
+                finalDisabled != lastDeployedTypoDisabledRuleIds
+            ) {
+                TypeFreeApp.instance.scheduleFuzzyPinyinRebuild(finalCfg, finalTypo, finalDisabled)
+            }
+        }
+    }
+
+    fun applyNextFuzzyConfig(nextCfg: com.typefree.ime.data.FuzzyPinyinConfig) {
+        draftFuzzyCfg = nextCfg
+    }
+
+    val hideBuiltinFlypyTable = !BuildConfig.USE_PRIVATE_DICT &&
+        (installedCustomSchemas.any { it.schemaId == "flypy" } || settings.inputScheme != InputScheme.FLYPY_TABLE)
+    val dpShort = AppStrings.doublePinyinLayoutShortLabel(settings.doublePinyinLayout, appLang)
+    val isPinyinSelected = !isEnglishQwertyActive && settings.inputScheme == InputScheme.RIME_PINYIN
+    val isT9Selected = !isEnglishQwertyActive && settings.inputScheme == InputScheme.RIME_T9_PINYIN
+    val isDoublePinyinSelected = !isEnglishQwertyActive && settings.inputScheme == InputScheme.RIME_DOUBLE_PINYIN_FLYPY
+    val isCodetableSelected = !isEnglishQwertyActive &&
+        (settings.inputScheme == InputScheme.FLYPY_TABLE || settings.inputScheme == InputScheme.RIME_CUSTOM)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 卡片 1：输入方案与专属设置（严格按方案隔离）
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+        // 卡片 1：打字方案（2×2 单选网格 + 纯英文切换胶囊 + 手势速查）
+        MochiGroupedCard(
+            modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_INPUT_SCHEME, cornerRadius = 20.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                Text(
+                    text = tr("打字方案", "Typing Scheme", "打字方案"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = tr("输入方案与专属设置", "Bilingual / Rime Input Scheme", "輸入方案與專屬設定"),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = tr(
-                                "仅显示当前激活方案的专属开关，互不干扰",
-                                "Configure Chinese Rime / Shuangpin / Codetable schemes alongside English QWERTY",
-                                "僅顯示目前啟用方案的專屬開關，互不干擾"
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    TextButton(
-                        onClick = { showCheatSheetDialog = true },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = when (isolationKind) {
-                                SchemeIsolationKind.XIAOHE_YINXING -> tr("小鹤手势速查", "Cheat Sheet", "小鶴手勢速查")
-                                SchemeIsolationKind.CUSTOM_CODETABLE -> tr("码表手势速查", "Cheat Sheet", "碼表手勢速查")
-                                SchemeIsolationKind.PINYIN_OR_DOUBLE_PINYIN -> tr("拼音手势速查", "Cheat Sheet", "拼音手勢速查")
-                            },
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
-                }
-
-                // 顶部方案选择器（English QWERTY + 内置方案 + 所有已安装的自定义/预设方案）
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    FilterChip(
-                        selected = isEnglishQwertyActive,
-                        onClick = onSelectEnglishQwerty,
-                        label = {
-                            Text(
-                                text = tr("英文键盘", "English", "英文鍵盤"),
-                                fontSize = 12.sp,
-                                fontWeight = if (isEnglishQwertyActive) FontWeight.Bold else FontWeight.Medium
-                            )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    )
-
-                    val hideBuiltinFlypyTable = !BuildConfig.USE_PRIVATE_DICT &&
-                        (installedCustomSchemas.any { it.schemaId == "flypy" } || settings.inputScheme != InputScheme.FLYPY_TABLE)
-
-                    val dpShort = AppStrings.doublePinyinLayoutShortLabel(settings.doublePinyinLayout, appLang)
-                    val builtinItems = buildList {
-                        add(InputScheme.RIME_PINYIN to tr("全拼", "Full Pinyin", "全拼"))
-                        add(InputScheme.RIME_T9_PINYIN to tr("九键拼音", "9-Key T9", "九鍵拼音"))
-                        add(InputScheme.RIME_DOUBLE_PINYIN_FLYPY to tr("双拼 · $dpShort", "Shuangpin · $dpShort", "雙拼 · $dpShort"))
-                        if (!hideBuiltinFlypyTable) {
-                            add(InputScheme.FLYPY_TABLE to tr("小鹤音形", "Flypy 4-Code", "小鶴音形"))
-                        }
-                    }
-
-                    builtinItems.forEach { (scheme, label) ->
-                        val selected = !isEnglishQwertyActive && settings.inputScheme == scheme
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSwitchScheme(scheme) },
-                            label = {
-                                Text(
-                                    text = label,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            )
-                        )
-                    }
-
-                    if (installedCustomSchemas.isNotEmpty()) {
-                        installedCustomSchemas.forEach { customItem ->
-                            val selected = !isEnglishQwertyActive && (
-                                (settings.inputScheme == InputScheme.RIME_CUSTOM && activeCustomSchemaId == customItem.schemaId) ||
-                                    (customItem.schemaId == "flypy" && settings.inputScheme == InputScheme.FLYPY_TABLE)
-                                )
-                            val chipLabel = formatCustomSchemaChipLabel(
-                                schemaId = customItem.schemaId,
-                                rawDisplayName = customItem.displayName,
-                                lang = appLang
-                            )
-                            FilterChip(
-                                selected = selected,
-                                onClick = { onSelectCustomSchema(customItem.schemaId) },
-                                label = {
-                                    Text(
-                                        text = chipLabel,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                )
-                            )
-                        }
-                    } else {
-                        val selected = !isEnglishQwertyActive && settings.inputScheme == InputScheme.RIME_CUSTOM
-                        FilterChip(
-                            selected = selected,
-                            onClick = { onSwitchScheme(InputScheme.RIME_CUSTOM) },
-                            label = {
-                                Text(
-                                    text = customChipTitle,
-                                    fontSize = 12.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                            )
-                        )
-                    }
-                }
-
-                if (!isEnglishQwertyActive && settings.inputScheme == InputScheme.RIME_DOUBLE_PINYIN_FLYPY) {
-                    val dpScope = rememberCoroutineScope()
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = tr("双拼键位方案", "Shuangpin Layout", "雙拼鍵位方案"),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = if (settings.doublePinyinLayout.usesSemicolonKey) {
-                                        tr("中文态自动补 L 右侧「;」键（27 键）", "Auto ';' key on Row 2 in Chinese (27-key)", "中文態自動補 L 右側「;」鍵（27 鍵）")
-                                    } else {
-                                        tr("标准 26 键排布 · 共用雾凇词库", "Standard 26-key · Shared Rime Ice lexicon", "標準 26 鍵排佈 · 共用霧凇詞庫")
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (settings.doublePinyinLayout.usesSemicolonKey) TypeFreeEmerald else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                com.typefree.ime.data.DoublePinyinLayout.entries.forEach { layout ->
-                                    val selectedDp = settings.doublePinyinLayout == layout
-                                    val baseLabel = AppStrings.doublePinyinLayoutLabel(layout, appLang)
-                                    val chipLabel = if (layout.usesSemicolonKey) "$baseLabel (;)" else baseLabel
-                                    FilterChip(
-                                        selected = selectedDp,
-                                        onClick = {
-                                            repository.updateSettings {
-                                                it.copy(
-                                                    inputScheme = InputScheme.RIME_DOUBLE_PINYIN_FLYPY,
-                                                    doublePinyinLayout = layout,
-                                                    lastQwertyIsChinese = true,
-                                                    flypyEnabled = true
-                                                )
-                                            }
-                                            dpScope.launch(Dispatchers.IO) {
-                                                runCatching {
-                                                    TypeFreeApp.instance.rimeInputEngine.setInputScheme(
-                                                        InputScheme.RIME_DOUBLE_PINYIN_FLYPY,
-                                                        layout
-                                                    )
-                                                }
-                                            }
-                                        },
-                                        label = {
-                                            Text(
-                                                text = chipLabel,
-                                                fontSize = 12.sp,
-                                                fontWeight = if (selectedDp) FontWeight.Bold else FontWeight.Medium
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = TypeFreeEmerald,
-                                            selectedLabelColor = Color.White
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (isEnglishQwertyActive) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f)
-                    ) {
-                        Text(
-                            text = tr(
-                                "当前键盘处于纯英文输入模式 · 点击上方任意中文方案可切回中文",
-                                "Active: English QWERTY · Tap any Chinese scheme above or hold Space on keyboard to switch",
-                                "目前鍵盤處於純英文輸入模式 · 點擊上方任意中文方案可切回中文"
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
-
-                // 按激活方案动态显示专属区
-                when (isolationKind) {
-                    SchemeIsolationKind.XIAOHE_YINXING -> {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
-                            color = TypeFreeEmerald.copy(alpha = 0.10f)
-                        ) {
-                            Text(
-                                text = tr(
-                                    "当前方案：小鹤音形（四码定长）",
-                                    "Active Scheme: Flypy (4-Code Fixed)",
-                                    "目前方案：小鶴音形（四碼定長）"
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = TypeFreeEmerald,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                            )
-                        }
-
-                        PreferenceSwitchRow(
-                            title = tr(
-                                "四码 5 键底排（宽次选 ,）",
-                                "5-Key Bottom Row (Wide ',' 2nd Choice)",
-                                "四碼 5 鍵底排（寬次選 ,）"
-                            ),
-                            subtitle = KeyboardStudioV391Helper.fiveKeyBottomRowSubtitle(
-                                spaceLongPressAction = settings.spaceLongPressAction,
-                                lang = appLang
-                            ),
-                            checked = settings.codetableFiveKeyBottomRow,
-                            onCheckedChange = { enabled ->
-                                repository.updateSettings { it.copy(codetableFiveKeyBottomRow = enabled) }
-                            }
-                        )
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                        PreferenceSwitchRow(
-                            title = tr(
-                                "候选状态下「, / .」选第 2 / 第 3 候选",
-                                "Select 2nd / 3rd Candidate with ',' and '.'",
-                                "候選狀態下「, / .」選第 2 / 第 3 候選"
-                            ),
-                            subtitle = tr(
-                                "有重码时底排「,」上屏次选、「.」上屏三选；关闭则用逗号/句号顶字上屏",
-                                "When candidates are shown, ',' commits 2nd and '.' commits 3rd; when off, commits 1st + punctuation",
-                                "有重碼時底排「,」上屏次選、「.」上屏三選；關閉則用逗號/句號頂字上屏"
-                            ),
-                            checked = settings.flypyCommaPeriodQuickSelect,
-                            onCheckedChange = { enabled ->
-                                repository.updateSettings { it.copy(flypyCommaPeriodQuickSelect = enabled) }
-                            }
-                        )
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                        PreferenceSwitchRow(
-                            title = tr(
-                                "小鹤 o* 快捷指令",
-                                "Flypy 'o*' Quick Commands",
-                                "小鶴 o* 快捷指令"
-                            ),
-                            subtitle = tr(
-                                "支持 orq 日期星期、ouj 时间、ofi 反查、oqm 全码字、odz 单字、ovy/ojf/oai 等直通候选",
-                                "Enable direct commands like orq (date), ouj (time), ofi (reverse lookup), oqm, odz, ovy, ojf & oai",
-                                "支援 orq 日期星期、ouj 時間、ofi 反查、oqm 全碼字、odz 單字、ovy/ojf/oai 等直通候選"
-                            ),
-                            checked = settings.xiaoheDirectCommandsEnabled,
-                            onCheckedChange = { enabled ->
-                                repository.updateSettings { it.copy(xiaoheDirectCommandsEnabled = enabled) }
-                            }
-                        )
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                        PreferenceSwitchRow(
-                            title = tr(
-                                "空码二简逆切分",
-                                "Empty-Code 2-Brief Fallback Split",
-                                "空碼二簡逆切分"
-                            ),
-                            subtitle = tr(
-                                "4 码无精确匹配时自动按「2+(1~2)」切分为前段二简字词与后段候选，加速连打",
-                                "When a 4-letter code has no exact match, automatically split as 2+(1~2) brief words for continuous typing",
-                                "4 碼無精確比對時自動按「2+(1~2)」切分為前段二簡字詞與後段候選，加速連打"
-                            ),
-                            checked = settings.xiaoheReverseSplitEnabled,
-                            onCheckedChange = { enabled ->
-                                repository.updateSettings { it.copy(xiaoheReverseSplitEnabled = enabled) }
-                            }
-                        )
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                        val currentNatLimit = settings.xiaoheNaturalContinuationLimit
-                            .coerceIn(1, com.typefree.ime.data.MAX_NATURAL_CONTINUATION_LIMIT)
-                        PreferenceSwitchRow(
-                            title = tr(
-                                "空码多条原序顺延",
-                                "Empty-Code Prefix Continuation",
-                                "空碼多條原序順延"
-                            ),
-                            subtitle = tr(
-                                "空码时展示最多 ${currentNatLimit} 条更长编码顺延词（明文码表按原行序，预编译包按常用词频）",
-                                "Show up to $currentNatLimit longer prefix-matched words on empty codes in original table order",
-                                "空碼時顯示最多 ${currentNatLimit} 條更長編碼順延詞（明文碼表按原行序，預編譯包按常用詞頻）"
-                            ),
-                            checked = settings.xiaoheNaturalContinuationEnabled,
-                            onCheckedChange = { enabled ->
-                                repository.updateSettings { it.copy(xiaoheNaturalContinuationEnabled = enabled) }
-                            }
-                        )
-                        if (settings.xiaoheNaturalContinuationEnabled) {
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                com.typefree.ime.data.NATURAL_CONTINUATION_LIMIT_OPTIONS.forEach { count ->
-                                    val selected = currentNatLimit == count
-                                    FilterChip(
-                                        selected = selected,
-                                        onClick = {
-                                            repository.updateSettings {
-                                                it.copy(xiaoheNaturalContinuationLimit = count)
-                                            }
-                                        },
-                                        label = {
-                                            Text(
-                                                text = if (count == com.typefree.ime.data.DEFAULT_NATURAL_CONTINUATION_LIMIT) {
-                                                    tr("${count} 条 · 默认", "$count · Default", "${count} 條 · 預設")
-                                                } else {
-                                                    tr("${count} 条", "$count items", "${count} 條")
-                                                },
-                                                fontSize = 12.sp,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                    )
-                                }
-                            }
-                        }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                        PreferenceSwitchRow(
-                            title = tr(
-                                "L2 高频复现造词建议",
-                                "L2 Recurring Phrase Suggestions",
-                                "L2 高頻複現造詞建議"
-                            ),
-                            subtitle = tr(
-                                "仅在内存滑窗统计同一未收录 2~4 字词复现 ≥3 次时在候选条弹窗确认，绝不静默写盘",
-                                "Prompt to add an unlisted 2–4 char phrase only after it recurs ≥3 times in RAM — never writes silently",
-                                "僅在記憶體滑窗統計同一未收錄 2~4 字詞複現 ≥3 次時在候選條提示確認，絕不靜默寫入"
-                            ),
-                            checked = settings.phraseSuggestionL2Enabled,
-                            onCheckedChange = { enabled ->
-                                repository.updateSettings { it.copy(phraseSuggestionL2Enabled = enabled) }
-                            }
-                        )
-                    }
-
-                    SchemeIsolationKind.CUSTOM_CODETABLE -> {
-                        if (!hasCustomImported && installedCustomSchemas.isEmpty()) {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                color = TypeFreeAmber.copy(alpha = 0.12f),
-                                border = BorderStroke(1.dp, TypeFreeAmber.copy(alpha = 0.45f))
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = tr(
-                                            "尚未导入五笔 / 虎码等自定义方案包",
-                                            "No Wubi / Tiger / custom Rime schema installed yet",
-                                            "尚未匯入五筆 / 虎碼等自訂方案包"
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    TextButton(onClick = onGoToDictTab) {
-                                        Text(tr("去安装 →", "Install →", "去安裝 →"), fontWeight = FontWeight.Bold)
-                                    }
-                                }
-                            }
+                        modifier = Modifier
+                            .height(30.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = onToggleEnglishQwerty),
+                        shape = RoundedCornerShape(50),
+                        color = if (isEnglishQwertyActive) {
+                            TypeFreeEmerald
                         } else {
-                            val activeCustomDisplay = formatCustomSchemaChipLabel(
-                                schemaId = activeProfile.schemaId,
-                                rawDisplayName = customSchemaName ?: activeProfile.displayName,
-                                lang = appLang
-                            )
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                                color = TypeFreeEmerald.copy(alpha = 0.10f)
-                            ) {
-                                Text(
-                                    text = tr(
-                                        "当前码表方案：$activeCustomDisplay (${activeProfile.schemaId})",
-                                        "Active Codetable: $activeCustomDisplay (${activeProfile.schemaId})",
-                                        "目前碼表方案：$activeCustomDisplay (${activeProfile.schemaId})"
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = TypeFreeEmerald,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-
-                        PreferenceSwitchRow(
-                            title = tr(
-                                "四码 5 键底排（宽次选 ,）",
-                                "5-Key Bottom Row (Wide ',' 2nd Choice)",
-                                "四碼 5 鍵底排（寬次選 ,）"
-                            ),
-                            subtitle = KeyboardStudioV391Helper.fiveKeyBottomRowSubtitle(
-                                spaceLongPressAction = settings.spaceLongPressAction,
-                                lang = appLang
-                            ),
-                            checked = settings.codetableFiveKeyBottomRow,
-                            onCheckedChange = { enabled ->
-                                repository.updateSettings { it.copy(codetableFiveKeyBottomRow = enabled) }
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                        },
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (isEnglishQwertyActive) {
+                                TypeFreeEmerald
+                            } else {
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.32f)
                             }
                         )
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                        PreferenceSwitchRow(
-                            title = tr(
-                                "候选状态下「, / .」选第 2 / 第 3 候选",
-                                "Select 2nd / 3rd Candidate with ',' and '.'",
-                                "候選狀態下「, / .」選第 2 / 第 3 候選"
-                            ),
-                            subtitle = tr(
-                                "有重码时底排「,」上屏次选、「.」上屏三选；关闭则用逗号/句号顶字上屏",
-                                "When candidates are shown, ',' commits 2nd and '.' commits 3rd; when off, commits 1st + punctuation",
-                                "有重碼時底排「,」上屏次選、「.」上屏三選；關閉則用逗號/句號頂字上屏"
-                            ),
-                            checked = settings.flypyCommaPeriodQuickSelect,
-                            onCheckedChange = { enabled ->
-                                repository.updateSettings { it.copy(flypyCommaPeriodQuickSelect = enabled) }
-                            }
-                        )
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                        PreferenceSwitchRow(
-                            title = tr(
-                                "锁死码表原序",
-                                "Lock Original Codetable Order",
-                                "鎖死碼表原序"
-                            ),
-                            subtitle = tr(
-                                "保持码表文件原始候选排序，关闭动态调频以保护定长肌肉记忆",
-                                "Preserve static candidate ordering and disable dynamic frequency tuning to protect muscle memory",
-                                "保持碼表檔案原始候選排序，關閉動態調頻以保護定長肌肉記憶"
-                            ),
-                            checked = settings.fixedCandidateOrder ?: true,
-                            onCheckedChange = { fixed ->
-                                repository.updateSettings { it.copy(fixedCandidateOrder = fixed) }
-                            }
-                        )
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                        val customNatLimit = settings.xiaoheNaturalContinuationLimit
-                            .coerceIn(1, com.typefree.ime.data.MAX_NATURAL_CONTINUATION_LIMIT)
-                        PreferenceSwitchRow(
-                            title = tr(
-                                "空码多条原序顺延",
-                                "Empty-Code Prefix Continuation",
-                                "空碼多條原序順延"
-                            ),
-                            subtitle = tr(
-                                "无精确匹配时展示最多 ${customNatLimit} 条更长编码顺延词（明文码表按原行序，预编译包按常用词频）",
-                                "Show up to $customNatLimit longer prefix-matched words on empty codes in original table order",
-                                "無精確比對時顯示最多 ${customNatLimit} 條更長編碼順延詞（明文碼表按原行序，預編譯包按常用詞頻）"
-                            ),
-                            checked = settings.xiaoheNaturalContinuationEnabled,
-                            onCheckedChange = { enabled ->
-                                repository.updateSettings { it.copy(xiaoheNaturalContinuationEnabled = enabled) }
-                            }
-                        )
-                        if (settings.xiaoheNaturalContinuationEnabled) {
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                com.typefree.ime.data.NATURAL_CONTINUATION_LIMIT_OPTIONS.forEach { count ->
-                                    val selected = customNatLimit == count
-                                    FilterChip(
-                                        selected = selected,
-                                        onClick = {
-                                            repository.updateSettings {
-                                                it.copy(xiaoheNaturalContinuationLimit = count)
-                                            }
-                                        },
-                                        label = {
-                                            Text(
-                                                text = if (count == com.typefree.ime.data.DEFAULT_NATURAL_CONTINUATION_LIMIT) {
-                                                    tr("${count} 条 · 默认", "$count · Default", "${count} 條 · 預設")
-                                                } else {
-                                                    tr("${count} 条", "$count items", "${count} 條")
-                                                },
-                                                fontSize = 12.sp,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                    )
-                                }
-                            }
-                        }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                        PreferenceSwitchRow(
-                            title = tr(
-                                "L2 高频复现造词建议",
-                                "L2 Recurring Phrase Suggestions",
-                                "L2 高頻複現造詞建議"
-                            ),
-                            subtitle = tr(
-                                "仅内存滑窗统计复现 ≥3 次后提示录入用户词库，绝不静默写盘",
-                                "Suggest saving recurring phrases after ≥3 hits in RAM — never writes to disk without confirmation",
-                                "僅記憶體滑窗統計複現 ≥3 次後提示寫入使用者詞庫，絕不靜默寫入"
-                            ),
-                            checked = settings.phraseSuggestionL2Enabled,
-                            onCheckedChange = { enabled ->
-                                repository.updateSettings { it.copy(phraseSuggestionL2Enabled = enabled) }
-                            }
-                        )
-                    }
-
-                    SchemeIsolationKind.PINYIN_OR_DOUBLE_PINYIN -> {
-                        val pinyinLabel = AppStrings.inputSchemeLabel(
-                            settings.inputScheme,
-                            appLang,
-                            settings.doublePinyinLayout
-                        )
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = tr(
-                                    "当前拼音方案：$pinyinLabel",
-                                    "Active Pinyin Scheme: $pinyinLabel",
-                                    "目前拼音方案：$pinyinLabel"
-                                ),
+                                text = tr("纯英文", "EN Only", "純英文"),
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                fontWeight = if (isEnglishQwertyActive) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isEnglishQwertyActive) {
+                                    Color.White
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
-
-                        PreferenceSwitchRow(
-                            title = tr(
-                                "智能词频动态调频",
-                                "Dynamic Word Frequency Learning",
-                                "智慧詞頻動態調頻"
-                            ),
-                            subtitle = tr(
-                                "根据日常选词习惯自动提升常用词句权重，整句连打更顺手",
-                                "Boost frequently selected words and phrases automatically for smoother sentence input",
-                                "根據日常選詞習慣自動提升常用詞句權重，整句連打更順手"
-                            ),
-                            checked = !(settings.fixedCandidateOrder ?: false),
-                            onCheckedChange = { dynamicFreq ->
-                                repository.updateSettings { it.copy(fixedCandidateOrder = !dynamicFreq) }
-                            }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .height(30.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable { showCheatSheetDialog = true },
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.32f)
                         )
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                        PreferenceSwitchRow(
-                            title = tr(
-                                "智能下一词联想预测",
-                                "Smart Next-Word Prediction",
-                                "智慧下一詞聯想預測"
-                            ),
-                            subtitle = tr(
-                                "上屏中文词句后在候选条展示高概率后续词汇与常用搭配",
-                                "Suggest high-probability follow-up words and collocations after committing Chinese text",
-                                "上屏中文詞句後在候選條顯示高機率後續詞彙與常用搭配"
-                            ),
-                            checked = settings.predictionEnabled,
-                            onCheckedChange = { enabled ->
-                                repository.updateSettings { it.copy(predictionEnabled = enabled) }
-                            }
-                        )
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = tr("手势速查", "Cheat Sheet", "手勢速查"),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        // 卡片 2：通用打字键盘
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                val cardLang = LocalAppLanguage.current
-                Text(
-                    text = tr("通用打字键盘与英文智能输入", "General Typing & Smart English", "一般打字鍵盤與英文智慧輸入"),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-
-                PreferenceSwitchRow(
-                    title = tr("EN 英文句首与 I 自动大写", "English Smart Auto-Capitalization", "EN 英文句首與 I 自動大寫"),
-                    subtitle = tr(
-                        "在普通文本输入框首、换行后及「. / ! / ? 」后自动启用单次大写（自动跳过密码/网址/邮箱/代码框）",
-                        "Auto-enable one-shot Shift at the start of text fields, new lines, and after \". \", \"! \", or \"? \" (skips URLs, emails & code)",
-                        "在一般文字輸入框首、換行後及「. / ! / ? 」後自動啟用單次大寫（自動跳過密碼/網址/信箱/程式碼框）"
-                    ),
-                    checked = settings.englishAutoCap,
-                    onCheckedChange = { enabled ->
-                        repository.updateSettings { it.copy(englishAutoCap = enabled) }
-                    }
-                )
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                PreferenceSwitchRow(
-                    title = tr("EN 英文缩写与高频拼写纠错", "English Contractions & Typo Autocorrect", "EN 英文縮寫與高頻拼寫糾錯"),
-                    subtitle = tr(
-                        "空格自动补全 im→I'm、dont→don't、i→I 及 teh→the 等错词；误改后紧按一次退格立即还原",
-                        "Auto-fix contractions (im→I'm, dont→don't, i→I) & common typos (teh→the) on Space; press Backspace once to undo immediately",
-                        "空白鍵自動補全 im→I'm、dont→don't、i→I 及 teh→the 等錯詞；誤改後緊按一次退格立即還原"
-                    ),
-                    checked = settings.englishAutoCorrect,
-                    onCheckedChange = { enabled ->
-                        repository.updateSettings { it.copy(englishAutoCorrect = enabled) }
-                    }
-                )
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                PreferenceSwitchRow(
-                    title = tr("EN 英文模式词库联想", "English Word Suggestions", "EN 英文模式詞庫聯想"),
-                    subtitle = tr(
-                        "切换至英文模式输入 ≥2 个字母时，预测栏自动提供常用英文单词补全",
-                        "Show instant English word completions in the suggestion strip as you type",
-                        "切換至英文模式輸入 ≥2 個字母時，預測欄自動提供常用英文單字補全"
-                    ),
-                    checked = settings.englishModeWordSuggestionEnabled,
-                    onCheckedChange = { enabled ->
-                        repository.updateSettings { it.copy(englishModeWordSuggestionEnabled = enabled) }
-                    }
-                )
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                PreferenceSwitchRow(
-                    title = tr("打字面板默认开启中文", "Default QWERTY to Chinese Mode", "打字面板預設開啟中文"),
-                    subtitle = tr(
-                        "未开启“记忆上一次键盘模式”时默认进入中文状态（长按空格或顶栏中/英可随时切换）",
-                        "Start QWERTY in Chinese when mode memory is off (tap EN/中 or hold Space anytime to toggle)",
-                        "未開啟「記憶上一次鍵盤模式」時預設進入中文狀態（長按空白鍵或頂欄中/英可隨時切換）"
-                    ),
-                    checked = settings.flypyEnabled,
-                    onCheckedChange = { enabled ->
-                        repository.updateSettings { it.copy(flypyEnabled = enabled) }
-                    }
-                )
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                PreferenceSwitchRow(
-                    title = tr("顶部独立数字行 (1–0)", "Dedicated Top Number Row (1–0)", "頂部獨立數字列 (1–0)"),
-                    subtitle = tr(
-                        "默认关闭（26 键 Q–P / 九键上滑或长按输数字）；开启后在 26 键与九键上方显示独立 1–0 数字行",
-                        "Show a dedicated 1–0 number row above 26-key and 9-key pads",
-                        "預設關閉；開啟後在 26 鍵與九鍵上方顯示獨立 1–0 數字列"
-                    ),
-                    checked = settings.qwertyShowNumberRow,
-                    onCheckedChange = { enabled ->
-                        repository.updateSettings { it.copy(qwertyShowNumberRow = enabled) }
-                    }
-                )
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                // 9键 / 26键 中英切换键同位对齐
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val isLeftAligned = settings.languageKeyAlignment == com.typefree.ime.ime.LanguageKeyAlignment.LEFT_ALIGNED
-                    Text(
-                        text = tr(
-                            "9键 / 26键「中/英」切换键同位对齐",
-                            "9-Key & 26-Key Language Key Alignment",
-                            "9鍵 / 26鍵「中/英」切換鍵同位對齊"
-                        ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
+            // 2×2 核心中文方案单选网格
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SchemeGridOptionTile(
+                        title = tr("全拼输入", "Full Pinyin", "全拼輸入"),
+                        subtitle = tr("26 键雾凇整句", "26-key Rime-Ice", "26 鍵霧凇整句"),
+                        selected = isPinyinSelected,
+                        onClick = { onSwitchScheme(InputScheme.RIME_PINYIN) },
+                        modifier = Modifier.weight(1f)
                     )
-                    Text(
-                        text = tr(
-                            "统一 9 键拼音与 26 键打字面板的中/英键物理位置，跨键盘切换不再一左一右分裂",
-                            "Keep the Chinese/English toggle key in the exact same bottom-row slot across 9-key and 26-key layouts",
-                            "統一 9 鍵拼音與 26 鍵打字面板的中/英鍵物理位置，跨鍵盤切換不再一左一右分裂"
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    SchemeGridOptionTile(
+                        title = tr("九键拼音", "9-Key T9", "九鍵拼音"),
+                        subtitle = tr("单手 T9 滑窗整句", "One-hand T9", "單手 T9 滑窗整句"),
+                        selected = isT9Selected,
+                        onClick = { onSwitchScheme(InputScheme.RIME_T9_PINYIN) },
+                        modifier = Modifier.weight(1f)
                     )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(
-                            com.typefree.ime.ime.LanguageKeyAlignment.LEFT_ALIGNED to tr(
-                                "左二格同位 · 默认（紧邻 123 右侧）",
-                                "Slot 2 Left · Default (Next to 123)",
-                                "左二格同位 · 預設（緊鄰 123 右側）"
-                            ),
-                            com.typefree.ime.ime.LanguageKeyAlignment.RIGHT_ALIGNED to tr(
-                                "右侧同位（紧邻发送键左侧）",
-                                "Right Side (Next to Enter)",
-                                "右側同位（緊鄰傳送鍵左側）"
-                            )
-                        ).forEach { (align, label) ->
-                            val selected = settings.languageKeyAlignment == align
-                            FilterChip(
-                                selected = selected,
-                                onClick = {
-                                    repository.updateSettings { it.copy(languageKeyAlignment = align) }
-                                },
-                                label = {
-                                    Text(
-                                        text = label,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                )
-                            )
-                        }
-                    }
-                    if (!isLeftAligned && settings.codetableFiveKeyBottomRow) {
-                        Text(
-                            text = tr(
-                                "提示：当前已开启“四码 5 键底排”，26 键中文态隐藏独立中/英键，可通过上滑空格切换",
-                                "Note: 5-Key Bottom Row is active, so standalone language key is hidden on 26-key",
-                                "提示：目前已開啟「四碼 5 鍵底排」，26 鍵中文態隱藏獨立中/英鍵"
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                PreferenceSwitchRow(
-                    title = tr(
-                        "数字 / 电话 / 金额框自动弹出九宫格数字盘",
-                        "Auto-Open 9-Grid Number Pad on Numeric Fields",
-                        "數字 / 電話 / 金額框自動彈出九宮格數字盤"
-                    ),
-                    subtitle = tr(
-                        "点击手机号、金额或日期框时自动展开大键帽 3×4 九宫格数字盘（密码框自动跳过）；普通文本框点 123 后也可点左二格「九宫」切换并记住偏好",
-                        "Automatically open the large 3×4 number pad for phone, amount, and date inputs (skips password fields); in text fields, tap 123 then Slot 2 '9-Pad' to switch and remember your preference",
-                        "點擊手機號、金額或日期框時自動展開大鍵帽 3×4 九宮格數字盤（密碼框自動跳過）；一般文字框點 123 後也可點左二格「九宮」切換並記住偏好"
-                    ),
-                    checked = settings.autoPopNineGridOnNumericField,
-                    onCheckedChange = { enabled ->
-                        repository.updateSettings { it.copy(autoPopNineGridOnNumericField = enabled) }
-                    }
-                )
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                PreferenceSwitchRow(
-                    title = tr("上滑回退键清空输入框", "Swipe Up on Backspace to Clear All", "上滑退格鍵清空輸入框"),
-                    subtitle = tr(
-                        "默认关闭（上下滑回退键均为撤回上屏）；开启后在 26 键、九键与语音面板上滑回退键直接清空当前输入框，下滑回退键一键撤销恢复",
-                        "When off, swiping up/down on Backspace undoes last commit; when on, swipe up clears the input box and swipe down restores it",
-                        "預設關閉（上下滑退格鍵皆為復原上屏）；開啟後上滑退格鍵直接清空輸入框，下滑退格鍵一鍵復原"
-                    ),
-                    checked = settings.backspaceSwipeUpClearEnabled,
-                    onCheckedChange = { enabled ->
-                        repository.updateSettings { it.copy(backspaceSwipeUpClearEnabled = enabled) }
-                    }
-                )
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                // 长按空格键动作（语音直出 vs 切换中英文）
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "${tr("长按空格键动作", "Spacebar Long-Press Action", "長按空白鍵動作")}（${KeyboardStudioV391Helper.spaceLongPressOptionLabel(settings.spaceLongPressAction, cardLang)}）",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SchemeGridOptionTile(
+                        title = tr("双拼输入", "Shuangpin", "雙拼輸入"),
+                        subtitle = if (isDoublePinyinSelected) {
+                            tr("当前：$dpShort · 6 种键位", "Active: $dpShort · 6 layouts", "目前：$dpShort · 6 種鍵位")
+                        } else {
+                            tr("6 种主流双拼键位", "6 Shuangpin layouts", "6 種主流雙拼鍵位")
+                        },
+                        selected = isDoublePinyinSelected,
+                        onClick = { onSwitchScheme(InputScheme.RIME_DOUBLE_PINYIN_FLYPY) },
+                        modifier = Modifier.weight(1f)
                     )
-                    Text(
-                        text = tr(
-                            "选择长按打字键盘空格键触发按住说话或切换中英；无论选哪项，上滑空格键 ↑（或中文空闲态点按 ⇧ Shift）均可随时切换中英文",
-                            "Choose whether holding Space starts voice dictation or toggles language; swiping up ↑ on Space (or tapping ⇧ Shift when idle in Chinese) always switches Chinese/English",
-                            "選擇長按打字鍵盤空白鍵觸發按住說話或切換中英；無論選哪項，上滑空白鍵 ↑（或中文空閒態點按 ⇧ Shift）皆可隨時切換中英文"
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        listOf(
-                            SpaceLongPressAction.VOICE_HOLD,
-                            SpaceLongPressAction.TOGGLE_LANGUAGE
-                        ).forEach { action ->
-                            val selected = settings.spaceLongPressAction == action
-                            FilterChip(
-                                selected = selected,
-                                onClick = {
-                                    repository.updateSettings { it.copy(spaceLongPressAction = action) }
-                                },
-                                label = {
-                                    Text(
-                                        text = KeyboardStudioV391Helper.spaceLongPressOptionLabel(action, cardLang),
-                                        fontSize = 12.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                )
-                            )
-                        }
-                    }
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                // 候选栏字号（Issue #6）
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "${tr("候选栏字号", "Candidate Bar Font Size", "候選欄字號")}（${KeyboardStudioV391Helper.candidateFontScaleOptionLabel(settings.candidateFontScale, cardLang)}）",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = tr(
-                            "顶栏与候选词胶囊高度随字号联动加高，切换语音/打字面板保持零高度跳变",
-                            "Top bar and candidate capsules expand together with font size without panel height jitter",
-                            "頂欄與候選詞膠囊高度隨字號連動加高，切換語音/打字面板保持零高度跳變"
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        CandidateFontScale.entries.forEach { scale ->
-                            val selected = settings.candidateFontScale == scale
-                            FilterChip(
-                                selected = selected,
-                                onClick = {
-                                    repository.updateSettings { it.copy(candidateFontScale = scale) }
-                                },
-                                label = {
-                                    Text(
-                                        text = KeyboardStudioV391Helper.candidateFontScaleOptionLabel(scale, cardLang),
-                                        fontSize = 12.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                )
-                            )
-                        }
-                    }
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                // 解耦按键高度缩放 + 底部防低头垫高（Issue #13）+ 实时总高度缩略预览
-                val currentKeyHeightLevel = settings.keyboardHeightLevel.coerceIn(
-                    KeyboardMetrics.MIN_LEVEL,
-                    KeyboardMetrics.MAX_LEVEL
-                )
-                val effectiveBottomLiftDp = settings.resolvedBottomLiftDp()
-                val livePortraitMetrics = remember(settings) {
-                    KeyboardMetrics.fromSettings(settings, isLandscape = false)
-                }
-                val isHeightOrLiftCustomized = KeyboardStudioV391Helper.isHeightOrBottomLiftCustomized(settings)
-
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = "${tr("按键高度缩放", "Key Height Scale", "按鍵高度縮放")} · ${KeyboardStudioV391Helper.keyHeightOptionLabel(currentKeyHeightLevel, cardLang)}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = tr(
-                                    "独立调节按键区纵向比例（88%–114%），与下方底部防低头垫高互不覆盖、可同时叠加生效",
-                                    "Scale vertical key height (88%–114%) independently — combines additively with Bottom Cushion Lift below",
-                                    "獨立調節按鍵區縱向比例（88%–114%），與下方底部防低頭墊高互不覆蓋、可同時疊加生效"
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (isHeightOrLiftCustomized) {
-                            TextButton(
-                                onClick = {
-                                    repository.updateSettings { curr ->
-                                        KeyboardStudioV391Helper.resetHeightAndBottomLift(curr)
-                                    }
-                                }
-                            ) {
-                                Text(tr("恢复默认", "Reset", "恢復預設"), fontSize = 12.sp)
+                    SchemeGridOptionTile(
+                        title = tr("形码 · 音形", "Shape · Flypy", "形碼 · 音形"),
+                        subtitle = tr("小鹤音形与开源码表", "Flypy & open tables", "小鶴音形與開源碼表"),
+                        selected = isCodetableSelected,
+                        onClick = {
+                            val preferredCustomId = installedCustomSchemas
+                                .firstOrNull { it.schemaId == activeCustomSchemaId }
+                                ?.schemaId
+                                ?: installedCustomSchemas.firstOrNull()?.schemaId
+                            when {
+                                settings.inputScheme == InputScheme.FLYPY_TABLE && !hideBuiltinFlypyTable ->
+                                    onSwitchScheme(InputScheme.FLYPY_TABLE)
+                                preferredCustomId != null ->
+                                    onSelectCustomSchema(preferredCustomId)
+                                !hideBuiltinFlypyTable ->
+                                    onSwitchScheme(InputScheme.FLYPY_TABLE)
+                                else ->
+                                    onSwitchScheme(InputScheme.RIME_CUSTOM)
                             }
-                        }
-                    }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
 
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        KeyboardMetrics.ALL_LEVELS.forEach { level ->
-                            val selected = level == currentKeyHeightLevel
-                            FilterChip(
-                                selected = selected,
-                                onClick = {
-                                    repository.updateSettings { curr ->
-                                        KeyboardStudioV391Helper.applyKeyHeightLevel(curr, level)
-                                    }
-                                },
-                                label = {
-                                    Text(
-                                        text = KeyboardStudioV391Helper.keyHeightOptionLabel(level, cardLang),
-                                        fontSize = 11.5.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                )
-                            )
-                        }
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = "${tr("底部防低头垫高", "Bottom Cushion Lift", "底部防低頭墊高")} · ${KeyboardStudioV391Helper.bottomLiftOptionLabel(effectiveBottomLiftDp)}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = tr(
-                                "在竖屏键盘底部增加 0–56dp 防低头留白托起按键区，横屏自动归零不占视野",
-                                "Add a 0–56dp portrait bottom cushion to raise keys ergonomically (auto-zeroes in landscape)",
-                                "在直向鍵盤底部增加 0–56dp 防低頭留白托起按鍵區，橫向自動歸零不佔視野"
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        KeyboardStudioV391Helper.BOTTOM_LIFT_STEP_OPTIONS_DP.forEach { stepDp ->
-                            val selected = stepDp == effectiveBottomLiftDp
-                            FilterChip(
-                                selected = selected,
-                                onClick = {
-                                    repository.updateSettings { curr ->
-                                        KeyboardStudioV391Helper.applyBottomLiftDp(curr, stepDp)
-                                    }
-                                },
-                                label = {
-                                    Text(
-                                        text = KeyboardStudioV391Helper.bottomLiftOptionLabel(stepDp),
-                                        fontSize = 12.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                )
-                            )
-                        }
-                    }
-
-                    // 实时键盘总高度比例缩略预览
+            if (isEnglishQwertyActive) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = ContinuousRoundedCornerShape(12.dp),
+                    color = TypeFreeEmerald.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, TypeFreeEmerald.copy(alpha = 0.32f))
+                ) {
+                    Text(
+                        text = tr(
+                            "当前处于纯英文输入模式 · 点击上方任意中文方案可切回中文",
+                            "Pure English mode active · Tap any Chinese scheme above to switch back",
+                            "目前處於純英文輸入模式 · 點擊上方任意中文方案可切回中文"
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            } else if (isDoublePinyinSelected) {
+                val activeDpLabel = AppStrings.doublePinyinLayoutLabel(settings.doublePinyinLayout, appLang).let { base ->
+                    if (settings.doublePinyinLayout.usesSemicolonKey) "$base (;)" else base
+                }
+                SubSchemeSummaryRow(
+                    eyebrow = tr("当前双拼键位方案", "Shuangpin Layout", "目前雙拼鍵位方案"),
+                    activeTitle = activeDpLabel,
+                    subtitle = if (settings.doublePinyinLayout.usesSemicolonKey) {
+                        tr("自动补 L 右侧「;」键（27 键）", "Auto ';' key on Row 2 (27-key)", "自動補 L 右側「;」鍵（27 鍵）")
+                    } else {
+                        tr("标准 26 键 · 共用雾凇词库", "Standard 26-key · Shared lexicon", "標準 26 鍵 · 共用霧凇詞庫")
+                    },
+                    subtitleHighlight = settings.doublePinyinLayout.usesSemicolonKey,
+                    actionLabel = tr("切换 ›", "Switch ›", "切換 ›"),
+                    onClick = { showDoublePinyinSheet = true }
+                )
+            } else if (isCodetableSelected) {
+                if (hideBuiltinFlypyTable && installedCustomSchemas.isEmpty() && !hasCustomImported) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+                        shape = ContinuousRoundedCornerShape(12.dp),
+                        color = TypeFreeAmber.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, TypeFreeAmber.copy(alpha = 0.4f))
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            val miniScale = 0.16f
-                            val miniChromeH = (livePortraitMetrics.fixedChromeDp * miniScale).coerceAtLeast(6f).dp
-                            val miniKeysH = (livePortraitMetrics.keyAreaHeight.value * miniScale).coerceAtLeast(24f).dp
-                            val miniLiftH = (livePortraitMetrics.liftHeight.value * miniScale).dp
-                            Column(
-                                modifier = Modifier
-                                    .width(46.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(MaterialTheme.colorScheme.surface)
-                                    .padding(2.dp),
-                                verticalArrangement = Arrangement.spacedBy(1.5.dp)
+                            Text(
+                                text = tr(
+                                    "尚未安装五笔 / 虎码等码表方案包",
+                                    "No Wubi / Tiger / custom Rime schema installed",
+                                    "尚未安裝五筆 / 虎碼等碼表方案包"
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(
+                                onClick = onGoToDictTab,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(miniChromeH)
-                                        .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(miniKeysH)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.62f))
-                                )
-                                if (livePortraitMetrics.liftHeight > 0.dp) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(miniLiftH.coerceAtLeast(3.dp))
-                                            .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
-                                            .background(TypeFreeEmerald.copy(alpha = 0.35f))
-                                    )
-                                }
+                                Text(tr("去词库安装 ›", "Install ›", "去詞庫安裝 ›"), fontWeight = FontWeight.Bold)
                             }
+                        }
+                    }
+                } else {
+                    val activeCodetableLabel = when {
+                        settings.inputScheme == InputScheme.FLYPY_TABLE && !hideBuiltinFlypyTable ->
+                            tr("小鹤音形", "Flypy 4-Code", "小鶴音形")
+                        else -> {
+                            val activeItem = installedCustomSchemas.firstOrNull {
+                                (settings.inputScheme == InputScheme.RIME_CUSTOM &&
+                                    activeCustomSchemaId == it.schemaId) ||
+                                    (it.schemaId == "flypy" && settings.inputScheme == InputScheme.FLYPY_TABLE)
+                            }
+                            if (activeItem != null) {
+                                formatCustomSchemaChipLabel(
+                                    schemaId = activeItem.schemaId,
+                                    rawDisplayName = activeItem.displayName,
+                                    lang = appLang
+                                )
+                            } else {
+                                formatCustomSchemaBadgeLabel(
+                                    schemaId = activeCustomSchemaId,
+                                    rawName = customSchemaName,
+                                    lang = appLang
+                                )
+                            }
+                        }
+                    }
+                    val totalCodetableCount = (if (!hideBuiltinFlypyTable) 1 else 0) + installedCustomSchemas.size
+                    SubSchemeSummaryRow(
+                        eyebrow = tr("当前形码 / 音形方案", "Shape / Flypy Schema", "目前形碼 / 音形方案"),
+                        activeTitle = activeCodetableLabel,
+                        subtitle = tr(
+                            "共 $totalCodetableCount 个可用方案 · 点击切换或前往词库扩展",
+                            "$totalCodetableCount schema(s) available · Tap to switch or install more",
+                            "共 $totalCodetableCount 個可用方案 · 點擊切換或前往詞庫擴充"
+                        ),
+                        subtitleHighlight = false,
+                        actionLabel = tr("切换 ›", "Switch ›", "切換 ›"),
+                        onClick = { showCodetableSchemaSheet = true }
+                    )
+                }
+            }
+        }
 
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+        val cardLang = LocalAppLanguage.current
+        val searchController = LocalSettingsSearchController.current
+        var advancedTuningExpanded by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(searchController?.expandRequestToken) {
+            if (searchController?.isExpandRequestActive(SettingsExpandSectionIds.KB_ADVANCED_TUNING) == true) {
+                advancedTuningExpanded = true
+            }
+        }
+
+        val currentKeyHeightLevel = settings.keyboardHeightLevel.coerceIn(
+            KeyboardMetrics.MIN_LEVEL,
+            KeyboardMetrics.MAX_LEVEL
+        )
+        val effectiveBottomLiftDp = settings.resolvedBottomLiftDp()
+        val livePortraitMetrics = remember(settings) {
+            KeyboardMetrics.fromSettings(settings, isLandscape = false)
+        }
+        val isHeightOrLiftCustomized = KeyboardStudioV391Helper.isHeightOrBottomLiftCustomized(settings)
+
+        // 卡片 2：尺寸与候选字号
+        MochiGroupedCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = tr("尺寸与候选字号", "Size & Candidate Font", "尺寸與候選字號"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                if (isHeightOrLiftCustomized) {
+                    TextButton(
+                        onClick = {
+                            repository.updateSettings { curr ->
+                                KeyboardStudioV391Helper.resetHeightAndBottomLift(curr)
+                            }
+                        },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(tr("恢复默认", "Reset", "恢復預設"), fontSize = 12.sp)
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .settingSearchAnchor(SettingAnchorId.KB_CANDIDATE_FONT, cornerRadius = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = tr("候选栏字号", "Candidate Bar Font", "候選欄字號"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = TypeFreeEmerald.copy(alpha = 0.12f)
+                    ) {
+                        Text(
+                            text = KeyboardStudioV391Helper.candidateFontScaleOptionLabel(settings.candidateFontScale, cardLang),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = TypeFreeEmerald,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = tr(
+                        "顶栏与候选词高度联动，切面板无跳变",
+                        "Top bar scales smoothly with candidate font size",
+                        "頂欄與候選詞高度聯動，切面板無跳變"
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val fontScaleOptions = CandidateFontScale.entries
+                SpringSegmentedControl(
+                    options = fontScaleOptions.map { scale ->
+                        KeyboardStudioV391Helper.candidateFontScaleOptionLabel(scale, cardLang)
+                    },
+                    selectedIndex = fontScaleOptions.indexOf(settings.candidateFontScale).coerceAtLeast(0),
+                    onSelect = { idx ->
+                        val picked = fontScaleOptions.getOrElse(idx) { CandidateFontScale.STANDARD }
+                        repository.updateSettings { it.copy(candidateFontScale = picked) }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    compact = true
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .settingSearchAnchor(SettingAnchorId.KB_HEIGHT_SCALE, cornerRadius = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val heightLevels = KeyboardMetrics.ALL_LEVELS
+                val heightIndex = heightLevels.indexOf(currentKeyHeightLevel).coerceAtLeast(0)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = tr("按键高度缩放", "Key Height Scale", "按鍵高度縮放"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = TypeFreeEmerald.copy(alpha = 0.12f)
+                    ) {
+                        Text(
+                            text = KeyboardStudioV391Helper.keyHeightOptionLabel(currentKeyHeightLevel, cardLang),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = TypeFreeEmerald,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = tr(
+                        "独立缩放按键纵向比例，可与垫高叠加",
+                        "Scale vertical key height (88%–114%) independently",
+                        "獨立縮放按鍵縱向比例，可與墊高疊加"
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Slider(
+                    value = heightIndex.toFloat(),
+                    onValueChange = { raw ->
+                        val idx = raw.roundToInt().coerceIn(0, heightLevels.lastIndex)
+                        val targetLevel = heightLevels[idx]
+                        if (targetLevel != currentKeyHeightLevel) {
+                            repository.updateSettings { curr ->
+                                KeyboardStudioV391Helper.applyKeyHeightLevel(curr, targetLevel)
+                            }
+                        }
+                    },
+                    valueRange = 0f..heightLevels.lastIndex.toFloat(),
+                    steps = (heightLevels.size - 2).coerceAtLeast(0),
+                    colors = SliderDefaults.colors(
+                        thumbColor = TypeFreeEmerald,
+                        activeTrackColor = TypeFreeEmerald,
+                        activeTickColor = Color.White.copy(alpha = 0.7f),
+                        inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                    )
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = KeyboardStudioV391Helper.keyHeightOptionLabel(heightLevels.first(), cardLang),
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = KeyboardStudioV391Helper.keyHeightOptionLabel(KeyboardMetrics.DEFAULT_LEVEL, cardLang),
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = KeyboardStudioV391Helper.keyHeightOptionLabel(heightLevels.last(), cardLang),
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .settingSearchAnchor(SettingAnchorId.KB_BOTTOM_LIFT, cornerRadius = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                val liftSteps = KeyboardStudioV391Helper.BOTTOM_LIFT_STEP_OPTIONS_DP
+                val liftIndex = liftSteps.indexOf(effectiveBottomLiftDp).let { exactIdx ->
+                    if (exactIdx >= 0) exactIdx
+                    else liftSteps.indices.minByOrNull { abs(liftSteps[it] - effectiveBottomLiftDp) } ?: 0
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = tr("底部防低头垫高", "Bottom Cushion Lift", "底部防低頭墊高"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = TypeFreeEmerald.copy(alpha = 0.12f)
+                    ) {
+                        Text(
+                            text = KeyboardStudioV391Helper.bottomLiftOptionLabel(effectiveBottomLiftDp),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = TypeFreeEmerald,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = tr(
+                        "竖屏底部留白托起按键，横屏自动归零",
+                        "Add 0–56dp portrait lift; auto-zeroes in landscape",
+                        "直向底部留白托起按鍵，橫向自動歸零"
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Slider(
+                    value = liftIndex.toFloat(),
+                    onValueChange = { raw ->
+                        val idx = raw.roundToInt().coerceIn(0, liftSteps.lastIndex)
+                        val targetDp = liftSteps[idx]
+                        if (targetDp != effectiveBottomLiftDp) {
+                            repository.updateSettings { curr ->
+                                KeyboardStudioV391Helper.applyBottomLiftDp(curr, targetDp)
+                            }
+                        }
+                    },
+                    valueRange = 0f..liftSteps.lastIndex.toFloat(),
+                    steps = (liftSteps.size - 2).coerceAtLeast(0),
+                    colors = SliderDefaults.colors(
+                        thumbColor = TypeFreeEmerald,
+                        activeTrackColor = TypeFreeEmerald,
+                        activeTickColor = Color.White.copy(alpha = 0.7f),
+                        inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        inactiveTickColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                    )
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = KeyboardStudioV391Helper.bottomLiftOptionLabel(liftSteps.first()),
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = tr("默认 36dp", "Default 36dp", "預設 36dp"),
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = KeyboardStudioV391Helper.bottomLiftOptionLabel(liftSteps.last()),
+                        fontSize = 10.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = ContinuousRoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    val miniScale = 0.16f
+                    val miniChromeH = (livePortraitMetrics.fixedChromeDp * miniScale).coerceAtLeast(6f).dp
+                    val miniKeysH = (livePortraitMetrics.keyAreaHeight.value * miniScale).coerceAtLeast(24f).dp
+                    val miniLiftH = (livePortraitMetrics.liftHeight.value * miniScale).dp
+                    Column(
+                        modifier = Modifier
+                            .width(46.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .padding(2.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(miniChromeH)
+                                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(miniKeysH)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.62f))
+                        )
+                        if (livePortraitMetrics.liftHeight > 0.dp) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(miniLiftH.coerceAtLeast(3.dp))
+                                    .clip(RoundedCornerShape(bottomStart = 4.dp, bottomEnd = 4.dp))
+                                    .background(TypeFreeEmerald.copy(alpha = 0.35f))
+                            )
+                        }
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = KeyboardStudioV391Helper.formatLiveHeightSummary(livePortraitMetrics, cardLang),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = tr(
+                                "语音、全键与工具面板共享此高度",
+                                "Voice, QWERTY & tool panels share this height",
+                                "語音、全鍵與工具面板共享此高度"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        // 卡片 3：常用习惯（模糊音 + 长按空格 + 中/英键位置 + 默认开启中文）
+        MochiGroupedCard {
+            Text(
+                text = tr("常用习惯", "Typing Habits", "常用習慣"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            if (!isEnglishQwertyActive && isolationKind == SchemeIsolationKind.PINYIN_OR_DOUBLE_PINYIN) {
+                var showFuzzyMatrix by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(searchController?.expandRequestToken) {
+                    if (searchController?.isExpandRequestActive(SettingsExpandSectionIds.KB_FUZZY_MATRIX) == true) {
+                        showFuzzyMatrix = true
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .settingSearchAnchor(SettingAnchorId.KB_FUZZY_PINYIN, cornerRadius = 12.dp)
+                ) {
+                    PreferenceSwitchRow(
+                        title = tr("模糊音", "Fuzzy Pinyin", "模糊音"),
+                        subtitle = if (fuzzyCfg.enabled) {
+                            tr(
+                                "已开启 ${fuzzyCfg.activePairCount} 组平翘舌与前后鼻音规则",
+                                "${fuzzyCfg.activePairCount} fuzzy Pinyin pair(s) active",
+                                "已開啟 ${fuzzyCfg.activePairCount} 組平翹舌與前後鼻音規則"
+                            )
+                        } else {
+                            tr(
+                                "支持 z/zh、an/ang、n/l 等 11 组声韵母",
+                                "Configurable z/zh, an/ang, n/l & 11 syllable pairs",
+                                "支援 z/zh、an/ang、n/l 等 11 組聲韻母"
+                            )
+                        },
+                        checked = fuzzyCfg.enabled,
+                        onCheckedChange = { enabled ->
+                            applyNextFuzzyConfig(fuzzyCfg.copy(enabled = enabled))
+                        }
+                    )
+
+                    SmoothDisclosure(expanded = fuzzyCfg.enabled) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(ContinuousRoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                                    .clickable { showFuzzyMatrix = !showFuzzyMatrix }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = KeyboardStudioV391Helper.formatLiveHeightSummary(livePortraitMetrics, cardLang),
+                                    text = tr("声韵母模糊规则细项", "Fuzzy Syllable Pairs", "聲韻母模糊規則細項"),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = tr(
-                                        "语音、全键、翻译、剪贴板等面板共享同一外框高度，切换无跳动",
-                                        "Voice, QWERTY, Translate, and Clipboard share this exact frame height with zero relayout",
-                                        "語音、全鍵、翻譯、剪貼簿等面板共享同一外框高度，切換無跳動"
+                                        "已开启 ${fuzzyCfg.activePairCount} 组 ${if (showFuzzyMatrix) "▴" else "▸"}",
+                                        "${fuzzyCfg.activePairCount} active ${if (showFuzzyMatrix) "▴" else "▸"}",
+                                        "已開啟 ${fuzzyCfg.activePairCount} 組 ${if (showFuzzyMatrix) "▴" else "▸"}"
                                     ),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TypeFreeEmerald
                                 )
+                            }
+
+                            SmoothDisclosure(expanded = showFuzzyMatrix) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 10.dp)
+                                        .clip(ContinuousRoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    val allRetroChecked = fuzzyCfg.zhZ && fuzzyCfg.chC && fuzzyCfg.shS
+                                    val allNasalChecked = fuzzyCfg.anAng && fuzzyCfg.enEng && fuzzyCfg.inIng && fuzzyCfg.ianIang && fuzzyCfg.uanUang
+                                    AlignedSelectionGrid(
+                                        items = listOf(
+                                            Triple(
+                                                tr("一键平翘舌", "All Retroflex", "一鍵平翹舌"),
+                                                allRetroChecked
+                                            ) {
+                                                val target = !allRetroChecked
+                                                applyNextFuzzyConfig(fuzzyCfg.copy(zhZ = target, chC = target, shS = target))
+                                            },
+                                            Triple(
+                                                tr("一键前后鼻音", "All Nasal Finals", "一鍵前後鼻音"),
+                                                allNasalChecked
+                                            ) {
+                                                val target = !allNasalChecked
+                                                applyNextFuzzyConfig(
+                                                    fuzzyCfg.copy(
+                                                        anAng = target,
+                                                        enEng = target,
+                                                        inIng = target,
+                                                        ianIang = target,
+                                                        uanUang = target
+                                                    )
+                                                )
+                                            }
+                                        ),
+                                        columns = 2,
+                                        horizontalSpacing = 6.dp,
+                                        verticalSpacing = 6.dp
+                                    ) { (presetLabel, presetChecked, onTogglePreset), itemModifier ->
+                                        AlignedOptionTile(
+                                            label = presetLabel,
+                                            selected = presetChecked,
+                                            onClick = onTogglePreset,
+                                            modifier = itemModifier,
+                                            minHeight = 36.dp
+                                        )
+                                    }
+
+                                    Text(
+                                        text = tr("声母模糊", "Initials", "聲母模糊"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    val initialPairs = listOf(
+                                        Triple("z ⇄ zh", fuzzyCfg.zhZ) { v: Boolean -> fuzzyCfg.copy(zhZ = v) },
+                                        Triple("c ⇄ ch", fuzzyCfg.chC) { v: Boolean -> fuzzyCfg.copy(chC = v) },
+                                        Triple("s ⇄ sh", fuzzyCfg.shS) { v: Boolean -> fuzzyCfg.copy(shS = v) },
+                                        Triple("n ⇄ l", fuzzyCfg.nL) { v: Boolean -> fuzzyCfg.copy(nL = v) },
+                                        Triple("f ⇄ h", fuzzyCfg.fH) { v: Boolean -> fuzzyCfg.copy(fH = v) },
+                                        Triple("r ⇄ l", fuzzyCfg.rL) { v: Boolean -> fuzzyCfg.copy(rL = v) }
+                                    )
+                                    AlignedSelectionGrid(
+                                        items = initialPairs,
+                                        columns = 3,
+                                        horizontalSpacing = 6.dp,
+                                        verticalSpacing = 6.dp
+                                    ) { (label, checked, updater), itemModifier ->
+                                        AlignedOptionTile(
+                                            label = label,
+                                            selected = checked,
+                                            onClick = { applyNextFuzzyConfig(updater(!checked)) },
+                                            modifier = itemModifier,
+                                            minHeight = 36.dp
+                                        )
+                                    }
+
+                                    Text(
+                                        text = tr("韵母模糊", "Finals", "韻母模糊"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    val finalPairs = listOf(
+                                        Triple("an ⇄ ang", fuzzyCfg.anAng) { v: Boolean -> fuzzyCfg.copy(anAng = v) },
+                                        Triple("en ⇄ eng", fuzzyCfg.enEng) { v: Boolean -> fuzzyCfg.copy(enEng = v) },
+                                        Triple("in ⇄ ing", fuzzyCfg.inIng) { v: Boolean -> fuzzyCfg.copy(inIng = v) },
+                                        Triple("ian ⇄ iang", fuzzyCfg.ianIang) { v: Boolean -> fuzzyCfg.copy(ianIang = v) },
+                                        Triple("uan ⇄ uang", fuzzyCfg.uanUang) { v: Boolean -> fuzzyCfg.copy(uanUang = v) }
+                                    )
+                                    AlignedSelectionGrid(
+                                        items = finalPairs,
+                                        columns = 3,
+                                        horizontalSpacing = 6.dp,
+                                        verticalSpacing = 6.dp
+                                    ) { (label, checked, updater), itemModifier ->
+                                        AlignedOptionTile(
+                                            label = label,
+                                            selected = checked,
+                                            onClick = { applyNextFuzzyConfig(updater(!checked)) },
+                                            modifier = itemModifier,
+                                            minHeight = 36.dp
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+            }
 
-                PreferenceSwitchRow(
-                    title = tr("按键按下气泡放大预览", "Key-Press Magnifier Popup", "按鍵按下氣泡放大預覽"),
-                    subtitle = tr(
-                        "按下字母或符号键时在键帽上方浮现放大预览气泡",
-                        "Show tactile callout bubble above keys on press",
-                        "按下字母或符號鍵時在鍵帽上方浮現放大預覽氣泡"
-                    ),
-                    checked = settings.qwertyKeyPopupPreview,
-                    onCheckedChange = { enabled ->
-                        repository.updateSettings { it.copy(qwertyKeyPopupPreview = enabled) }
-                    }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .settingSearchAnchor(SettingAnchorId.KB_SPACE_LONG_PRESS, cornerRadius = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "${tr("长按空格键动作", "Spacebar Long-Press", "長按空白鍵動作")} · ${KeyboardStudioV391Helper.spaceLongPressOptionLabel(settings.spaceLongPressAction, cardLang)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
                 )
+                Text(
+                    text = tr(
+                        "上滑空格或空闲点 Shift 随时切中英",
+                        "Swipe up Space or tap Shift anytime for CN/EN",
+                        "上滑空白鍵或空閒點 Shift 隨時切中英"
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val spaceLongPressOptions = listOf(
+                    SpaceLongPressAction.VOICE_HOLD,
+                    SpaceLongPressAction.TOGGLE_LANGUAGE
+                )
+                SpringSegmentedControl(
+                    options = spaceLongPressOptions.map { action ->
+                        KeyboardStudioV391Helper.spaceLongPressOptionLabel(action, cardLang)
+                    },
+                    selectedIndex = spaceLongPressOptions.indexOf(settings.spaceLongPressAction).coerceAtLeast(0),
+                    onSelect = { idx ->
+                        val picked = spaceLongPressOptions.getOrElse(idx) { SpaceLongPressAction.VOICE_HOLD }
+                        repository.updateSettings { it.copy(spaceLongPressAction = picked) }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    compact = true
+                )
+            }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .settingSearchAnchor(SettingAnchorId.KB_LANGUAGE_KEY_ALIGNMENT, cornerRadius = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val isLeftAligned = settings.languageKeyAlignment == com.typefree.ime.ime.LanguageKeyAlignment.LEFT_ALIGNED
+                Text(
+                    text = tr("中 / 英切换键位置", "CN / EN Toggle Key Position", "中 / 英切換鍵位置"),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = tr(
+                        "统一 9 键与 26 键底排的物理同位",
+                        "Keep CN/EN key in the same bottom-row slot",
+                        "統一 9 鍵與 26 鍵底排的實體同位"
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                val langKeyOptions = listOf(
+                    com.typefree.ime.ime.LanguageKeyAlignment.LEFT_ALIGNED to tr(
+                        "左二格 · 默认",
+                        "Slot 2 Left · Default",
+                        "左二格 · 預設"
+                    ),
+                    com.typefree.ime.ime.LanguageKeyAlignment.RIGHT_ALIGNED to tr(
+                        "右侧 · 紧邻回车",
+                        "Right · Next to Enter",
+                        "右側 · 緊鄰換行"
+                    )
+                )
+                SpringSegmentedControl(
+                    options = langKeyOptions.map { it.second },
+                    selectedIndex = langKeyOptions.indexOfFirst { it.first == settings.languageKeyAlignment }.coerceAtLeast(0),
+                    onSelect = { idx ->
+                        val picked = langKeyOptions.getOrElse(idx) { langKeyOptions.first() }.first
+                        repository.updateSettings { it.copy(languageKeyAlignment = picked) }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    compact = true
+                )
+                if (!isLeftAligned && settings.codetableFiveKeyBottomRow) {
                     Text(
-                        text = "${tr("键帽角标显示", "Secondary Keycap Badges", "鍵帽角標顯示")}（${AppStrings.keycapBadgeModeLabel(settings.keycapBadgeMode, cardLang)}）",
+                        text = tr(
+                            "提示：四码 5 键底排隐藏独立中/英键，可上滑空格切换",
+                            "Note: 5-Key Bottom Row hides CN/EN key; swipe up Space",
+                            "提示：四碼 5 鍵底排隱藏獨立中/英鍵，可上滑空白鍵切換"
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            PreferenceSwitchRow(
+                title = tr("打字面板默认开启中文", "Default QWERTY to Chinese", "打字面板預設開啟中文"),
+                subtitle = tr(
+                    "未记忆上次模式时，默认进入中文输入态",
+                    "Start QWERTY in Chinese when mode memory is off",
+                    "未記憶上次模式時，預設進入中文輸入態"
+                ),
+                checked = settings.flypyEnabled,
+                onCheckedChange = { enabled ->
+                    repository.updateSettings { it.copy(flypyEnabled = enabled) }
+                },
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_DEFAULT_CHINESE)
+            )
+        }
+
+        // 卡片 4：底部默认折叠「高级调优」（收纳子词库分库、固定排第一的词 / 屏蔽词、多码/生僻字分层、低频布局与英文辅助）
+        SummaryCollapsibleCard(
+            title = tr("高级调优", "Advanced Tuning", "進階調校"),
+            leadingBadge = null,
+            summary = tr("子词库、置顶/屏蔽词与熟手项", "Sub-dicts, pin/block & expert options", "子詞庫、置頂/封鎖詞與熟手項"),
+            expanded = advancedTuningExpanded,
+            onToggle = { advancedTuningExpanded = !advancedTuningExpanded }
+        ) {
+            // 1. 分类子词库、生僻字分层与固定排第一的词 / 屏蔽词入口
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(ContinuousRoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f))
+                    .clickable { onGoToDictTab() }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = tr(
+                            "分类子词库、生僻字分层与置顶/屏蔽词",
+                            "Sub-Dicts, Rare-Char Layers & Pin/Block",
+                            "分類子詞庫、生僻字分層與置頂/封鎖詞"
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = tr(
-                            "自定义键帽顶部提示内容；选择「隐藏角标」后字母自动居中复原，不留顶空",
-                            "Choose whether secondary symbols show on keycaps or hide for ultra-clean centered letters",
-                            "自訂鍵帽頂部提示內容；選擇「隱藏角標」後字母自動置中復原"
+                            "管理分库、生僻字分层与固定排第一的词 / 屏蔽词",
+                            "Manage sub-dicts, rare layers & Pin-to-1st / Block",
+                            "管理分庫、生僻字分層與固定排第一的詞 / 封鎖詞"
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        KeycapBadgeMode.entries.forEach { mode ->
-                            val selected = settings.keycapBadgeMode == mode
-                            FilterChip(
+                }
+                Text(
+                    text = tr("去管理 ›", "Manage ›", "去管理 ›"),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            // 2. 当前方案的专业调优开关
+            when (isolationKind) {
+                SchemeIsolationKind.XIAOHE_YINXING -> {
+                    PreferenceSwitchRow(
+                        title = tr(
+                            "四码 5 键底排（宽次选 ,）",
+                            "5-Key Bottom Row (Wide ',' 2nd Choice)",
+                            "四碼 5 鍵底排（寬次選 ,）"
+                        ),
+                        subtitle = KeyboardStudioV391Helper.fiveKeyBottomRowSubtitle(
+                            spaceLongPressAction = settings.spaceLongPressAction,
+                            lang = appLang
+                        ),
+                        checked = settings.codetableFiveKeyBottomRow,
+                        onCheckedChange = { enabled ->
+                            repository.updateSettings { it.copy(codetableFiveKeyBottomRow = enabled) }
+                        },
+                        modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_FIVE_KEY_BOTTOM_ROW)
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    PreferenceSwitchRow(
+                        title = tr(
+                            "长按句号进入 ' 临时双拼",
+                            "Hold Period for Temporary Shuangpin (')",
+                            "長按句號進入 ' 臨時雙拼"
+                        ),
+                        subtitle = tr(
+                            "空闲长按句号临时小鹤双拼，上屏自动还原",
+                            "Hold period when idle for one-turn Shuangpin",
+                            "空閒長按句號臨時小鶴雙拼，上屏自動還原"
+                        ),
+                        checked = settings.flypyPeriodHoldTempShuangpin,
+                        onCheckedChange = { enabled ->
+                            repository.updateSettings { it.copy(flypyPeriodHoldTempShuangpin = enabled) }
+                        },
+                        modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_PERIOD_HOLD_TEMP_SHUANGPIN)
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    PreferenceSwitchRow(
+                        title = tr(
+                            "候选态「, / .」选次选 / 三选",
+                            "Select 2nd / 3rd Candidate with ',' / '.'",
+                            "候選態「, / .」選次選 / 三選"
+                        ),
+                        subtitle = tr(
+                            "重码时逗号选次选、句号选三选",
+                            "',' commits 2nd and '.' commits 3rd on collisions",
+                            "重碼時逗號選次選、句號選三選"
+                        ),
+                        checked = settings.flypyCommaPeriodQuickSelect,
+                        onCheckedChange = { enabled ->
+                            repository.updateSettings { it.copy(flypyCommaPeriodQuickSelect = enabled) }
+                        },
+                        modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_COMMA_PERIOD_QUICK_SELECT)
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    PreferenceSwitchRow(
+                        title = tr(
+                            "/ 快捷菜单与小鹤 o* 指令",
+                            "/ Quick Menu & Flypy 'o*' Commands",
+                            "/ 快捷選單與小鶴 o* 指令"
+                        ),
+                        subtitle = tr(
+                            "支持 /rq、/ai 及小鹤 orq、ofi 等快捷指令",
+                            "Enable /rq, /ai & Flypy orq, ofi quick commands",
+                            "支援 /rq、/ai 及小鶴 orq、ofi 等快捷指令"
+                        ),
+                        checked = settings.xiaoheDirectCommandsEnabled,
+                        onCheckedChange = { enabled ->
+                            repository.updateSettings { it.copy(xiaoheDirectCommandsEnabled = enabled) }
+                        },
+                        modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_XIAOHE_DIRECT_COMMANDS)
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    PreferenceSwitchRow(
+                        title = tr(
+                            "空码二简逆切分",
+                            "Empty-Code 2-Brief Fallback Split",
+                            "空碼二簡逆切分"
+                        ),
+                        subtitle = tr(
+                            "4 码空码自动按 2+(1~2) 切分加速连打",
+                            "Split unmatched 4-code as 2+(1~2) brief words",
+                            "4 碼空碼自動按 2+(1~2) 切分加速連打"
+                        ),
+                        checked = settings.xiaoheReverseSplitEnabled,
+                        onCheckedChange = { enabled ->
+                            repository.updateSettings { it.copy(xiaoheReverseSplitEnabled = enabled) }
+                        },
+                        modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_XIAOHE_EMPTY_CODE_RULES)
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    val currentNatLimit = settings.xiaoheNaturalContinuationLimit
+                        .coerceIn(1, com.typefree.ime.data.MAX_NATURAL_CONTINUATION_LIMIT)
+                    PreferenceSwitchRow(
+                        title = tr(
+                            "空码多条原序顺延",
+                            "Empty-Code Prefix Continuation",
+                            "空碼多條原序順延"
+                        ),
+                        subtitle = tr(
+                            "空码时顺延展示最多 ${currentNatLimit} 条长编码词",
+                            "Show up to $currentNatLimit prefix-matched words on empty codes",
+                            "空碼時順延顯示最多 ${currentNatLimit} 條長編碼詞"
+                        ),
+                        checked = settings.xiaoheNaturalContinuationEnabled,
+                        onCheckedChange = { enabled ->
+                            repository.updateSettings { it.copy(xiaoheNaturalContinuationEnabled = enabled) }
+                        }
+                    )
+                    if (settings.xiaoheNaturalContinuationEnabled) {
+                        AlignedSelectionGrid(
+                            items = com.typefree.ime.data.NATURAL_CONTINUATION_LIMIT_OPTIONS,
+                            columns = 3,
+                            horizontalSpacing = 6.dp,
+                            verticalSpacing = 6.dp
+                        ) { count, itemModifier ->
+                            val selected = currentNatLimit == count
+                            val label = if (count == com.typefree.ime.data.DEFAULT_NATURAL_CONTINUATION_LIMIT) {
+                                tr("${count} 条 · 默认", "$count · Default", "${count} 條 · 預設")
+                            } else {
+                                tr("${count} 条", "$count items", "${count} 條")
+                            }
+                            AlignedOptionTile(
+                                label = label,
                                 selected = selected,
                                 onClick = {
-                                    repository.updateSettings { it.copy(keycapBadgeMode = mode) }
+                                    repository.updateSettings {
+                                        it.copy(xiaoheNaturalContinuationLimit = count)
+                                    }
                                 },
-                                label = {
-                                    Text(
-                                        text = compactKeycapBadgeModeLabel(mode, cardLang),
-                                        fontSize = 11.5.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                modifier = Modifier.weight(1f),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                )
+                                modifier = itemModifier,
+                                minHeight = 36.dp
                             )
                         }
                     }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    PreferenceSwitchRow(
+                        title = tr(
+                            "常用词自动记忆提示",
+                            "Recurring Phrase Suggestions",
+                            "常用詞自動記憶提示"
+                        ),
+                        subtitle = tr(
+                            "未收录词复现 3 次弹窗提示，绝不静默写盘",
+                            "Prompt after 3 repeats in RAM; never writes silently",
+                            "未收錄詞複現 3 次提示確認，絕不靜默寫入"
+                        ),
+                        checked = settings.phraseSuggestionL2Enabled,
+                        onCheckedChange = { enabled ->
+                            repository.updateSettings { it.copy(phraseSuggestionL2Enabled = enabled) }
+                        }
+                    )
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+                SchemeIsolationKind.CUSTOM_CODETABLE -> {
+                    PreferenceSwitchRow(
+                        title = tr(
+                            "四码 5 键底排（宽次选 ,）",
+                            "5-Key Bottom Row (Wide ',' 2nd Choice)",
+                            "四碼 5 鍵底排（寬次選 ,）"
+                        ),
+                        subtitle = KeyboardStudioV391Helper.fiveKeyBottomRowSubtitle(
+                            spaceLongPressAction = settings.spaceLongPressAction,
+                            lang = appLang
+                        ),
+                        checked = settings.codetableFiveKeyBottomRow,
+                        onCheckedChange = { enabled ->
+                            repository.updateSettings { it.copy(codetableFiveKeyBottomRow = enabled) }
+                        },
+                        modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_FIVE_KEY_BOTTOM_ROW)
+                    )
 
-                PreferenceSwitchRow(
-                    title = tr("输入框算式自动提示", "Inline Math Calculator", "輸入框算式自動提示"),
-                    subtitle = tr(
-                        "在光标前输入如 125*8= 等合法算式时，预测栏自动浮现计算结果，点击直出",
-                        "Type an expression like 125*8= to see and insert the instant math result",
-                        "在游標前輸入如 125*8= 等算式時，預測欄自動浮現計算結果，點擊直出"
-                    ),
-                    checked = settings.passiveCalculatorEnabled,
-                    onCheckedChange = { enabled ->
-                        repository.updateSettings { it.copy(passiveCalculatorEnabled = enabled) }
+                    if (activeProfile.schemaId == "flypy") {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                        PreferenceSwitchRow(
+                            title = tr(
+                                "长按句号进入 ' 临时双拼",
+                                "Hold Period for Temporary Shuangpin (')",
+                                "長按句號進入 ' 臨時雙拼"
+                            ),
+                            subtitle = tr(
+                                "空闲长按句号临时小鹤双拼，上屏自动还原",
+                                "Hold period when idle for one-turn Shuangpin",
+                                "空閒長按句號臨時小鶴雙拼，上屏自動還原"
+                            ),
+                            checked = settings.flypyPeriodHoldTempShuangpin,
+                            onCheckedChange = { enabled ->
+                                repository.updateSettings { it.copy(flypyPeriodHoldTempShuangpin = enabled) }
+                            },
+                            modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_PERIOD_HOLD_TEMP_SHUANGPIN)
+                        )
                     }
-                )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    PreferenceSwitchRow(
+                        title = tr(
+                            "候选态「, / .」选次选 / 三选",
+                            "Select 2nd / 3rd Candidate with ',' / '.'",
+                            "候選態「, / .」選次選 / 三選"
+                        ),
+                        subtitle = tr(
+                            "重码时逗号选次选、句号选三选",
+                            "',' commits 2nd and '.' commits 3rd on collisions",
+                            "重碼時逗號選次選、句號選三選"
+                        ),
+                        checked = settings.flypyCommaPeriodQuickSelect,
+                        onCheckedChange = { enabled ->
+                            repository.updateSettings { it.copy(flypyCommaPeriodQuickSelect = enabled) }
+                        },
+                        modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_COMMA_PERIOD_QUICK_SELECT)
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    PreferenceSwitchRow(
+                        title = tr(
+                            "锁死码表原序",
+                            "Lock Original Codetable Order",
+                            "鎖死碼表原序"
+                        ),
+                        subtitle = tr(
+                            "关闭动态调频，保持定长候选顺序不变",
+                            "Disable frequency tuning to protect muscle memory",
+                            "關閉動態調頻，保持定長候選順序不變"
+                        ),
+                        checked = settings.fixedCandidateOrder ?: true,
+                        onCheckedChange = { fixed ->
+                            repository.updateSettings { it.copy(fixedCandidateOrder = fixed) }
+                        }
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    val customNatLimit = settings.xiaoheNaturalContinuationLimit
+                        .coerceIn(1, com.typefree.ime.data.MAX_NATURAL_CONTINUATION_LIMIT)
+                    PreferenceSwitchRow(
+                        title = tr(
+                            "空码多条原序顺延",
+                            "Empty-Code Prefix Continuation",
+                            "空碼多條原序順延"
+                        ),
+                        subtitle = tr(
+                            "空码时顺延展示最多 ${customNatLimit} 条长编码词",
+                            "Show up to $customNatLimit prefix-matched words on empty codes",
+                            "空碼時順延顯示最多 ${customNatLimit} 條長編碼詞"
+                        ),
+                        checked = settings.xiaoheNaturalContinuationEnabled,
+                        onCheckedChange = { enabled ->
+                            repository.updateSettings { it.copy(xiaoheNaturalContinuationEnabled = enabled) }
+                        },
+                        modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_XIAOHE_EMPTY_CODE_RULES)
+                    )
+                    if (settings.xiaoheNaturalContinuationEnabled) {
+                        AlignedSelectionGrid(
+                            items = com.typefree.ime.data.NATURAL_CONTINUATION_LIMIT_OPTIONS,
+                            columns = 3,
+                            horizontalSpacing = 6.dp,
+                            verticalSpacing = 6.dp
+                        ) { count, itemModifier ->
+                            val selected = customNatLimit == count
+                            val label = if (count == com.typefree.ime.data.DEFAULT_NATURAL_CONTINUATION_LIMIT) {
+                                tr("${count} 条 · 默认", "$count · Default", "${count} 條 · 預設")
+                            } else {
+                                tr("${count} 条", "$count items", "${count} 條")
+                            }
+                            AlignedOptionTile(
+                                label = label,
+                                selected = selected,
+                                onClick = {
+                                    repository.updateSettings {
+                                        it.copy(xiaoheNaturalContinuationLimit = count)
+                                    }
+                                },
+                                modifier = itemModifier,
+                                minHeight = 36.dp
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    PreferenceSwitchRow(
+                        title = tr(
+                            "常用词自动记忆提示",
+                            "Recurring Phrase Suggestions",
+                            "常用詞自動記憶提示"
+                        ),
+                        subtitle = tr(
+                            "未收录词复现 3 次弹窗提示，绝不静默写盘",
+                            "Prompt after 3 repeats in RAM; never writes silently",
+                            "未收錄詞複現 3 次提示確認，絕不靜默寫入"
+                        ),
+                        checked = settings.phraseSuggestionL2Enabled,
+                        onCheckedChange = { enabled ->
+                            repository.updateSettings { it.copy(phraseSuggestionL2Enabled = enabled) }
+                        }
+                    )
+                }
+
+                SchemeIsolationKind.PINYIN_OR_DOUBLE_PINYIN -> {
+                    PreferenceSwitchRow(
+                        title = tr(
+                            "智能词频动态调频",
+                            "Dynamic Word Frequency Learning",
+                            "智慧詞頻動態調頻"
+                        ),
+                        subtitle = tr(
+                            "按日常选词习惯自动提升常用词句权重",
+                            "Boost frequently selected words automatically",
+                            "按日常選詞習慣自動提升常用詞句權重"
+                        ),
+                        checked = !(settings.fixedCandidateOrder ?: false),
+                        onCheckedChange = { dynamicFreq ->
+                            repository.updateSettings { it.copy(fixedCandidateOrder = !dynamicFreq) }
+                        },
+                        modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_DYNAMIC_FREQUENCY)
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    PreferenceSwitchRow(
+                        title = tr(
+                            "智能下一词联想预测",
+                            "Smart Next-Word Prediction",
+                            "智慧下一詞聯想預測"
+                        ),
+                        subtitle = tr(
+                            "上屏后在候选条推荐高概率后续搭配",
+                            "Suggest likely follow-up words after committing",
+                            "上屏後在候選條推薦高機率後續搭配"
+                        ),
+                        checked = settings.predictionEnabled,
+                        onCheckedChange = { enabled ->
+                            repository.updateSettings { it.copy(predictionEnabled = enabled) }
+                        },
+                        modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_PREDICTION)
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    val totalTypoRules = PinyinTypoCorrectionCatalog.ALL_RULES.size
+                    val typoDisabledSet = draftTypoDisabledRuleIds.toSet()
+                    val enabledTypoRules = (totalTypoRules - typoDisabledSet.size).coerceIn(0, totalTypoRules)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .settingSearchAnchor(SettingAnchorId.KB_PINYIN_TYPO_CORRECTION, cornerRadius = 12.dp)
+                    ) {
+                        PreferenceSwitchRow(
+                            title = tr(
+                                "全拼高频音节纠错",
+                                "Full-Pinyin Syllable Typo Correction",
+                                "全拼高頻音節糾錯"
+                            ),
+                            subtitle = tr(
+                                "容错 ng→gn、ao→oa 等 26 键全拼高频误拼",
+                                "Tolerates common 26-key full-Pinyin slips",
+                                "容錯 ng→gn、ao→oa 等 26 鍵全拼高頻誤拼"
+                            ),
+                            checked = draftTypoCorrection,
+                            onCheckedChange = { enabled ->
+                                draftTypoCorrection = enabled
+                            }
+                        )
+
+                        SmoothDisclosure(expanded = draftTypoCorrection) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(ContinuousRoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                                        .clickable { showPinyinTypoRulesSheet = true }
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = tr(
+                                                "自定义音节纠偏规则",
+                                                "Customize Typo-Correction Rules",
+                                                "自訂音節糾偏規則"
+                                            ),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = tr(
+                                                "已启用 $enabledTypoRules / $totalTypoRules 项 · 支持按单条勾选开关",
+                                                "$enabledTypoRules / $totalTypoRules active · Toggle individual rules",
+                                                "已啟用 $enabledTypoRules / $totalTypoRules 項 · 支援按單條勾選開關"
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = tr("选择规则 ›", "Rules ›", "選擇規則 ›"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = TypeFreeEmerald,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            // 3. 更多键面与交互细节（键帽顶部角标已唯一归口至「按键」子页）
+            PreferenceSwitchRow(
+                title = tr("顶部独立数字行 (1–0)", "Dedicated Top Number Row (1–0)", "頂部獨立數字列 (1–0)"),
+                subtitle = tr(
+                    "在 26 键与九键顶部常驻独立 1–0 数字行",
+                    "Show a dedicated 1–0 number row above keys",
+                    "在 26 鍵與九鍵頂部常駐獨立 1–0 數字列"
+                ),
+                checked = settings.qwertyShowNumberRow,
+                onCheckedChange = { enabled ->
+                    repository.updateSettings { it.copy(qwertyShowNumberRow = enabled) }
+                },
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_NUMBER_ROW)
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            PreferenceSwitchRow(
+                title = tr(
+                    "数字框自动弹九宫格数字盘",
+                    "Auto-Open 9-Grid Number Pad",
+                    "數字框自動彈九宮格數字盤"
+                ),
+                subtitle = tr(
+                    "电话、金额框自动切九宫数字盘（跳过密码框）",
+                    "Auto-open 3×4 number pad on numeric fields",
+                    "電話、金額框自動切九宮數字盤（跳過密碼框）"
+                ),
+                checked = settings.autoPopNineGridOnNumericField,
+                onCheckedChange = { enabled ->
+                    repository.updateSettings { it.copy(autoPopNineGridOnNumericField = enabled) }
+                },
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_AUTO_NINE_GRID_NUMERIC)
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            PreferenceSwitchRow(
+                title = tr("上滑回退键清空输入框", "Swipe Up Backspace to Clear", "上滑退格鍵清空輸入框"),
+                subtitle = tr(
+                    "上滑回退一键清空输入，下滑回退可撤销恢复",
+                    "Swipe up Backspace to clear; swipe down to undo",
+                    "上滑退格一鍵清空輸入，下滑退格可復原"
+                ),
+                checked = settings.backspaceSwipeUpClearEnabled,
+                onCheckedChange = { enabled ->
+                    repository.updateSettings { it.copy(backspaceSwipeUpClearEnabled = enabled) }
+                },
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_BACKSPACE_SWIPE_CLEAR)
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            PreferenceSwitchRow(
+                title = tr("按键按下气泡放大预览", "Key-Press Magnifier Popup", "按鍵按下氣泡放大預覽"),
+                subtitle = tr(
+                    "按下字母或符号键时上方浮现放大气泡",
+                    "Show tactile callout bubble above pressed keys",
+                    "按下字母或符號鍵時上方浮現放大氣泡"
+                ),
+                checked = settings.qwertyKeyPopupPreview,
+                onCheckedChange = { enabled ->
+                    repository.updateSettings { it.copy(qwertyKeyPopupPreview = enabled) }
+                }
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            PreferenceSwitchRow(
+                title = tr(
+                    "输入框内嵌编码（隐藏悬浮编码条）",
+                    "Inline Preedit in Input Box",
+                    "輸入框內嵌編碼（隱藏懸浮編碼條）"
+                ),
+                subtitle = tr(
+                    "打字编码直接嵌入输入框并隐藏键盘上方编码条；不兼容应用自动回退",
+                    "Embed composing code inside the text box and hide the floating capsule; auto-falls back in incompatible apps",
+                    "打字編碼直接嵌入輸入框並隱藏鍵盤上方編碼條；不相容應用自動回退"
+                ),
+                checked = settings.inlinePreeditEnabled,
+                onCheckedChange = { enabled ->
+                    repository.updateSettings { it.copy(inlinePreeditEnabled = enabled) }
+                },
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_INLINE_PREEDIT)
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            // 4. 英文辅助与算式
+            PreferenceSwitchRow(
+                title = tr("英文句首与 I 自动大写", "English Smart Auto-Cap", "英文句首與 I 自動大寫"),
+                subtitle = tr(
+                    "句首、换行及句末后自动大写（跳过密码网址）",
+                    "Auto-capitalize sentence starts & 'I' (skips URLs)",
+                    "句首、換行及句末後自動大寫（跳過密碼網址）"
+                ),
+                checked = settings.englishAutoCap,
+                onCheckedChange = { enabled ->
+                    repository.updateSettings { it.copy(englishAutoCap = enabled) }
+                }
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            PreferenceSwitchRow(
+                title = tr("英文缩写与高频拼写纠错", "English Typo Autocorrect", "英文縮寫與高頻拼寫糾錯"),
+                subtitle = tr(
+                    "空格自动修正 im→I'm 等，紧按退格立即还原",
+                    "Auto-fix im→I'm & typos on Space; Backspace undoes",
+                    "空白鍵自動修正 im→I'm 等，緊按退格立即還原"
+                ),
+                checked = settings.englishAutoCorrect,
+                onCheckedChange = { enabled ->
+                    repository.updateSettings { it.copy(englishAutoCorrect = enabled) }
+                },
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_ENGLISH_ASSIST)
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            PreferenceSwitchRow(
+                title = tr("英文模式词库联想", "English Word Suggestions", "英文模式詞庫聯想"),
+                subtitle = tr(
+                    "英文态输入 2 字母以上自动联想补全单词",
+                    "Show instant English word completions as you type",
+                    "英文態輸入 2 字母以上自動聯想補全單字"
+                ),
+                checked = settings.englishModeWordSuggestionEnabled,
+                onCheckedChange = { enabled ->
+                    repository.updateSettings { it.copy(englishModeWordSuggestionEnabled = enabled) }
+                }
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            PreferenceSwitchRow(
+                title = tr("输入框算式自动提示", "Inline Math Calculator", "輸入框算式自動提示"),
+                subtitle = tr(
+                    "输入 125*8= 等算式时预测栏直出计算结果",
+                    "Show instant results for inline math like 125*8=",
+                    "輸入 125*8= 等算式時預測欄直出計算結果"
+                ),
+                checked = settings.passiveCalculatorEnabled,
+                onCheckedChange = { enabled ->
+                    repository.updateSettings { it.copy(passiveCalculatorEnabled = enabled) }
+                },
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_PASSIVE_CALCULATOR)
+            )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -2008,28 +2453,653 @@ private fun KeyboardSchemeAndLayoutPane(
             }
         )
     }
+
+    if (showDoublePinyinSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showDoublePinyinSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = tr("双拼键位方案", "Shuangpin Layout", "雙拼鍵位方案"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = tr(
+                            "6 种主流键位共用雾凇词库，点选后立即生效",
+                            "All 6 layouts share the Rime-Ice lexicon and apply immediately",
+                            "6 種主流鍵位共用霧凇詞庫，點選後立即生效"
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = ContinuousRoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        val layouts = com.typefree.ime.data.DoublePinyinLayout.entries
+                        layouts.forEachIndexed { index, layout ->
+                            val selectedDp = settings.doublePinyinLayout == layout
+                            val baseLabel = AppStrings.doublePinyinLayoutLabel(layout, appLang)
+                            val rowTitle = if (layout.usesSemicolonKey) "$baseLabel (;)" else baseLabel
+                            val rowSubtitle = if (layout.usesSemicolonKey) {
+                                tr("自动补 L 右侧「;」键（27 键）", "Auto ';' key on Row 2 (27-key)", "自動補 L 右側「;」鍵（27 鍵）")
+                            } else {
+                                tr("标准 26 键 · 共用雾凇词库", "Standard 26-key · Shared lexicon", "標準 26 鍵 · 共用霧凇詞庫")
+                            }
+                            SubSchemeSheetRadioRow(
+                                title = rowTitle,
+                                subtitle = rowSubtitle,
+                                subtitleHighlight = layout.usesSemicolonKey,
+                                selected = selectedDp,
+                                onClick = {
+                                    repository.updateSettings {
+                                        it.copy(
+                                            inputScheme = InputScheme.RIME_DOUBLE_PINYIN_FLYPY,
+                                            doublePinyinLayout = layout,
+                                            lastQwertyIsChinese = true
+                                        )
+                                    }
+                                    dpScope.launch(Dispatchers.IO) {
+                                        runCatching {
+                                            TypeFreeApp.instance.rimeInputEngine.setInputScheme(
+                                                InputScheme.RIME_DOUBLE_PINYIN_FLYPY,
+                                                layout
+                                            )
+                                        }
+                                    }
+                                    showDoublePinyinSheet = false
+                                }
+                            )
+                            if (index < layouts.lastIndex) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
+    }
+
+    if (showCodetableSchemaSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showCodetableSchemaSheet = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = tr("选择形码 / 音形方案", "Select Shape / Flypy Schema", "選擇形碼 / 音形方案"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = tr(
+                            "点选即切换输入方案，支持内置小鹤与已安装的开源 Rime 码表",
+                            "Tap to switch between built-in Flypy and installed open Rime schemas",
+                            "點選即切換輸入方案，支援內建小鶴與已安裝的開源 Rime 碼表"
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = ContinuousRoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        var renderedAny = false
+                        if (!hideBuiltinFlypyTable) {
+                            renderedAny = true
+                            SubSchemeSheetRadioRow(
+                                title = tr("小鹤音形", "Flypy 4-Code", "小鶴音形"),
+                                subtitle = tr("内置四码音形引擎", "Built-in 4-code Flypy engine", "內建四碼音形引擎"),
+                                subtitleHighlight = false,
+                                selected = settings.inputScheme == InputScheme.FLYPY_TABLE,
+                                onClick = {
+                                    onSwitchScheme(InputScheme.FLYPY_TABLE)
+                                    showCodetableSchemaSheet = false
+                                }
+                            )
+                        }
+                        installedCustomSchemas.forEachIndexed { index, customItem ->
+                            if (renderedAny || index > 0) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)
+                                )
+                            }
+                            renderedAny = true
+                            val selected = (settings.inputScheme == InputScheme.RIME_CUSTOM &&
+                                activeCustomSchemaId == customItem.schemaId) ||
+                                (customItem.schemaId == "flypy" && settings.inputScheme == InputScheme.FLYPY_TABLE)
+                            val rowTitle = formatCustomSchemaChipLabel(
+                                schemaId = customItem.schemaId,
+                                rawDisplayName = customItem.displayName,
+                                lang = appLang
+                            )
+                            SubSchemeSheetRadioRow(
+                                title = rowTitle,
+                                subtitle = customItem.schemaId,
+                                subtitleHighlight = false,
+                                selected = selected,
+                                onClick = {
+                                    onSelectCustomSchema(customItem.schemaId)
+                                    showCodetableSchemaSheet = false
+                                }
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(ContinuousRoundedCornerShape(14.dp))
+                        .clickable {
+                            showCodetableSchemaSheet = false
+                            onGoToDictTab()
+                        },
+                    shape = ContinuousRoundedCornerShape(14.dp),
+                    color = TypeFreeEmerald.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, TypeFreeEmerald.copy(alpha = 0.30f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = tr("前往词库安装更多方案", "Install more schemas in Dictionaries", "前往詞庫安裝更多方案"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TypeFreeEmerald
+                        )
+                        Text(
+                            text = tr("去词库安装 ›", "More in Dicts ›", "去詞庫安裝 ›"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = TypeFreeEmerald,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
+    }
+
+    if (showPinyinTypoRulesSheet) {
+        PinyinTypoRulesSheet(
+            disabledRuleIds = draftTypoDisabledRuleIds,
+            onUpdateDisabledRuleIds = { nextDisabled ->
+                draftTypoDisabledRuleIds = PinyinTypoCorrectionCatalog.normalizeRuleIds(nextDisabled)
+            },
+            onDismiss = { showPinyinTypoRulesSheet = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PinyinTypoRulesSheet(
+    disabledRuleIds: List<String>,
+    onUpdateDisabledRuleIds: (List<String>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val normalizedDisabled = remember(disabledRuleIds) {
+        PinyinTypoCorrectionCatalog.normalizeRuleIds(disabledRuleIds)
+    }
+    val disabledSet = remember(normalizedDisabled) { normalizedDisabled.toHashSet() }
+    val totalCount = PinyinTypoCorrectionCatalog.ALL_RULES.size
+    val enabledCount = (totalCount - disabledSet.size).coerceIn(0, totalCount)
+    val safeExtraRules = PinyinTypoCorrectionCatalog.SAFE_EXTRA_RULES
+    val classicRules = PinyinTypoCorrectionCatalog.CLASSIC_RULES
+    val safeEnabled = safeExtraRules.count { it.id !in disabledSet }
+    val classicEnabled = classicRules.count { it.id !in disabledSet }
+    val hasDisabled = disabledSet.isNotEmpty()
+
+    fun toggleRule(ruleId: String) {
+        val next = if (ruleId in disabledSet) {
+            normalizedDisabled.filterNot { it == ruleId }
+        } else {
+            normalizedDisabled + ruleId
+        }
+        onUpdateDisabledRuleIds(PinyinTypoCorrectionCatalog.normalizeRuleIds(next))
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 20.dp, end = 10.dp, top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = tr(
+                        "全拼安全音节纠偏 ($enabledCount/$totalCount)",
+                        "Full-Pinyin Typo Rules ($enabledCount/$totalCount)",
+                        "全拼安全音節糾偏 ($enabledCount/$totalCount)"
+                    ),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Surface(
+                    onClick = {
+                        onUpdateDisabledRuleIds(
+                            if (hasDisabled) emptyList() else PinyinTypoCorrectionCatalog.ALL_RULE_IDS
+                        )
+                    },
+                    shape = CircleShape,
+                    color = if (hasDisabled) {
+                        TypeFreeEmerald.copy(alpha = 0.14f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (hasDisabled) {
+                            TypeFreeEmerald.copy(alpha = 0.35f)
+                        } else {
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+                        }
+                    )
+                ) {
+                    Text(
+                        text = if (hasDisabled) {
+                            tr("恢复全开", "Enable All", "恢復全開")
+                        } else {
+                            tr("全部取消", "Disable All", "全部取消")
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (hasDisabled) {
+                            TypeFreeEmerald
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Default.Close,
+                        contentDescription = tr("关闭", "Close", "關閉"),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Text(
+                text = tr(
+                    "仅作用于 26 键全拼（雾凇），勾选即启用，取消勾选即单独禁用；变更自动同步至其他设备",
+                    "Applies to 26-key Full-Pinyin (Rime-Ice) only. Toggle individual rules; synced across devices.",
+                    "僅作用於 26 鍵全拼（霧凇），勾選即啟用，取消勾選即單獨停用；變更自動同步至其他裝置"
+                ),
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = tr(
+                        "高频零冲突扩展 ($safeEnabled/${safeExtraRules.size})",
+                        "High-Frequency Safe Extra ($safeEnabled/${safeExtraRules.size})",
+                        "高頻零衝突擴充 ($safeEnabled/${safeExtraRules.size})"
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                AlignedSelectionGrid(
+                    items = safeExtraRules,
+                    columns = 2,
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp
+                ) { rule, itemModifier ->
+                    AlignedOptionTile(
+                        label = rule.label,
+                        subtitle = rule.example,
+                        selected = rule.id !in disabledSet,
+                        onClick = { toggleRule(rule.id) },
+                        modifier = itemModifier,
+                        minHeight = 52.dp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                Text(
+                    text = tr(
+                        "经典音节换位 ($classicEnabled/${classicRules.size})",
+                        "Classic Syllable Transpositions ($classicEnabled/${classicRules.size})",
+                        "經典音節換位 ($classicEnabled/${classicRules.size})"
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                AlignedSelectionGrid(
+                    items = classicRules,
+                    columns = 2,
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp
+                ) { rule, itemModifier ->
+                    AlignedOptionTile(
+                        label = rule.label,
+                        subtitle = rule.example,
+                        selected = rule.id !in disabledSet,
+                        onClick = { toggleRule(rule.id) },
+                        modifier = itemModifier,
+                        minHeight = 52.dp
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubSchemeSummaryRow(
+    eyebrow: String,
+    activeTitle: String,
+    subtitle: String,
+    subtitleHighlight: Boolean,
+    actionLabel: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(ContinuousRoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        shape = ContinuousRoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = eyebrow,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(TypeFreeEmerald)
+                    )
+                    Text(
+                        text = activeTitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (subtitleHighlight) TypeFreeEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Text(
+                text = actionLabel,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = TypeFreeEmerald,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
+private fun SubSchemeSheetRadioRow(
+    title: String,
+    subtitle: String,
+    subtitleHighlight: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (selected) TypeFreeEmerald.copy(alpha = 0.08f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) TypeFreeEmerald else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (subtitleHighlight) TypeFreeEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(if (selected) TypeFreeEmerald else Color.Transparent)
+                .border(
+                    width = 1.5.dp,
+                    color = if (selected) TypeFreeEmerald else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SchemeGridOptionTile(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .clip(ContinuousRoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        shape = ContinuousRoundedCornerShape(14.dp),
+        color = if (selected) {
+            TypeFreeEmerald.copy(alpha = 0.11f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+        },
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) {
+                TypeFreeEmerald
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+            }
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(TypeFreeEmerald)
+                    )
+                }
+            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 @Composable
 private fun KeyboardGestureAndSnippetsPane(
     repository: AppRepository,
     settings: AppSettings,
-    activeSchemaId: String
+    activeSchemaId: String,
+    initialModeTab: Int = 0
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 区块 1：26 键 / 9 键三向手势自定义
+        // 区块 1：26 键 / 9 键按键与手势、; 快符可视化编辑器
         KeyGestureCustomizerCard(
             repository = repository,
-            settings = settings
+            settings = settings,
+            initialModeTab = initialModeTab,
+            schemaId = activeSchemaId
         )
 
-        // 区块 2：`/` 编码短语管理
+        // 区块 2：常用语与 / 快捷码
         LocalizedSlashSnippetsManagementSection(
             repository = repository,
             snippets = settings.snippets
@@ -2048,40 +3118,36 @@ private fun LocalizedSlashSnippetsManagementSection(
     val enabledCount = snippets.count { it.enabled }
     val codedCount = snippets.count { SnippetMatcher.normalizeFlypyCode(it.flypyCode).isNotEmpty() }
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .clickable { ClipboardAndPhrasesNavigator.openInHostApp(context) },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.52f))
-    ) {
+    MochiGroupedCard {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .clip(ContinuousRoundedCornerShape(10.dp))
+                .clickable { ClipboardAndPhrasesNavigator.openInHostApp(context) }
+                .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(
-                modifier = Modifier.weight(1f).padding(end = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
                     text = tr(
-                        "📌 常用语与 `/` 快捷码 ($enabledCount/${snippets.size})",
-                        "📌 Common Phrases & `/` Codes ($enabledCount/${snippets.size})",
-                        "📌 常用語與 `/` 快捷碼 ($enabledCount/${snippets.size})"
+                        "常用语与 / 快捷码 ($enabledCount/${snippets.size})",
+                        "Common Phrases & / Codes ($enabledCount/${snippets.size})",
+                        "常用語與 / 快捷碼 ($enabledCount/${snippets.size})"
                     ),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = tr(
-                        "已绑码 $codedCount 条 · 26 键与九键均支持 `/` 引导展开，统一在「剪贴板与常用语」管理",
-                        "$codedCount coded · Works on 26-key & 9-key `/`, managed in Clipboard & Phrases",
-                        "已綁碼 $codedCount 筆 · 26 鍵與九鍵皆支援 `/` 引導展開"
+                        "已绑码 $codedCount 条 · 支持 26 键与九键 / 引导",
+                        "$codedCount coded · Works on 26-key & 9-key /",
+                        "已綁碼 $codedCount 條 · 支援 26 鍵與九鍵 / 引導"
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -2098,232 +3164,13 @@ private fun LocalizedSlashSnippetsManagementSection(
 }
 
 @Composable
-private fun LocalizedCompactSnippetTile(
-    snippet: SnippetEntry,
-    onToggleEnabled: (Boolean) -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val normCode = remember(snippet.flypyCode) {
-        SnippetMatcher.normalizeFlypyCode(snippet.flypyCode)
-    }
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onEdit),
-        shape = RoundedCornerShape(12.dp),
-        color = if (snippet.enabled) {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
-        },
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (snippet.enabled) {
-                TypeFreeEmerald.copy(alpha = 0.45f)
-            } else {
-                MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)
-            }
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = if (snippet.enabled) {
-                        TypeFreeEmerald.copy(alpha = 0.16f)
-                    } else {
-                        MaterialTheme.colorScheme.outline.copy(alpha = 0.15f)
-                    }
-                ) {
-                    Text(
-                        text = normCode.ifEmpty { tr("语音", "Voice", "語音") },
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        color = if (snippet.enabled) TypeFreeEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = tr("删除短语", "Delete Snippet", "刪除短語"),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                        modifier = Modifier
-                            .size(16.dp)
-                            .clickable(onClick = onDelete)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Checkbox(
-                        checked = snippet.enabled,
-                        onCheckedChange = onToggleEnabled,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-            Text(
-                text = snippet.title.ifBlank { normCode.ifEmpty { tr("未命名短语", "Untitled Snippet", "未命名短語") } },
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = if (snippet.enabled) {
-                    MaterialTheme.colorScheme.onSurface
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            )
-            Text(
-                text = snippet.content.replace('\n', ' '),
-                style = MaterialTheme.typography.bodySmall,
-                fontSize = 11.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun LocalizedSnippetEditorDialog(
-    initialSnippet: SnippetEntry?,
-    onDismiss: () -> Unit,
-    onSave: (SnippetEntry) -> Unit
-) {
-    var title by rememberSaveable { mutableStateOf(initialSnippet?.title.orEmpty()) }
-    var voiceTriggers by rememberSaveable { mutableStateOf(initialSnippet?.voiceTriggers.orEmpty()) }
-    var flypyCode by rememberSaveable {
-        mutableStateOf(
-            initialSnippet?.flypyCode?.let { SnippetMatcher.normalizeFlypyCode(it) }.orEmpty()
-        )
-    }
-    var expandedContent by rememberSaveable { mutableStateOf(initialSnippet?.content.orEmpty()) }
-
-    val normCode = SnippetMatcher.normalizeFlypyCode(flypyCode)
-    val hasAnyTrigger = voiceTriggers.trim().isNotEmpty() || normCode.isNotEmpty()
-    val canSave = expandedContent.trim().isNotEmpty() && hasAnyTrigger
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                if (initialSnippet == null) {
-                    tr("新建 `/` 编码短语", "New '/' Slash Snippet", "新增 `/` 編碼短語")
-                } else {
-                    tr("编辑 `/` 编码短语", "Edit '/' Slash Snippet", "編輯 `/` 編碼短語")
-                }
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    label = { Text(tr("短语名称", "Snippet Title", "短語名稱")) },
-                    placeholder = { Text(tr("如：工作邮箱、默认收货地址", "e.g. Work Email, Shipping Address", "如：工作信箱、預設收件地址")) }
-                )
-
-                OutlinedTextField(
-                    value = voiceTriggers,
-                    onValueChange = { voiceTriggers = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    maxLines = 2,
-                    shape = RoundedCornerShape(12.dp),
-                    label = { Text(tr("语音触发口令（逗号分隔，选填）", "Voice Triggers (comma-separated, optional)", "語音觸發口令（逗號分隔，選填）")) },
-                    placeholder = { Text(tr("如：发我的邮箱, 我的工作邮箱", "e.g. send my email, my work email", "如：傳我的信箱, 我的工作信箱")) }
-                )
-
-                OutlinedTextField(
-                    value = flypyCode,
-                    onValueChange = { flypyCode = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    label = { Text(tr("编码快捷码（`/` 引导，选填）", "Slash Code (starts with '/', optional)", "編碼快捷碼（`/` 引導，選填）")) },
-                    placeholder = { Text(tr("如：/yx、/dz、/sd", "e.g. /em, /addr, /sig", "如：/yx、/dz、/sd")) },
-                    supportingText = if (normCode.isNotEmpty()) {
-                        { Text(tr("将保存为：$normCode", "Saved as: $normCode", "將儲存為：$normCode")) }
-                    } else null
-                )
-
-                OutlinedTextField(
-                    value = expandedContent,
-                    onValueChange = { expandedContent = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    minLines = 3,
-                    maxLines = 6,
-                    shape = RoundedCornerShape(12.dp),
-                    label = { Text(tr("展开后的完整正文 *", "Expanded Full Text *", "展開後的完整正文 *")) },
-                    placeholder = { Text(tr("输入命中后要直接上屏的完整内容…", "Enter the full text to insert when triggered…", "輸入命中後要直接上屏的完整內容…")) }
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = canSave,
-                onClick = {
-                    val cleanTitle = title.trim().ifBlank {
-                        normCode.ifBlank { voiceTriggers.trim().take(10) }
-                    }
-                    val base = initialSnippet ?: SnippetEntry(
-                        title = cleanTitle,
-                        voiceTriggers = "",
-                        flypyCode = "",
-                        content = ""
-                    )
-                    onSave(
-                        base.copy(
-                            title = cleanTitle,
-                            voiceTriggers = voiceTriggers.trim(),
-                            flypyCode = normCode,
-                            content = expandedContent.trim(),
-                            enabled = true
-                        )
-                    )
-                }
-            ) {
-                Text(tr("保存并启用", "Save & Enable", "儲存並啟用"))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(tr("取消", "Cancel", "取消"))
-            }
-        }
-    )
-}
-
-@Composable
 private fun KeyboardDictionaryPane(
     repository: AppRepository,
     settings: AppSettings,
     isolationKind: SchemeIsolationKind,
     activeProfile: SchemaProfile,
-    rimeDeployState: RimeDeploymentState
+    rimeDeployState: RimeDeploymentState,
+    onGoToQuickSymbols: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val appLang = LocalAppLanguage.current
@@ -2358,10 +3205,51 @@ private fun KeyboardDictionaryPane(
     }
     val isDeployingRime = rimeDeployState is RimeDeploymentState.Deploying
     val readyRimeState = rimeDeployState as? RimeDeploymentState.Ready
-    val hasFullIce = readyRimeState?.hasFullRimeIce ?: rimeDataManager.hasFullRimeIceDictionary()
-    val hasExtIce = readyRimeState?.hasExtRimeIce ?: rimeDataManager.hasExtRimeIceDictionary()
-    val hasTencentIce = readyRimeState?.hasTencentRimeIce ?: rimeDataManager.hasTencentRimeIceDictionary()
-    val activeGrammarId = readyRimeState?.activeGrammarModelId ?: rimeDataManager.installedGrammarModelId()
+    val deployTaskId = (rimeDeployState as? RimeDeploymentState.Deploying)?.taskId
+        ?: (rimeDeployState as? RimeDeploymentState.Error)?.taskId
+    val isGrammarTask = deployTaskId?.startsWith("gram:") == true
+    val isSchemaTask = deployTaskId?.startsWith("schema:") == true
+
+    var lastReadyState by remember {
+        mutableStateOf(rimeDeployState as? RimeDeploymentState.Ready)
+    }
+    LaunchedEffect(rimeDeployState) {
+        if (rimeDeployState is RimeDeploymentState.Ready) {
+            lastReadyState = rimeDeployState
+        }
+    }
+
+    val hasFullIce = readyRimeState?.hasFullRimeIce ?: lastReadyState?.hasFullRimeIce ?: rimeDataManager.hasFullRimeIceDictionary()
+    val hasExtIce = readyRimeState?.hasExtRimeIce ?: lastReadyState?.hasExtRimeIce ?: rimeDataManager.hasExtRimeIceDictionary()
+    val hasTencentIce = readyRimeState?.hasTencentRimeIce ?: lastReadyState?.hasTencentRimeIce ?: rimeDataManager.hasTencentRimeIceDictionary()
+    val hasBigCharset41448 = readyRimeState?.hasBigCharset41448 ?: lastReadyState?.hasBigCharset41448 ?: rimeDataManager.hasBigCharset41448Dictionary()
+    val activeGrammarId = readyRimeState?.activeGrammarModelId ?: if (deployTaskId == "gram:remove") {
+        lastReadyState?.activeGrammarModelId ?: rimeDataManager.installedGrammarModelId()
+    } else {
+        rimeDataManager.installedGrammarModelId()
+    }
+
+    val effectiveLexiconState: RimeDeploymentState = when {
+        (rimeDeployState is RimeDeploymentState.Deploying || rimeDeployState is RimeDeploymentState.Error) &&
+            (isGrammarTask || isSchemaTask) -> {
+            lastReadyState ?: if (rimeDataManager.isReady) {
+                RimeDeploymentState.Ready(
+                    wordCount = rimeDataManager.rimeBridge.wordCount,
+                    hasFullRimeIce = hasFullIce,
+                    activeSchemaId = rimeDataManager.rimeBridge.activeSchemaId,
+                    hasExtRimeIce = hasExtIce,
+                    hasTencentRimeIce = hasTencentIce,
+                    activeGrammarModelId = activeGrammarId,
+                    hasBigCharset41448 = hasBigCharset41448
+                )
+            } else {
+                RimeDeploymentState.Idle
+            }
+        }
+        else -> rimeDeployState
+    }
+    val isLexiconCardDeploying = effectiveLexiconState is RimeDeploymentState.Deploying
+    val isLexiconCardError = effectiveLexiconState is RimeDeploymentState.Error
 
     var showRimeImportDialog by remember { mutableStateOf(false) }
     var showRestoreConfirmDialog by remember { mutableStateOf(false) }
@@ -2459,8 +3347,7 @@ private fun KeyboardDictionaryPane(
                     repository.updateSettings {
                         it.copy(
                             inputScheme = InputScheme.RIME_CUSTOM,
-                            lastQwertyIsChinese = true,
-                            flypyEnabled = true
+                            lastQwertyIsChinese = true
                         )
                     }
                     val label = importResult.displayName.ifBlank {
@@ -2492,231 +3379,240 @@ private fun KeyboardDictionaryPane(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 轻量级端侧输入资产卡（自定词条 / 私人联想 / 短语省字 — 精简短标题防截断）
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = ContinuousRoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.52f))
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+        // 卡片 1：紧凑合并卡（Rime 引擎就绪态 + 端侧输入资产三栏）
+        MochiGroupedCard {
+            val statusText = when (val st = effectiveLexiconState) {
+                is RimeDeploymentState.Idle -> tr("Rime 引擎待部署", "Rime Engine: Idle", "Rime 引擎待部署")
+                is RimeDeploymentState.Deploying -> if (appLang == AppLang.EN) "Deploying Rime lexicon…" else st.message
+                is RimeDeploymentState.Ready -> {
+                    val parts = buildList {
+                        if (isolationKind == SchemeIsolationKind.PINYIN_OR_DOUBLE_PINYIN) {
+                            add(
+                                when {
+                                    st.hasFullRimeIce && st.hasExtRimeIce ->
+                                        tr("完整雾凇", "Full Rime-Ice", "完整霧凇")
+                                    st.hasFullRimeIce ->
+                                        tr("雾凇基础", "Rime-Ice Base", "霧凇基礎")
+                                    else ->
+                                        tr("内置精简", "Built-in Compact", "內建精簡")
+                                }
+                            )
+                            if (st.hasTencentRimeIce) add(tr("腾讯", "Tencent", "騰訊"))
+                            if (st.hasBigCharset41448) add("41448")
+                            if (!st.activeGrammarModelId.isNullOrBlank()) {
+                                val gPreset = RimeDataManager.GRAMMAR_MODEL_PRESETS
+                                    .firstOrNull { it.id == st.activeGrammarModelId }
+                                val gName = if (gPreset != null) {
+                                    localizedGrammarPresetName(gPreset, appLang)
+                                } else {
+                                    st.activeGrammarModelId
+                                }
+                                add("${tr("语法", "Grammar", "語法")}:$gName")
+                            }
+                        } else if (isolationKind == SchemeIsolationKind.XIAOHE_YINXING) {
+                            add(tr("小鹤音形", "Flypy", "小鶴音形"))
+                        } else {
+                            add(
+                                formatCustomSchemaChipLabel(
+                                    schemaId = activeProfile.schemaId,
+                                    rawDisplayName = activeProfile.displayName,
+                                    lang = appLang
+                                )
+                            )
+                        }
+                    }
+                    tr(
+                        "Rime 就绪 · ${parts.joinToString(" · ")}",
+                        "Rime Ready · ${parts.joinToString(" · ")}",
+                        "Rime 就緒 · ${parts.joinToString(" · ")}"
+                    )
+                }
+                is RimeDeploymentState.Error -> tr("Rime 异常：${st.message}", "Rime Error: ${st.message}", "Rime 異常：${st.message}")
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (isLexiconCardDeploying) {
+                        CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 1.8.dp)
+                    } else {
+                        val dotColor = when {
+                            isLexiconCardError -> MaterialTheme.colorScheme.error
+                            effectiveLexiconState is RimeDeploymentState.Ready -> TypeFreeEmerald
+                            else -> TypeFreeAmber
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
+                        )
+                    }
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isLexiconCardError) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (effectiveLexiconState is RimeDeploymentState.Deploying) {
+                    LinearProgressIndicator(
+                        progress = { effectiveLexiconState.progress.coerceIn(0.02f, 1f) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                KeyboardAssetMetricTile(
+                    label = tr("自定词条", "Custom Dict", "自訂詞條"),
+                    value = SetupStatsHelper.formatCharCount(customDictCount, appLang),
+                    unit = tr("条", "items", "條"),
+                    modifier = Modifier.weight(1f)
+                )
+                KeyboardAssetMetricTile(
+                    label = tr("私人联想", "L2 Phrases", "私人聯想"),
+                    value = SetupStatsHelper.formatCharCount(personalPredictionCount, appLang),
+                    unit = tr("条", "items", "條"),
+                    modifier = Modifier.weight(1f)
+                )
+                KeyboardAssetMetricTile(
+                    label = tr("短语省字", "Saved Chars", "短語省字"),
+                    value = SetupStatsHelper.formatCharCount(allSnapshot.snippetSavedChars, appLang),
+                    unit = tr("字", "chars", "字"),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        if (isolationKind != SchemeIsolationKind.PINYIN_OR_DOUBLE_PINYIN) {
+            MochiGroupedCard(
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_DICT_CODETABLE_IMPORT, cornerRadius = 20.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = tr("本机输入资产", "On-Device Input Assets", "本機輸入資產"),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = tr("端侧纯数字累计", "Local numeric totals", "端側純數字累計"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = TypeFreeIcons.KeyboardGrid,
+                            contentDescription = null,
+                            tint = TypeFreeEmerald,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = tr("码表词库与方案包", "Codetable & Schema Pack", "碼表詞庫與方案包"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = TypeFreeEmerald.copy(alpha = 0.14f)
+                    ) {
+                        val badgeLabel = if (isolationKind == SchemeIsolationKind.XIAOHE_YINXING) {
+                            if (xiaoheSchemaInstalled) {
+                                tr(
+                                    "小鹤音形 (Rime 方案)",
+                                    "Flypy (Rime Schema)",
+                                    "小鶴音形 (Rime 方案)"
+                                )
+                            } else {
+                                tr(
+                                    "小鹤音形 (${flypyDict.codeCount} 编码)",
+                                    "Flypy (${flypyDict.codeCount} codes)",
+                                    "小鶴音形 (${flypyDict.codeCount} 編碼)"
+                                )
+                            }
+                        } else {
+                            val localizedName = formatCustomSchemaChipLabel(
+                                schemaId = activeProfile.schemaId,
+                                rawDisplayName = activeProfile.displayName,
+                                lang = appLang
+                            )
+                            "$localizedName (${activeProfile.schemaId})"
+                        }
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TypeFreeEmerald,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
                 }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    KeyboardAssetMetricTile(
-                        label = tr("自定词条", "Custom Dict", "自訂詞條"),
-                        value = SetupStatsHelper.formatCharCount(customDictCount, appLang),
-                        unit = tr("条", "items", "條"),
-                        modifier = Modifier.weight(1f)
-                    )
-                    KeyboardAssetMetricTile(
-                        label = tr("私人联想", "L2 Phrases", "私人聯想"),
-                        value = SetupStatsHelper.formatCharCount(personalPredictionCount, appLang),
-                        unit = tr("条", "items", "條"),
-                        modifier = Modifier.weight(1f)
-                    )
-                    KeyboardAssetMetricTile(
-                        label = tr("短语省字", "Saved Chars", "短語省字"),
-                        value = SetupStatsHelper.formatCharCount(allSnapshot.snippetSavedChars, appLang),
-                        unit = tr("字", "chars", "字"),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-
-        // AI 词库格式转换 GitHub Skill 快捷入口卡（支持 .scel / Excel / TXT / 桌面 Rime 自动转换）
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = ContinuousRoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = TypeFreeEmerald.copy(alpha = 0.08f)),
-            border = BorderStroke(1.dp, TypeFreeEmerald.copy(alpha = 0.42f))
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = tr("✨ 有搜狗 .scel、专业术语表或自整理词表？", "✨ Have a .scel, CSV, or Custom Word List?", "✨ 有搜狗 .scel、專業術語表或自整理詞表？"),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = tr(
-                        "一键复制官方 GitHub Skill 指令发给 Claude / Cursor / 豆包 / DeepSeek，自动把任意格式词表转成 TypeFree 标准拼音词库、形码扩展词库或 AI 语音热词。",
-                        "Copy the GitHub Skill prompt into Claude, Cursor, ChatGPT or DeepSeek to convert any word list into a verified TypeFree Pinyin dict, codetable sub-dict, or AI voice hotwords.",
-                        "一鍵複製官方 GitHub Skill 指令發給 Claude / Cursor / 豆包 / DeepSeek，自動把任意格式詞表轉成 TypeFree 標準拼音詞庫、形碼擴充詞庫或 AI 語音熱詞。"
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 18.sp
-                )
-                Button(
-                    onClick = {
-                        com.typefree.ime.theme.ThemeAiSkillPromptBuilder.copyDictPromptToClipboard(context, appLang)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = TypeFreeEmerald, contentColor = Color(0xFF042F2E)),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Text(
-                        text = tr("📋 一键复制 AI 词库转换指令 (GitHub Skill)", "📋 Copy AI Dict Converter Prompt (GitHub Skill)", "📋 一鍵複製 AI 詞庫轉換指令 (GitHub Skill)"),
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.5.sp
-                    )
-                }
-            }
-        }
-
-        if (isolationKind != SchemeIsolationKind.PINYIN_OR_DOUBLE_PINYIN) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.52f))
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                    OutlinedButton(
+                        onClick = {
+                            rimeZipPickerLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
+                        },
+                        enabled = !isDeployingRime,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = TypeFreeIcons.KeyboardGrid,
-                                contentDescription = null,
-                                tint = TypeFreeEmerald,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = tr("码表词库与方案包", "Codetable & Schema Pack", "碼表詞庫與方案包"),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = TypeFreeEmerald.copy(alpha = 0.14f)
-                        ) {
-                            val badgeLabel = if (isolationKind == SchemeIsolationKind.XIAOHE_YINXING) {
-                                if (xiaoheSchemaInstalled) {
-                                    tr(
-                                        "小鹤音形 (Rime 方案)",
-                                        "Flypy (Rime Schema)",
-                                        "小鶴音形 (Rime 方案)"
-                                    )
-                                } else {
-                                    tr(
-                                        "小鹤音形 (${flypyDict.codeCount} 编码)",
-                                        "Flypy (${flypyDict.codeCount} codes)",
-                                        "小鶴音形 (${flypyDict.codeCount} 編碼)"
-                                    )
-                                }
-                            } else {
-                                val localizedName = formatCustomSchemaChipLabel(
-                                    schemaId = activeProfile.schemaId,
-                                    rawDisplayName = activeProfile.displayName,
-                                    lang = appLang
-                                )
-                                "$localizedName (${activeProfile.schemaId})"
-                            }
-                            Text(
-                                text = badgeLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = TypeFreeEmerald,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                            )
-                        }
+                        Text(
+                            text = tr("导入 Rime 方案包 (.zip)", "Import Rime (.zip)", "匯入 Rime 方案包 (.zip)"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    OutlinedButton(
+                        onClick = { showRimeImportDialog = true },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                     ) {
-                        OutlinedButton(
-                            onClick = {
-                                rimeZipPickerLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
-                            },
-                            enabled = !isDeployingRime,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
-                        ) {
-                            Text(
-                                text = tr("导入 Rime 方案包 (.zip)", "Import Rime (.zip)", "匯入 Rime 方案包 (.zip)"),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = { showRimeImportDialog = true },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
-                        ) {
-                            Text(
-                                text = tr("导入 TSV 码表", "Import TSV Table", "匯入 TSV 碼表"),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        Text(
+                            text = tr("导入 TSV 码表", "Import TSV Table", "匯入 TSV 碼表"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
+                }
 
-                    if (isCustomActive) {
-                        TextButton(
-                            onClick = { showRestoreConfirmDialog = true },
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = tr("恢复内置默认开源词库", "Restore Built-in Open Dict", "恢復內建預設開源詞庫"),
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        }
+                if (isCustomActive) {
+                    TextButton(
+                        onClick = { showRestoreConfirmDialog = true },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = tr("恢复内置默认开源词库", "Restore Built-in Open Dict", "恢復內建預設開源詞庫"),
+                            style = MaterialTheme.typography.labelMedium
+                        )
                     }
                 }
             }
@@ -2725,242 +3621,197 @@ private fun KeyboardDictionaryPane(
                 repository = repository,
                 activeProfile = activeProfile,
                 rimeDeployState = rimeDeployState,
-                defaultExpanded = true
+                defaultExpanded = false,
+                onGoToQuickSymbols = onGoToQuickSymbols
             )
         } else {
-            // 全拼 / 小鹤双拼 / 九键拼音：雾凇拼音词库管理 + 八元组语法模型
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.52f))
+            // 卡片 2：雾凇拼音词库（标准分组列表行，消除按钮墙）
+            MochiGroupedCard(
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_DICT_RIME_ICE, cornerRadius = 20.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = tr("雾凇拼音词库管理 (rime-ice)", "Rime-Ice Pinyin Lexicon", "霧凇拼音詞庫管理 (rime-ice)"),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = tr(
-                                    "已内置中英混输与 8,200+ 本地高频联想；按需下载完整雾凇扩展词库与腾讯词向量",
-                                    "Includes mixed CN/EN typing & 8,200+ local collocations; download full Rime-Ice & Tencent lexicons on demand",
-                                    "已內建中英混輸與 8,200+ 本機高頻聯想；按需下載完整霧凇擴充詞庫與騰訊詞向量"
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = tr("雾凇拼音词库", "Rime-Ice Pinyin Lexicon", "霧凇拼音詞庫"),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = tr(
+                            "内置 8,200+ 联想与中英混输，按需追加扩展",
+                            "Built-in CN/EN & collocations; add packs on demand",
+                            "內建 8,200+ 聯想與中英混輸，按需追加擴充"
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                    ) {
-                        val statusText = when (val st = rimeDeployState) {
-                            is RimeDeploymentState.Idle -> tr("Rime 引擎：待部署", "Rime Engine: Idle", "Rime 引擎：待部署")
-                            is RimeDeploymentState.Deploying -> if (appLang == AppLang.EN) "Deploying Rime lexicon…" else st.message
-                            is RimeDeploymentState.Ready -> {
-                                val parts = buildList {
-                                    add(
-                                        when {
-                                            st.hasFullRimeIce && st.hasExtRimeIce ->
-                                                tr("完整雾凇 (base+ext+others)", "Full Rime-Ice (base+ext+others)", "完整霧凇 (base+ext+others)")
-                                            st.hasFullRimeIce ->
-                                                tr("雾凇基础完整版", "Rime-Ice Base Full", "霧凇基礎完整版")
-                                            else ->
-                                                tr("内置精简词库", "Built-in Compact Lexicon", "內建精簡詞庫")
-                                        }
-                                    )
-                                    if (st.hasTencentRimeIce) add(tr("腾讯词库", "Tencent Corpus", "騰訊詞庫"))
-                                    if (!st.activeGrammarModelId.isNullOrBlank()) {
-                                        val gPreset = RimeDataManager.GRAMMAR_MODEL_PRESETS
-                                            .firstOrNull { it.id == st.activeGrammarModelId }
-                                        val gName = if (gPreset != null) {
-                                            localizedGrammarPresetName(gPreset, appLang)
-                                        } else {
-                                            st.activeGrammarModelId
-                                        }
-                                        add("${tr("语法", "Grammar", "語法")}:$gName")
-                                    }
-                                }
-                                tr(
-                                    "Rime 就绪：${parts.joinToString(" · ")} (${st.wordCount} 词条)",
-                                    "Rime Ready: ${parts.joinToString(" · ")} (${st.wordCount} entries)",
-                                    "Rime 就緒：${parts.joinToString(" · ")} (${st.wordCount} 詞條)"
-                                )
-                            }
-                            is RimeDeploymentState.Error -> tr("Rime 状态：${st.message}", "Rime Error: ${st.message}", "Rime 狀態：${st.message}")
-                        }
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                if (isDeployingRime) {
-                                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                                }
-                                Text(
-                                    text = statusText,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (rimeDeployState is RimeDeploymentState.Error) {
-                                        MaterialTheme.colorScheme.error
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    }
-                                )
-                            }
-                            if (rimeDeployState is RimeDeploymentState.Deploying) {
-                                LinearProgressIndicator(
-                                    progress = { rimeDeployState.progress.coerceIn(0.02f, 1f) },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                // 行 1：完整雾凇扩展词库
+                DictionaryPackageRow(
+                    title = tr("完整雾凇扩展词库", "Full Rime-Ice Lexicon", "完整霧凇擴充詞庫"),
+                    sizeBadge = "~16 MB",
+                    installedBadge = if (hasFullIce && hasExtIce) tr("已装", "Installed", "已裝") else null,
+                    subtitle = tr("基础、扩充与中英混输常用词", "Base, extended & mixed CN/EN words", "基礎、擴充與中英混輸常用詞"),
+                    actionLabel = if (hasFullIce && hasExtIce) tr("更新", "Update", "更新") else tr("下载", "Download", "下載"),
+                    isPrimaryAction = !(hasFullIce && hasExtIce),
+                    enabled = !isDeployingRime,
+                    onClick = {
+                        scope.launch {
+                            try {
+                                val ready = rimeDataManager.downloadFullRimeIceDictionary()
+                                val count = (ready as? RimeDeploymentState.Ready)?.wordCount ?: 0
+                                Toast.makeText(
+                                    context,
+                                    AppStrings.pick(
+                                        appLang,
+                                        "✓ 完整雾凇扩展词库已部署 ($count 词条)",
+                                        "✓ Full Rime-Ice lexicon deployed ($count entries)",
+                                        "✓ 完整霧凇擴充詞庫已部署 ($count 詞條)"
+                                    ),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            } catch (e: Exception) {
+                                Toast.makeText(
+                                    context,
+                                    AppStrings.pick(
+                                        appLang,
+                                        "雾凇词库下载失败: ${e.message ?: "请检查网络"}",
+                                        "Rime-Ice download failed: ${e.message ?: "Check network"}",
+                                        "霧凇詞庫下載失敗: ${e.message ?: "請檢查網路"}"
+                                    ),
+                                    Toast.LENGTH_LONG
+                                ).show()
                             }
                         }
                     }
+                )
 
-                    FilledTonalButton(
-                        onClick = {
-                            scope.launch {
-                                try {
-                                    val ready = rimeDataManager.downloadFullRimeIceDictionary()
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                // 行 2：腾讯词向量扩展库
+                DictionaryPackageRow(
+                    title = tr("腾讯词向量扩展库", "Tencent Colloquial Corpus", "騰訊詞向量擴充庫"),
+                    sizeBadge = "~17 MB",
+                    installedBadge = if (hasTencentIce) tr("已装", "Installed", "已裝") else null,
+                    subtitle = tr("补齐海量口语与流行词汇", "Adds colloquial & trending phrases", "補齊海量口語與流行詞彙"),
+                    actionLabel = if (hasTencentIce) tr("卸载", "Remove", "解除安裝") else tr("下载", "Download", "下載"),
+                    isPrimaryAction = !hasTencentIce,
+                    enabled = !isDeployingRime,
+                    onClick = {
+                        scope.launch {
+                            try {
+                                if (hasTencentIce) {
+                                    rimeDataManager.removeTencentRimeIceDictionary()
+                                    Toast.makeText(
+                                        context,
+                                        AppStrings.pick(appLang, "已卸载腾讯词向量扩展库", "Removed Tencent corpus extension", "已解除安裝騰訊詞向量擴充庫"),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    val ready = rimeDataManager.downloadTencentRimeIceDictionary()
+                                    val count = (ready as? RimeDeploymentState.Ready)?.wordCount ?: 0
+                                    Toast.makeText(
+                                        context,
+                                        AppStrings.pick(appLang, "✓ 腾讯词向量扩展库已部署 ($count 词条)", "✓ Tencent corpus deployed ($count entries)", "✓ 騰訊詞向量擴充庫已部署 ($count 詞條)"),
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            } catch (e: Exception) {
+                                Toast.makeText(
+                                    context,
+                                    AppStrings.pick(appLang, "腾讯词库操作失败: ${e.message ?: "请检查网络"}", "Tencent corpus failed: ${e.message ?: "Check network"}", "騰訊詞庫操作失敗: ${e.message ?: "請檢查網路"}"),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    }
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                // 行 3：41448 通用大字集
+                DictionaryPackageRow(
+                    title = tr("41448 通用大字集", "41448 Big Charset", "41448 通用大字集"),
+                    sizeBadge = "~0.4 MB",
+                    installedBadge = if (hasBigCharset41448) tr("已启用", "Active", "已啟用") else null,
+                    subtitle = tr("覆盖 4.6 万生僻姓氏与古籍汉字", "46k rare surnames & archaic CJK chars", "覆蓋 4.6 萬生僻姓氏與古籍漢字"),
+                    actionLabel = if (hasBigCharset41448) tr("卸载", "Remove", "解除安裝") else tr("下载", "Download", "下載"),
+                    isPrimaryAction = !hasBigCharset41448,
+                    enabled = !isDeployingRime,
+                    onClick = {
+                        scope.launch {
+                            try {
+                                if (hasBigCharset41448) {
+                                    rimeDataManager.removeBigCharset41448Dictionary()
+                                    Toast.makeText(
+                                        context,
+                                        AppStrings.pick(
+                                            appLang,
+                                            "已卸载 41448 通用大字集，已恢复精简字表",
+                                            "Removed 41448 Big Charset; restored compact character table",
+                                            "已解除安裝 41448 通用大字集，已恢復精簡字表"
+                                        ),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    val ready = rimeDataManager.downloadBigCharset41448Dictionary()
                                     val count = (ready as? RimeDeploymentState.Ready)?.wordCount ?: 0
                                     Toast.makeText(
                                         context,
                                         AppStrings.pick(
                                             appLang,
-                                            "✓ 完整雾凇扩展词库已部署 ($count 词条)",
-                                            "✓ Full Rime-Ice lexicon deployed ($count entries)",
-                                            "✓ 完整霧凇擴充詞庫已部署 ($count 詞條)"
-                                        ),
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                } catch (e: Exception) {
-                                    Toast.makeText(
-                                        context,
-                                        AppStrings.pick(
-                                            appLang,
-                                            "雾凇词库下载失败: ${e.message ?: "请检查网络"}",
-                                            "Rime-Ice download failed: ${e.message ?: "Check network"}",
-                                            "霧凇詞庫下載失敗: ${e.message ?: "請檢查網路"}"
+                                            "✓ 41448 通用大字集已启用 ($count 词条)",
+                                            "✓ 41448 Big Charset enabled ($count entries)",
+                                            "✓ 41448 通用大字集已啟用 ($count 詞條)"
                                         ),
                                         Toast.LENGTH_LONG
                                     ).show()
                                 }
+                            } catch (e: Exception) {
+                                Toast.makeText(
+                                    context,
+                                    AppStrings.pick(
+                                        appLang,
+                                        "41448 大字集操作失败: ${e.message ?: "请检查网络"}",
+                                        "41448 Big Charset failed: ${e.message ?: "Check network"}",
+                                        "41448 大字集操作失敗: ${e.message ?: "請檢查網路"}"
+                                    ),
+                                    Toast.LENGTH_LONG
+                                ).show()
                             }
-                        },
-                        enabled = !isDeployingRime,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(
-                            text = if (hasFullIce && hasExtIce) {
-                                tr(
-                                    "更新完整雾凇扩展词库 (base + ext + others · ~16 MB)",
-                                    "Update Full Rime-Ice Lexicon (~16 MB)",
-                                    "更新完整霧凇擴充詞庫 (base + ext + others · ~16 MB)"
-                                )
-                            } else {
-                                tr(
-                                    "下载完整雾凇扩展词库 (base + ext + others · ~16 MB)",
-                                    "Download Full Rime-Ice Lexicon (~16 MB)",
-                                    "下載完整霧凇擴充詞庫 (base + ext + others · ~16 MB)"
-                                )
-                            },
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
-                        )
+                        }
                     }
+                )
 
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch {
-                                try {
-                                    if (hasTencentIce) {
-                                        rimeDataManager.removeTencentRimeIceDictionary()
-                                        Toast.makeText(
-                                            context,
-                                            AppStrings.pick(appLang, "已卸载腾讯词向量扩展库", "Removed Tencent corpus extension", "已解除安裝騰訊詞向量擴充庫"),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    } else {
-                                        val ready = rimeDataManager.downloadTencentRimeIceDictionary()
-                                        val count = (ready as? RimeDeploymentState.Ready)?.wordCount ?: 0
-                                        Toast.makeText(
-                                            context,
-                                            AppStrings.pick(appLang, "✓ 腾讯词向量扩展库已部署 ($count 词条)", "✓ Tencent corpus deployed ($count entries)", "✓ 騰訊詞向量擴充庫已部署 ($count 詞條)"),
-                                            Toast.LENGTH_LONG
-                                        ).show()
-                                    }
-                                } catch (e: Exception) {
-                                    Toast.makeText(
-                                        context,
-                                        AppStrings.pick(appLang, "腾讯词库操作失败: ${e.message ?: "请检查网络"}", "Tencent corpus failed: ${e.message ?: "Check network"}", "騰訊詞庫操作失敗: ${e.message ?: "請檢查網路"}"),
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
-                            }
-                        },
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                // 行 4：自定义拼音词库（无 emoji + 已挂载芯片 + 样本助手）
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .settingSearchAnchor(SettingAnchorId.KB_DICT_CUSTOM_PINYIN, cornerRadius = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DictionaryPackageRow(
+                        title = tr("自定义拼音词库", "Custom Pinyin Dicts", "自訂拼音詞庫"),
+                        sizeBadge = if (mountedPinyinDicts.isNotEmpty()) {
+                            tr("${mountedPinyinDicts.size} 份", "${mountedPinyinDicts.size} files", "${mountedPinyinDicts.size} 份")
+                        } else null,
+                        installedBadge = null,
+                        subtitle = tr("导入 .dict.yaml / .tsv / .txt，全方案通用", "Import .dict.yaml / .tsv / .txt for Pinyin", "匯入 .dict.yaml / .tsv / .txt，全方案通用"),
+                        actionLabel = tr("导入", "Import", "匯入"),
+                        isPrimaryAction = false,
                         enabled = !isDeployingRime,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(
-                            text = if (hasTencentIce) {
-                                tr(
-                                    "已安装腾讯词向量扩展库 · 点击卸载",
-                                    "Tencent Corpus Installed · Tap to Remove",
-                                    "已安裝騰訊詞向量擴充庫 · 點擊解除安裝"
-                                )
-                            } else {
-                                tr(
-                                    "可选追加：腾讯词向量扩展库 (tencent · ~17 MB，含海量口语词)",
-                                    "Optional Add-on: Tencent Colloquial Corpus (~17 MB)",
-                                    "可選追加：騰訊詞向量擴充庫 (tencent · ~17 MB，含海量口語詞)"
-                                )
-                            },
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+                        onClick = { pinyinUserDictPickerLauncher.launch(arrayOf("*/*")) }
+                    )
 
                     if (mountedPinyinDicts.isNotEmpty()) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = tr(
-                                    "已挂载自定义拼音词库（点击可浏览与搜索词条）",
-                                    "Mounted Custom Pinyin Dicts (Tap to inspect words)",
-                                    "已掛載自訂拼音詞庫（點擊可瀏覽與搜尋詞條）"
-                                ),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                             mountedPinyinDicts.forEach { dictDesc ->
                                 val openPreview = {
                                     pinyinDictPreviewSpec = CustomDictPreviewSpec(
@@ -2994,11 +3845,11 @@ private fun KeyboardDictionaryPane(
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(ContinuousRoundedCornerShape(10.dp))
                                         .clickable(enabled = !isDeployingRime) { openPreview() },
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = ContinuousRoundedCornerShape(10.dp),
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.28f))
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -3042,11 +3893,7 @@ private fun KeyboardDictionaryPane(
                                                 }
                                             }
                                             Text(
-                                                text = tr(
-                                                    "${dictDesc.relativePath} · 点击查看词条",
-                                                    "${dictDesc.relativePath} · Tap to view entries",
-                                                    "${dictDesc.relativePath} · 點擊查看詞條"
-                                                ),
+                                                text = dictDesc.relativePath,
                                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
@@ -3112,260 +3959,559 @@ private fun KeyboardDictionaryPane(
                         }
                     }
 
+                    PinyinCustomDictSampleHelper(context = context)
+                }
+
+                pinyinDictPreviewSpec?.let { spec ->
+                    CustomDictEntriesPreviewDialog(
+                        spec = spec,
+                        onDismiss = { pinyinDictPreviewSpec = null }
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                // 行 5：词频库瘦身（纯手动预览式清理，100% 保留自造生词与高频词）
+                var showUserDbPruneDialog by remember { mutableStateOf(false) }
+                var isScanningUserDbPrune by remember { mutableStateOf(false) }
+                var isExecutingUserDbPrune by remember { mutableStateOf(false) }
+                var userDbPrunePreview by remember { mutableStateOf<UserDbPrunePreview?>(null) }
+                var userDbPruneError by remember { mutableStateOf<String?>(null) }
+
+
+                DictionaryPackageRow(
+                    title = tr("词频库瘦身", "Prune Pinyin UserDB", "詞頻庫瘦身"),
+                    sizeBadge = null,
+                    installedBadge = null,
+                    subtitle = tr("清理陈旧单次词频，自造生词全保留", "Clean stale single hits; keeps custom words", "清理陳舊單次詞頻，自造生詞全保留"),
+                    actionLabel = tr("扫描预览", "Scan", "掃描預覽"),
+                    isPrimaryAction = false,
+                    enabled = !isDeployingRime && !isExecutingUserDbPrune,
+                    modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_DICT_USERDB_PRUNE, cornerRadius = 12.dp),
+                    onClick = {
+                        showUserDbPruneDialog = true
+                        isScanningUserDbPrune = true
+                        userDbPrunePreview = null
+                        userDbPruneError = null
+                        scope.launch {
+                            val res = previewLocalUserDbPrune(rimeDataManager)
+                            isScanningUserDbPrune = false
+                            res.fold(
+                                onSuccess = { preview -> userDbPrunePreview = preview },
+                                onFailure = { err -> userDbPruneError = err.message ?: "扫描失败" }
+                            )
+                        }
+                    }
+                )
+
+                if (showUserDbPruneDialog) {
+                    AlertDialog(
+                        onDismissRequest = { if (!isExecutingUserDbPrune) showUserDbPruneDialog = false },
+                        title = {
+                            Text(tr("词频库瘦身", "Prune Pinyin UserDB", "詞頻庫瘦身"))
+                        },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                when {
+                                    isScanningUserDbPrune -> {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                            Text(
+                                                text = tr(
+                                                    "正在扫描拼音词频库（自造生词与高频词均豁免保留）…",
+                                                    "Scanning Pinyin UserDB (unique & frequent words are preserved)…",
+                                                    "正在掃描拼音詞頻庫（自造生詞與高頻詞均豁免保留）…"
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                    }
+                                    !userDbPruneError.isNullOrBlank() -> {
+                                        Text(
+                                            text = userDbPruneError.orEmpty(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                    userDbPrunePreview != null -> {
+                                        val preview = userDbPrunePreview!!
+                                        if (preview.removableCount <= 0) {
+                                            Text(
+                                                text = tr(
+                                                    "当前拼音词频库很干净（有效词条 ${preview.totalActiveEntries} 条，已豁免保护独有生词 ${preview.preservedUniqueWordsCount} 个），暂无可清理的陈旧内置词单次调频记录。",
+                                                    "Your Pinyin UserDB is already clean (${preview.totalActiveEntries} active entries; ${preview.preservedUniqueWordsCount} unique words protected). Nothing to prune.",
+                                                    "目前拼音詞頻庫很乾淨（有效詞條 ${preview.totalActiveEntries} 條，已豁免保護獨有生詞 ${preview.preservedUniqueWordsCount} 個），暫無可清理的陳舊內建詞單次調頻記錄。"
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        } else {
+                                            val savedLabel = formatUserDbBytes(preview.estimatedSavedBytes)
+                                            Text(
+                                                text = tr(
+                                                    "发现可清理的陈旧内置词单次调频记录 ${preview.removableCount} 条（预计缩减 $savedLabel），你的所有自造生词（${preview.preservedUniqueWordsCount} 个独有候选）与高频词均完整保留。",
+                                                    "Found ${preview.removableCount} stale single-commit built-in entries (~$savedLabel reclaimable). All unique words (${preview.preservedUniqueWordsCount}) and frequent words will be preserved.",
+                                                    "發現可清理的陳舊內建詞單次調頻記錄 ${preview.removableCount} 條（預計縮減 $savedLabel），你的所有自造生詞（${preview.preservedUniqueWordsCount} 個獨有候選）與高頻詞均完整保留。"
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                            if (preview.sampleRemovableWords.isNotEmpty()) {
+                                                Text(
+                                                    text = tr(
+                                                        "示例词条：${preview.sampleRemovableWords.take(12).joinToString("、")}",
+                                                        "Examples: ${preview.sampleRemovableWords.take(12).joinToString(", ")}",
+                                                        "範例詞條：${preview.sampleRemovableWords.take(12).joinToString("、")}"
+                                                    ),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            Text(
+                                                text = tr(
+                                                    "点击「确认瘦身」后，会先自动保存一份本地保护快照，再重建干净词频库。",
+                                                    "A local safety snapshot will be saved automatically before rebuilding your UserDB.",
+                                                    "點擊「確認瘦身」後，會先自動儲存一份本機保護快照，再重建乾淨詞頻庫。"
+                                                ),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            val canPrune = !isScanningUserDbPrune &&
+                                !isExecutingUserDbPrune &&
+                                (userDbPrunePreview?.removableCount ?: 0) > 0
+                            if (canPrune) {
+                                Button(
+                                    onClick = {
+                                        isExecutingUserDbPrune = true
+                                        scope.launch {
+                                            val res = executeLocalUserDbPrune(rimeDataManager)
+                                            isExecutingUserDbPrune = false
+                                            res.fold(
+                                                onSuccess = { execRes ->
+                                                    showUserDbPruneDialog = false
+                                                    val savedText = formatUserDbBytes(execRes.savedBytes)
+                                                    Toast.makeText(
+                                                        context,
+                                                        AppStrings.pick(
+                                                            appLang,
+                                                            "✓ 已瘦身 ${execRes.removedCount} 条陈旧记录（缩减 $savedText，已留存瘦身前快照）",
+                                                            "✓ Pruned ${execRes.removedCount} stale entries ($savedText saved; pre-prune backup saved)",
+                                                            "✓ 已瘦身 ${execRes.removedCount} 條陳舊記錄（縮減 $savedText，已留存瘦身前快照）"
+                                                        ),
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                },
+                                                onFailure = { err ->
+                                                    userDbPruneError = err.message ?: "词频瘦身失败"
+                                                }
+                                            )
+                                        }
+                                    }
+                                ) {
+                                    Text(tr("确认瘦身", "Prune Now", "確認瘦身"))
+                                }
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                enabled = !isExecutingUserDbPrune,
+                                onClick = { showUserDbPruneDialog = false }
+                            ) {
+                                Text(tr("关闭", "Close", "關閉"))
+                            }
+                        }
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                // 行 6：紧凑底部操作胶囊（导入 Rime 方案包 + 恢复默认）
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedButton(
                         onClick = {
-                            pinyinUserDictPickerLauncher.launch(arrayOf("*/*"))
+                            rimeZipPickerLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
                         },
                         enabled = !isDeployingRime,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
                     ) {
                         Text(
-                            text = tr(
-                                "📥 导入自定义拼音词库 (.dict.yaml / .tsv / .txt · 全拼/双拼/九键通用)",
-                                "📥 Import Custom Pinyin Dict (.dict.yaml / .tsv / .txt)",
-                                "📥 匯入自訂拼音詞庫 (.dict.yaml / .tsv / .txt · 全拼/雙拼/九鍵通用)"
-                            ),
+                            text = tr("导入 Rime 方案包 (.zip)", "Import Rime (.zip)", "匯入 Rime 方案包 (.zip)"),
                             fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-
-                    PinyinCustomDictSampleHelper(context = context)
-
-                    pinyinDictPreviewSpec?.let { spec ->
-                        CustomDictEntriesPreviewDialog(
-                            spec = spec,
-                            onDismiss = { pinyinDictPreviewSpec = null }
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = {
-                                rimeZipPickerLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
-                            },
-                            enabled = !isDeployingRime,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(
-                                text = tr("导入 Rime 方案包 (.zip)", "Import Rime (.zip)", "匯入 Rime 方案包 (.zip)"),
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                scope.launch {
-                                    runCatching {
-                                        rimeDataManager.restoreDefaultRimeData(
-                                            settings.inputScheme,
-                                            settings.doublePinyinLayout
-                                        )
-                                    }
-                                        .onSuccess {
-                                            refreshMountedPinyinDicts()
-                                            Toast.makeText(
-                                                context,
-                                                AppStrings.pick(appLang, "已恢复默认雾凇词库", "Restored default Rime-Ice lexicon", "已恢復預設霧凇詞庫"),
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
-                                        .onFailure {
-                                            Toast.makeText(
-                                                context,
-                                                AppStrings.pick(appLang, "恢复失败: ${it.message}", "Restore failed: ${it.message}", "恢復失敗: ${it.message}"),
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
+                    OutlinedButton(
+                        onClick = {
+                            scope.launch {
+                                runCatching {
+                                    rimeDataManager.restoreDefaultRimeData(
+                                        settings.inputScheme,
+                                        settings.doublePinyinLayout
+                                    )
                                 }
-                            },
-                            enabled = !isDeployingRime,
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(tr("恢复默认", "Reset", "恢復預設"), fontSize = 12.sp)
-                        }
+                                    .onSuccess {
+                                        refreshMountedPinyinDicts()
+                                        Toast.makeText(
+                                            context,
+                                            AppStrings.pick(appLang, "已恢复默认雾凇词库", "Restored default Rime-Ice lexicon", "已恢復預設霧凇詞庫"),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                    .onFailure {
+                                        Toast.makeText(
+                                            context,
+                                            AppStrings.pick(appLang, "恢复失败: ${it.message}", "Restore failed: ${it.message}", "恢復失敗: ${it.message}"),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                            }
+                        },
+                        enabled = !isDeployingRime,
+                        shape = RoundedCornerShape(50),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
+                    ) {
+                        Text(tr("恢复默认", "Reset", "恢復預設"), fontSize = 12.sp)
                     }
                 }
             }
 
-            // 八元组语法模型卡片 (librime-octagram)
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.52f))
+            // 卡片 3：整句上下文语法模型（BSD-3-Clause librime-octagram，隔离进度条）
+            MochiGroupedCard(
+                modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_DICT_GRAMMAR_MODEL, cornerRadius = 20.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = tr("整句上下文语法模型", "Sentence Grammar Model", "整句上下文語法模型"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = tr(
+                                "按需下载开源语法模型，离线提升长句准确率",
+                                "Optional community model for offline sentence accuracy",
+                                "按需下載開源語法模型，離線提升長句準確率"
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (!activeGrammarId.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = TypeFreeEmerald.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = tr("已启用", "Active", "已啟用"),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = TypeFreeEmerald,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+
+                val grammarDeploying = (rimeDeployState as? RimeDeploymentState.Deploying)?.takeIf { isGrammarTask }
+                val grammarError = (rimeDeployState as? RimeDeploymentState.Error)?.takeIf { isGrammarTask }
+                if (grammarError != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = ContinuousRoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f))
+                    ) {
+                        Text(
+                            text = tr(
+                                grammarError.message,
+                                "Grammar model error: ${grammarError.message}",
+                                grammarError.message
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+
+                var matchedGrammarProgressRow = false
+                RimeDataManager.GRAMMAR_MODEL_PRESETS.forEachIndexed { idx, preset ->
+                    if (idx > 0) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                    }
+                    val isInstalled = activeGrammarId == preset.id
+                    val isDownloadingThis = grammarDeploying != null && deployTaskId == "gram:${preset.id}"
+                    val isRemovingThis = grammarDeploying != null && deployTaskId == "gram:remove" && isInstalled
+                    val isThisPresetBusy = isDownloadingThis || isRemovingThis
+                    if (isThisPresetBusy) {
+                        matchedGrammarProgressRow = true
+                    }
+                    val localizedName = localizedGrammarPresetName(preset, appLang)
+                    val localizedSub = localizedGrammarPresetSubtitle(preset, appLang)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Text(
-                                    text = tr("八元组语法模型 (librime-octagram)", "Octagram Language Model", "八元組語法模型 (librime-octagram)"),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = tr(
-                                        "离线大幅提升全拼 / 双拼 / 九键长句连打选词准确率（的/地/得、在/再、同音歧义）",
-                                        "Boosts offline sentence disambiguation & homophone accuracy for Full Pinyin, Shuangpin & T9",
-                                        "離線大幅提升全拼 / 雙拼 / 九鍵長句連打選詞準確率（的/地/得、在/再、同音歧義）"
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (!activeGrammarId.isNullOrBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = TypeFreeEmerald.copy(alpha = 0.14f)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = tr("已启用", "Active", "已啟用"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = TypeFreeEmerald,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                        text = localizedName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
                                     )
-                                }
-                            }
-                        }
-
-                        RimeDataManager.GRAMMAR_MODEL_PRESETS.forEach { preset ->
-                            val isInstalled = activeGrammarId == preset.id
-                            val localizedName = localizedGrammarPresetName(preset, appLang)
-                            val localizedSub = localizedGrammarPresetSubtitle(preset, appLang)
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (isInstalled) {
-                                    TypeFreeEmerald.copy(alpha = 0.08f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isInstalled) TypeFreeEmerald.copy(alpha = 0.45f)
-                                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                                )
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = localizedName,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Text(
-                                                text = preset.sizeLabel,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        }
                                         Text(
-                                            text = localizedSub,
-                                            style = MaterialTheme.typography.bodySmall,
+                                            text = preset.sizeLabel,
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            lineHeight = 16.sp
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
                                         )
                                     }
                                     if (isInstalled) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                scope.launch {
-                                                    runCatching { rimeDataManager.removeGrammarModel() }
-                                                        .onSuccess {
-                                                            Toast.makeText(
-                                                                context,
-                                                                AppStrings.pick(appLang, "已停用并删除语法模型", "Removed grammar model", "已停用並刪除語法模型"),
-                                                                Toast.LENGTH_SHORT
-                                                            ).show()
-                                                        }
-                                                        .onFailure {
-                                                            Toast.makeText(
-                                                                context,
-                                                                AppStrings.pick(appLang, "停用失败: ${it.message}", "Failed: ${it.message}", "停用失敗: ${it.message}"),
-                                                                Toast.LENGTH_SHORT
-                                                            ).show()
-                                                        }
+                                        LocalizedCodetableBadgePill(
+                                            text = tr("已启用", "Active", "已啟用"),
+                                            highlight = true
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = localizedSub,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    lineHeight = 16.sp
+                                )
+                            }
+                            if (isInstalled) {
+                                OutlinedButton(
+                                    onClick = {
+                                        scope.launch {
+                                            runCatching { rimeDataManager.removeGrammarModel() }
+                                                .onSuccess {
+                                                    Toast.makeText(
+                                                        context,
+                                                        AppStrings.pick(appLang, "已停用并删除语法模型", "Removed grammar model", "已停用並刪除語法模型"),
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
                                                 }
-                                            },
-                                            enabled = !isDeployingRime,
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            shape = RoundedCornerShape(10.dp)
-                                        ) {
-                                            Text(tr("卸载", "Remove", "解除安裝"), fontSize = 12.sp)
+                                                .onFailure {
+                                                    Toast.makeText(
+                                                        context,
+                                                        AppStrings.pick(appLang, "停用失败: ${it.message}", "Failed: ${it.message}", "停用失敗: ${it.message}"),
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                }
                                         }
+                                    },
+                                    enabled = !isDeployingRime,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                    modifier = Modifier.heightIn(min = 34.dp),
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    if (isRemovingThis) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(12.dp),
+                                            strokeWidth = 1.8.dp
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(tr("卸载中…", "Removing…", "解除中…"), fontSize = 12.sp)
                                     } else {
-                                        FilledTonalButton(
-                                            onClick = {
-                                                scope.launch {
-                                                    try {
-                                                        rimeDataManager.downloadGrammarModel(preset)
-                                                        Toast.makeText(
-                                                            context,
-                                                            AppStrings.pick(appLang, "✓ 已启用「$localizedName」", "✓ Enabled \"$localizedName\"", "✓ 已啟用「$localizedName」"),
-                                                            Toast.LENGTH_LONG
-                                                        ).show()
-                                                    } catch (e: Exception) {
-                                                        Toast.makeText(
-                                                            context,
-                                                            AppStrings.pick(appLang, "语法模型下载失败: ${e.message ?: "请检查网络"}", "Download failed: ${e.message ?: "Check network"}", "語法模型下載失敗: ${e.message ?: "請檢查網路"}"),
-                                                            Toast.LENGTH_LONG
-                                                        ).show()
-                                                    }
-                                                }
-                                            },
-                                            enabled = !isDeployingRime,
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                            shape = RoundedCornerShape(10.dp)
-                                        ) {
-                                            Text(tr("安装", "Install", "安裝"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text(tr("卸载", "Remove", "解除安裝"), fontSize = 12.sp)
+                                    }
+                                }
+                            } else {
+                                FilledTonalButton(
+                                    onClick = {
+                                        scope.launch {
+                                            try {
+                                                rimeDataManager.downloadGrammarModel(preset)
+                                                Toast.makeText(
+                                                    context,
+                                                    AppStrings.pick(appLang, "✓ 已启用「$localizedName」", "✓ Enabled \"$localizedName\"", "✓ 已啟用「$localizedName」"),
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            } catch (e: Exception) {
+                                                Toast.makeText(
+                                                    context,
+                                                    AppStrings.pick(appLang, "语法模型下载失败: ${e.message ?: "请检查网络"}", "Download failed: ${e.message ?: "Check network"}", "語法模型下載失敗: ${e.message ?: "請檢查網路"}"),
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
                                         }
+                                    },
+                                    enabled = !isDeployingRime,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                    modifier = Modifier.heightIn(min = 34.dp),
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    if (grammarDeploying != null && isDownloadingThis) {
+                                        val pct = (grammarDeploying.progress.coerceIn(0f, 1f) * 100).toInt()
+                                        val label = if (grammarDeploying.progress >= 0.85f) {
+                                            tr("启用中…", "Enabling…", "啟用中…")
+                                        } else {
+                                            "$pct%"
+                                        }
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(12.dp),
+                                            strokeWidth = 1.8.dp
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    } else {
+                                        Text(tr("安装", "Install", "安裝"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
                         }
+                        if (grammarDeploying != null && isThisPresetBusy) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                LinearProgressIndicator(
+                                    progress = { grammarDeploying.progress.coerceIn(0.02f, 1f) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                val pct = (grammarDeploying.progress.coerceIn(0f, 1f) * 100).toInt()
+                                Text(
+                                    text = if (appLang == AppLang.EN) {
+                                        when {
+                                            isRemovingThis -> "Removing grammar model and reloading…"
+                                            grammarDeploying.progress >= 0.85f -> "Enabling $localizedName…"
+                                            else -> "Downloading $localizedName ($pct%)…"
+                                        }
+                                    } else {
+                                        grammarDeploying.message
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
                     }
+                }
+
+                if (grammarDeploying != null && !matchedGrammarProgressRow) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = ContinuousRoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                Text(
+                                    text = if (appLang == AppLang.EN) "Updating grammar model…" else grammarDeploying.message,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { grammarDeploying.progress.coerceIn(0.02f, 1f) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
             }
 
+            // 卡片 4：内置与集市开源方案一键安装（默认收起）
             LocalizedBuiltInPresetSchemasCard(
                 repository = repository,
                 rimeDeployState = rimeDeployState,
-                defaultExpanded = true
+                defaultExpanded = false
             )
+        }
+
+        // 底部工具卡（从顶部降噪下沉）：AI 词库格式转换工具
+        MochiGroupedCard(
+            modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_DICT_AI_CONVERTER, cornerRadius = 20.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = tr("AI 词库格式转换工具", "AI Dict Format Converter", "AI 詞庫格式轉換工具"),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = tr(
+                            "把搜狗 .scel / Excel 转为 TypeFree 词库",
+                            "Convert .scel / Excel word lists for TypeFree",
+                            "把搜狗 .scel / Excel 轉為 TypeFree 詞庫"
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2
+                    )
+                }
+                FilledTonalButton(
+                    onClick = {
+                        com.typefree.ime.theme.ThemeAiSkillPromptBuilder.copyDictPromptToClipboard(context, appLang)
+                    },
+                    shape = RoundedCornerShape(50),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    modifier = Modifier.heightIn(min = 34.dp)
+                ) {
+                    Text(
+                        text = tr("复制指令", "Copy Prompt", "複製指令"),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -3423,11 +4569,104 @@ private fun KeyboardDictionaryPane(
     }
 }
 
+@Composable
+private fun DictionaryPackageRow(
+    title: String,
+    sizeBadge: String?,
+    installedBadge: String?,
+    subtitle: String,
+    actionLabel: String,
+    isPrimaryAction: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!sizeBadge.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Text(
+                            text = sizeBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+                if (!installedBadge.isNullOrBlank()) {
+                    LocalizedCodetableBadgePill(
+                        text = installedBadge,
+                        highlight = true
+                    )
+                }
+            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (isPrimaryAction) {
+            FilledTonalButton(
+                onClick = onClick,
+                enabled = enabled,
+                shape = RoundedCornerShape(50),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier.heightIn(min = 34.dp)
+            ) {
+                Text(
+                    text = actionLabel,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        } else {
+            OutlinedButton(
+                onClick = onClick,
+                enabled = enabled,
+                shape = RoundedCornerShape(50),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier.heightIn(min = 34.dp)
+            ) {
+                Text(
+                    text = actionLabel,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
 private fun localizedGrammarPresetName(preset: GrammarModelPreset, lang: AppLang): String {
     return when (preset.id) {
-        "zh-hans-t-essay-bgc-compact" -> AppStrings.pick(lang, preset.displayName, "Essay Compact", "八股文輕量模型")
-        "zh-hans-t-essay-bgw-compact" -> AppStrings.pick(lang, preset.displayName, "Essay Standard", "八股文標準模型")
-        "wanxiang-lts-zh-hans" -> AppStrings.pick(lang, preset.displayName, "Wanxiang LTS Flagship", "萬象 LTS 旗艦模型")
+        "zh-hans-t-essay-bgc-compact" -> AppStrings.pick(lang, "八股文 · 轻量", "Essay Compact", "八股文 · 輕量")
+        "zh-hans-t-essay-bgw-compact" -> AppStrings.pick(lang, "八股文 · 标准", "Essay Standard", "八股文 · 標準")
+        "wanxiang-lts-zh-hans" -> AppStrings.pick(lang, "万象 LTS · 旗舰", "Wanxiang LTS Flagship", "萬象 LTS · 旗艦")
         else -> preset.displayName
     }
 }
@@ -3436,21 +4675,21 @@ private fun localizedGrammarPresetSubtitle(preset: GrammarModelPreset, lang: App
     return when (preset.id) {
         "zh-hans-t-essay-bgc-compact" -> AppStrings.pick(
             lang,
-            preset.subtitle,
-            "Official compact model · Fast download & ultra-low RAM footprint",
-            "Rime 官方八股文精簡版 · 下載快、記憶體極省，適合先體驗長句糾偏"
+            "轻量低内存，快速体验长句纠偏",
+            "Lightweight & low RAM for fast sentence accuracy",
+            "輕量低記憶體，快速體驗長句糾偏"
         )
         "zh-hans-t-essay-bgw-compact" -> AppStrings.pick(
             lang,
-            preset.subtitle,
-            "Official balanced model · Recommended for daily Pinyin & Shuangpin",
-            "Rime 官方八股文均衡版 · 覆蓋更廣，日常全拼/雙拼均衡推薦"
+            "覆盖更广，日常全拼与双拼均衡推荐",
+            "Balanced daily accuracy for Pinyin & Shuangpin",
+            "覆蓋更廣，日常全拼與雙拼均衡推薦"
         )
         "wanxiang-lts-zh-hans" -> AppStrings.pick(
             lang,
-            preset.subtitle,
-            "Modern community octagram corpus · Highest sentence accuracy (Wi-Fi recommended)",
-            "社群熱門現代語料八元組模型 · 最強整句準確率（建議 Wi-Fi 下載，mmap 按需載入）"
+            "现代语料旗舰精度，建议 Wi-Fi 下载",
+            "Flagship sentence accuracy (Wi-Fi recommended)",
+            "現代語料旗艦精度，建議 Wi-Fi 下載"
         )
         else -> preset.subtitle
     }
@@ -3510,7 +4749,8 @@ private fun LocalizedCodetableAdvancedManagementCard(
     repository: AppRepository,
     activeProfile: SchemaProfile,
     rimeDeployState: RimeDeploymentState,
-    defaultExpanded: Boolean = true,
+    defaultExpanded: Boolean = false,
+    onGoToQuickSymbols: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -3520,13 +4760,40 @@ private fun LocalizedCodetableAdvancedManagementCard(
     val schemaId = activeProfile.schemaId.ifBlank { "flypy" }
     val isDeploying = rimeDeployState is RimeDeploymentState.Deploying
 
+    val searchController = LocalSettingsSearchController.current
     var cardExpanded by rememberSaveable(defaultExpanded) { mutableStateOf(defaultExpanded) }
     var feedbackMessage by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
-    var presetsExpanded by rememberSaveable { mutableStateOf(true) }
-    var phrasesExpanded by rememberSaveable { mutableStateOf(true) }
+    var presetsExpanded by rememberSaveable { mutableStateOf(false) }
+    var phrasesExpanded by rememberSaveable { mutableStateOf(false) }
     var subDictsExpanded by rememberSaveable { mutableStateOf(false) }
     var shadowExpanded by rememberSaveable { mutableStateOf(false) }
+    var contextTriggersExpanded by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(searchController?.expandRequestToken) {
+        when {
+            searchController?.isExpandRequestActive(SettingsExpandSectionIds.KB_CODETABLE_PRESETS) == true -> {
+                cardExpanded = true
+                presetsExpanded = true
+            }
+            searchController?.isExpandRequestActive(SettingsExpandSectionIds.KB_CODETABLE_USER_PHRASES) == true -> {
+                cardExpanded = true
+                phrasesExpanded = true
+            }
+            searchController?.isExpandRequestActive(SettingsExpandSectionIds.KB_CODETABLE_SUBDICTS) == true -> {
+                cardExpanded = true
+                subDictsExpanded = true
+            }
+            searchController?.isExpandRequestActive(SettingsExpandSectionIds.KB_CODETABLE_SHADOW) == true -> {
+                cardExpanded = true
+                shadowExpanded = true
+            }
+            searchController?.isExpandRequestActive(SettingsExpandSectionIds.KB_CODETABLE_CONTEXT_TRIGGERS) == true -> {
+                cardExpanded = true
+                contextTriggersExpanded = true
+            }
+        }
+    }
 
     val profileLabel = formatCustomSchemaChipLabel(
         schemaId = schemaId,
@@ -3534,22 +4801,14 @@ private fun LocalizedCodetableAdvancedManagementCard(
         lang = appLang
     )
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.52f))
+    MochiGroupedCard(
+        modifier = modifier
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(ContinuousRoundedCornerShape(10.dp))
                     .clickable { cardExpanded = !cardExpanded }
                     .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -3572,20 +4831,23 @@ private fun LocalizedCodetableAdvancedManagementCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
-                                text = tr("码表进阶管理", "Advanced Codetable", "碼表進階管理"),
+                                text = tr("高阶词库与规则", "Codetable & Rules", "高階詞庫與規則"),
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             LocalizedCodetableBadgePill(
-                                text = "$profileLabel ($schemaId)",
+                                text = profileLabel,
                                 highlight = true
                             )
                         }
                         Text(
                             text = tr(
-                                "方案一键安装、置顶/自造词、子词库与阴影规则",
-                                "One-tap preset schemas, pinned/user phrases, sub-dicts & pin/block rules",
-                                "方案一鍵安裝、置頂/自造詞、子詞庫與陰影規則"
+                                "开源方案、自造词、分库、置顶/屏蔽词、暗词库与快符表",
+                                "Preset schemas, user phrases, sub-dicts, pin/block, triggers & quick symbols",
+                                "開源方案、自造詞、分庫、置頂/封鎖詞、暗詞庫與快符表"
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3600,15 +4862,22 @@ private fun LocalizedCodetableAdvancedManagementCard(
             }
 
             feedbackMessage?.let { (isSuccess, text) ->
-                LocalizedFeedbackBanner(
-                    isSuccess = isSuccess,
-                    text = text,
-                    onDismiss = { feedbackMessage = null }
-                )
+                Box(modifier = Modifier.padding(top = 12.dp)) {
+                    LocalizedFeedbackBanner(
+                        isSuccess = isSuccess,
+                        text = text,
+                        onDismiss = { feedbackMessage = null }
+                    )
+                }
             }
 
-            AnimatedVisibility(visible = cardExpanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SmoothDisclosure(expanded = cardExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
 
                     LocalizedExpandableSubsection(
@@ -3619,7 +4888,8 @@ private fun LocalizedCodetableAdvancedManagementCard(
                             "${PresetSchemaCatalog.BUILT_IN_PRESETS.size} 套"
                         ),
                         expanded = presetsExpanded,
-                        onToggle = { presetsExpanded = !presetsExpanded }
+                        onToggle = { presetsExpanded = !presetsExpanded },
+                        modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_DICT_PRESET_SCHEMAS, cornerRadius = 14.dp)
                     ) {
                         LocalizedPresetSchemaInstallSection(
                             context = context,
@@ -3634,7 +4904,8 @@ private fun LocalizedCodetableAdvancedManagementCard(
                         title = tr("自造词与置顶词管理 (_top / _user)", "Pinned & User Phrases (_top / _user)", "自造詞與置頂詞管理 (_top / _user)"),
                         badge = schemaId,
                         expanded = phrasesExpanded,
-                        onToggle = { phrasesExpanded = !phrasesExpanded }
+                        onToggle = { phrasesExpanded = !phrasesExpanded },
+                        modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_DICT_USER_PHRASES, cornerRadius = 14.dp)
                     ) {
                         LocalizedUserPhraseEditorSection(
                             context = context,
@@ -3651,7 +4922,8 @@ private fun LocalizedCodetableAdvancedManagementCard(
                         title = tr("分类子词库与扩展词库 (ext/)", "Sub-Dictionaries & Extensions (ext/)", "分類子詞庫與擴充詞庫 (ext/)"),
                         badge = "Layer +1",
                         expanded = subDictsExpanded,
-                        onToggle = { subDictsExpanded = !subDictsExpanded }
+                        onToggle = { subDictsExpanded = !subDictsExpanded },
+                        modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_DICT_SUBDICTS, cornerRadius = 14.dp)
                     ) {
                         LocalizedSubDictManagerSection(
                             context = context,
@@ -3665,10 +4937,11 @@ private fun LocalizedCodetableAdvancedManagementCard(
                     }
 
                     LocalizedExpandableSubsection(
-                        title = tr("明暗调频 / 屏蔽规则 (shadow.yaml)", "Pin & Block Rules (shadow.yaml)", "置頂 / 封鎖規則 (shadow.yaml)"),
-                        badge = tr("置顶/屏蔽", "Pin/Block", "置頂/封鎖"),
+                        title = tr("固定排第一的词 / 屏蔽词", "Pinned First & Blocked Words", "固定排第一的詞 / 封鎖詞"),
+                        badge = tr("固定/屏蔽", "Pin/Block", "固定/封鎖"),
                         expanded = shadowExpanded,
-                        onToggle = { shadowExpanded = !shadowExpanded }
+                        onToggle = { shadowExpanded = !shadowExpanded },
+                        modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_DICT_PIN_BLOCK, cornerRadius = 14.dp)
                     ) {
                         LocalizedShadowRulesSection(
                             context = context,
@@ -3678,6 +4951,72 @@ private fun LocalizedCodetableAdvancedManagementCard(
                             metadataVersion = metadataVersion,
                             onFeedback = { ok, msg -> feedbackMessage = ok to msg }
                         )
+                    }
+
+                    LocalizedExpandableSubsection(
+                        title = tr("暗词库与双检规则 (兼容小胖语法)", "Context Triggers & Dual-Lookup (PangIME)", "暗詞庫與雙檢規則 (相容小胖語法)"),
+                        badge = tr("双检/ocul", "Dual-Lookup", "雙檢/ocul"),
+                        expanded = contextTriggersExpanded,
+                        onToggle = { contextTriggersExpanded = !contextTriggersExpanded },
+                        modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_DICT_CONTEXT_TRIGGERS, cornerRadius = 14.dp)
+                    ) {
+                        ContextTriggerRulesSection(
+                            context = context,
+                            rimeDataManager = rimeDataManager,
+                            schemaId = schemaId,
+                            deployState = rimeDeployState,
+                            metadataVersion = metadataVersion,
+                            isBusy = isDeploying,
+                            onFeedback = { ok, msg -> feedbackMessage = ok to msg }
+                        )
+                    }
+
+                    val quickSymbolCount = remember(schemaId, rimeDeployState, metadataVersion) {
+                        rimeDataManager.activeSymbolTrie.size
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(onClick = onGoToQuickSymbols)
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = tr(
+                                    "分号快符表 · $quickSymbolCount 项",
+                                    "; Quick Symbols · $quickSymbolCount items",
+                                    "分號快符表 · $quickSymbolCount 項"
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .padding(end = 8.dp)
+                            )
+                            Text(
+                                text = tr(
+                                    "前往「按键」可视化编辑 ›",
+                                    "Edit in Keys ›",
+                                    "前往「按鍵」視覺化編輯 ›"
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = TypeFreeEmerald,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }
@@ -3689,32 +5028,30 @@ private fun LocalizedCodetableAdvancedManagementCard(
 private fun LocalizedBuiltInPresetSchemasCard(
     repository: AppRepository,
     rimeDeployState: RimeDeploymentState,
-    defaultExpanded: Boolean = true,
+    defaultExpanded: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val rimeDataManager = remember { TypeFreeApp.instance.rimeDataManager }
     val isDeploying = rimeDeployState is RimeDeploymentState.Deploying
 
+    val searchController = LocalSettingsSearchController.current
     var cardExpanded by rememberSaveable(defaultExpanded) { mutableStateOf(defaultExpanded) }
+    LaunchedEffect(searchController?.expandRequestToken) {
+        if (searchController?.isExpandRequestActive(SettingsExpandSectionIds.KB_CODETABLE_PRESETS) == true) {
+            cardExpanded = true
+        }
+    }
     var feedbackMessage by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.52f))
+    MochiGroupedCard(
+        modifier = modifier.settingSearchAnchor(SettingAnchorId.KB_DICT_PRESET_SCHEMAS, cornerRadius = 20.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(ContinuousRoundedCornerShape(10.dp))
                     .clickable { cardExpanded = !cardExpanded }
                     .padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -3752,9 +5089,9 @@ private fun LocalizedBuiltInPresetSchemasCard(
                         }
                         Text(
                             text = tr(
-                                "虎码 / 五笔 86 / 星空键道 6，安装后自动切换启用",
-                                "One-tap install for Tiger Code, Wubi 86 & XKJD 6; activates automatically",
-                                "虎碼 / 五筆 86 / 星空鍵道 6，安裝後自動切換啟用"
+                                "五笔 86 / 虎码 / 键道 6 / 仓颉 / 朙月等一键安装",
+                                "One-tap install for Wubi 86, Tiger, XKJD 6, Cangjie & more",
+                                "五筆 86 / 虎碼 / 鍵道 6 / 倉頡 / 朙月等一鍵安裝"
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -3769,15 +5106,22 @@ private fun LocalizedBuiltInPresetSchemasCard(
             }
 
             feedbackMessage?.let { (isSuccess, text) ->
-                LocalizedFeedbackBanner(
-                    isSuccess = isSuccess,
-                    text = text,
-                    onDismiss = { feedbackMessage = null }
-                )
+                Box(modifier = Modifier.padding(top = 12.dp)) {
+                    LocalizedFeedbackBanner(
+                        isSuccess = isSuccess,
+                        text = text,
+                        onDismiss = { feedbackMessage = null }
+                    )
+                }
             }
 
-            AnimatedVisibility(visible = cardExpanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SmoothDisclosure(expanded = cardExpanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
                     LocalizedPresetSchemaInstallSection(
                         context = context,
@@ -3846,10 +5190,11 @@ private fun LocalizedExpandableSubsection(
     badge: String,
     expanded: Boolean,
     onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
@@ -3857,8 +5202,7 @@ private fun LocalizedExpandableSubsection(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
             Row(
                 modifier = Modifier
@@ -3892,9 +5236,11 @@ private fun LocalizedExpandableSubsection(
                 )
             }
 
-            AnimatedVisibility(visible = expanded) {
+            SmoothDisclosure(expanded = expanded) {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     content()
@@ -3992,8 +5338,7 @@ private fun LocalizedPresetSchemaInstallSection(
                                         repository.updateSettings {
                                             it.copy(
                                                 inputScheme = InputScheme.RIME_CUSTOM,
-                                                lastQwertyIsChinese = true,
-                                                flypyEnabled = true
+                                                lastQwertyIsChinese = true
                                             )
                                         }
                                         val okMsg = AppStrings.pick(
@@ -4304,12 +5649,40 @@ private fun LocalizedUserPhraseEditorSection(
             onDismiss = { showAddPhraseDialog = false },
             onConfirmAdd = { cleanWord, cleanCode, targetTopPinned ->
                 scope.launch {
-                    val err = withContext(Dispatchers.IO) {
+                    val outcome = withContext(Dispatchers.IO) {
                         runCatching {
-                            rimeDataManager.getUserPhraseEditor(schemaId)
-                                .addPhrase(cleanWord, cleanCode, targetTopPinned)
-                        }.exceptionOrNull()
+                            val cmdParsed = rimeDataManager.tryUpsertDirectCommandFromPhraseInput(
+                                rawWord = cleanWord,
+                                rawCode = cleanCode,
+                                schemaId = schemaId
+                            )
+                            when (cmdParsed) {
+                                is DdcmdParseResult.Accepted -> {
+                                    val cmd = cmdParsed.command
+                                    AppStrings.pick(
+                                        appLang,
+                                        "✓ 已自动识别为直通模板「${cmd.label}」(${cmd.code})，立即生效（支持换行与首部空格）",
+                                        "✓ Saved as direct template \"${cmd.label}\" (${cmd.code}) · Ready immediately",
+                                        "✓ 已自動識別為直通模板「${cmd.label}」(${cmd.code})，立即生效（支援換行與首部空格）"
+                                    )
+                                }
+                                is DdcmdParseResult.Rejected -> {
+                                    throw IllegalArgumentException(cmdParsed.reason)
+                                }
+                                null -> {
+                                    rimeDataManager.getUserPhraseEditor(schemaId)
+                                        .addPhrase(cleanWord, cleanCode, targetTopPinned)
+                                    AppStrings.pick(
+                                        appLang,
+                                        "✓ 已写入「$cleanWord ($cleanCode)」，点击重新部署生效",
+                                        "✓ Saved \"$cleanWord ($cleanCode)\" · Tap Redeploy to apply",
+                                        "✓ 已寫入「$cleanWord ($cleanCode)」，點擊重新部署生效"
+                                    )
+                                }
+                            }
+                        }
                     }
+                    val err = outcome.exceptionOrNull()
                     if (err != null) {
                         onFeedback(
                             false,
@@ -4319,15 +5692,7 @@ private fun LocalizedUserPhraseEditorSection(
                         selectedTab = if (targetTopPinned) 0 else 1
                         showAddPhraseDialog = false
                         reloadList()
-                        onFeedback(
-                            true,
-                            AppStrings.pick(
-                                appLang,
-                                "✓ 已写入「$cleanWord ($cleanCode)」，点击重新部署生效",
-                                "✓ Saved \"$cleanWord ($cleanCode)\" · Tap Redeploy to apply",
-                                "✓ 已寫入「$cleanWord ($cleanCode)」，點擊重新部署生效"
-                            )
-                        )
+                        onFeedback(true, outcome.getOrThrow())
                     }
                 }
             }
@@ -4349,8 +5714,13 @@ private fun LocalizedAddUserPhraseDialog(
     var targetTopPinned by rememberSaveable { mutableStateOf(initialIsTopPinned) }
 
     val isXiaoheSchema = schemaId == "flypy"
-    val derivedCode = remember(isXiaoheSchema, wordInput, reverseLookupMap) {
-        if (isXiaoheSchema) XiaohePhraseCodeHelper.deriveXiaohe4Code(wordInput, reverseLookupMap) else null
+    val isCmdExprInput = remember(wordInput) {
+        val trimmed = wordInput.trim()
+        DdcmdCompatibilityParser.isCmdExpression(trimmed) ||
+            (trimmed.contains('\t') && trimmed.split('\t').any { DdcmdCompatibilityParser.isCmdExpression(it) })
+    }
+    val derivedCode = remember(isXiaoheSchema, wordInput, reverseLookupMap, isCmdExprInput) {
+        if (isXiaoheSchema && !isCmdExprInput) XiaohePhraseCodeHelper.deriveXiaohe4Code(wordInput, reverseLookupMap) else null
     }
 
     AlertDialog(
@@ -4382,18 +5752,34 @@ private fun LocalizedAddUserPhraseDialog(
                 OutlinedTextField(
                     value = wordInput,
                     onValueChange = { next ->
-                        wordInput = next
-                        if (isXiaoheSchema && !codeManuallyEdited) {
-                            val auto = XiaohePhraseCodeHelper.deriveXiaohe4Code(next, reverseLookupMap)
-                            if (auto != null) {
-                                codeInput = auto
-                            } else if (next.trim().length < 2) {
-                                codeInput = ""
+                        val tabParts = if (next.contains('\t')) {
+                            next.split('\t').map { it.trim() }.filter { it.isNotEmpty() }
+                        } else {
+                            emptyList()
+                        }
+                        if (tabParts.size >= 2 && DdcmdCompatibilityParser.isCmdExpression(tabParts[0])) {
+                            wordInput = tabParts[0]
+                            codeInput = tabParts[1]
+                            codeManuallyEdited = true
+                        } else if (tabParts.size >= 2 && DdcmdCompatibilityParser.isCmdExpression(tabParts[1])) {
+                            wordInput = tabParts[1]
+                            codeInput = tabParts[0]
+                            codeManuallyEdited = true
+                        } else {
+                            wordInput = next
+                            if (isXiaoheSchema && !codeManuallyEdited && !DdcmdCompatibilityParser.isCmdExpression(next)) {
+                                val auto = XiaohePhraseCodeHelper.deriveXiaohe4Code(next, reverseLookupMap)
+                                if (auto != null) {
+                                    codeInput = auto
+                                } else if (next.trim().length < 2) {
+                                    codeInput = ""
+                                }
                             }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
+                    singleLine = !isCmdExprInput,
+                    maxLines = if (isCmdExprInput) 4 else 1,
                     shape = RoundedCornerShape(10.dp),
                     label = { Text(tr("词条 *", "Word / Phrase *", "詞條 *")) },
                     placeholder = {
@@ -4453,7 +5839,18 @@ private fun LocalizedAddUserPhraseDialog(
                     }
                 }
 
-                if (isXiaoheSchema) {
+                if (isCmdExprInput) {
+                    Text(
+                        text = tr(
+                            "检测到 \$cmd / \$ddcmd 直通模板：保存后将自动写入直通命令并立即生效，支持 \\r\\n 换行与首部空格",
+                            "Detected \$cmd / \$ddcmd template: saves directly as an active direct command (supports \\r\\n newlines & leading spaces)",
+                            "偵測到 \$cmd / \$ddcmd 直通模板：儲存後將自動寫入直通命令並立即生效，支援 \\r\\n 換行與首部空格"
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TypeFreeEmerald,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                } else if (isXiaoheSchema) {
                     if (derivedCode != null) {
                         Text(
                             text = tr("按单字反查表推算小鹤 4 码：$derivedCode", "Derived Flypy 4-code: $derivedCode", "按單字反查表推算小鶴 4 碼：$derivedCode"),
@@ -4662,7 +6059,7 @@ private fun LocalizedSubDictManagerSection(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Switch(
+                        TypeFreeSwitch(
                             checked = desc.enabled,
                             onCheckedChange = { checked ->
                                 scope.launch {
@@ -5228,8 +6625,7 @@ private fun LocalizedRimeDictionaryImportDialog(
                 }
 
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier
@@ -5250,7 +6646,7 @@ private fun LocalizedRimeDictionaryImportDialog(
                         )
                     }
 
-                    if (isPasteExpanded) {
+                    SmoothDisclosure(expanded = isPasteExpanded) {
                         OutlinedTextField(
                             value = rawTsvText,
                             onValueChange = {
@@ -5261,6 +6657,7 @@ private fun LocalizedRimeDictionaryImportDialog(
                             placeholder = { Text("uijm\\t时间\\t实践\\nxhyx\\t小鹤音形") },
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .padding(top = 4.dp)
                                 .height(90.dp),
                             maxLines = 4,
                             enabled = !isImporting
@@ -5411,5 +6808,86 @@ private fun KeyboardAssetMetricTile(
                 )
             }
         }
+    }
+}
+
+private data class LocalUserDbPruneExecResult(
+    val removedCount: Int,
+    val savedBytes: Long
+)
+
+private fun formatUserDbBytes(bytes: Long): String {
+    val safe = bytes.coerceAtLeast(0L)
+    return when {
+        safe < 1024L -> "$safe B"
+        safe < 1024L * 1024L -> String.format(Locale.US, "%.1f KB", safe / 1024.0)
+        else -> String.format(Locale.US, "%.2f MB", safe / (1024.0 * 1024.0))
+    }
+}
+
+private fun collectBuiltInPinyinDictFiles(sharedDir: File): List<File> {
+    val cnDicts = File(sharedDir, "cn_dicts")
+    if (!cnDicts.isDirectory) return emptyList()
+    return cnDicts.listFiles().orEmpty()
+        .filter { it.isFile && it.name.endsWith(".dict.yaml", ignoreCase = true) && !it.name.startsWith("user_") }
+}
+
+private fun collectSyncedUserDbTxtFiles(userDir: File): List<File> {
+    val syncRoot = File(userDir, "sync")
+    if (!syncRoot.isDirectory) return emptyList()
+    return syncRoot.walkTopDown()
+        .filter { it.isFile && it.name.endsWith(".userdb.txt", ignoreCase = true) }
+        .toList()
+}
+
+private suspend fun previewLocalUserDbPrune(
+    rimeDataManager: RimeDataManager
+): Result<UserDbPrunePreview> = withContext(Dispatchers.IO) {
+    runCatching {
+        rimeDataManager.syncUserDataLocked()
+        val userFiles = collectSyncedUserDbTxtFiles(rimeDataManager.userDir)
+        val builtInFiles = collectBuiltInPinyinDictFiles(rimeDataManager.sharedDir)
+        UserDbPruneScanner.scanFiles(
+            userDbFiles = userFiles,
+            builtInDictFiles = builtInFiles
+        )
+    }
+}
+
+private suspend fun executeLocalUserDbPrune(
+    rimeDataManager: RimeDataManager
+): Result<LocalUserDbPruneExecResult> = withContext(Dispatchers.IO) {
+    runCatching {
+        rimeDataManager.syncUserDataLocked()
+        val userFiles = collectSyncedUserDbTxtFiles(rimeDataManager.userDir)
+        val builtInFiles = collectBuiltInPinyinDictFiles(rimeDataManager.sharedDir)
+        val preview = UserDbPruneScanner.scanFiles(
+            userDbFiles = userFiles,
+            builtInDictFiles = builtInFiles
+        )
+        if (preview.removableCount <= 0 || preview.matchedBuiltInWords.isEmpty()) {
+            return@runCatching LocalUserDbPruneExecResult(removedCount = 0, savedBytes = 0L)
+        }
+        val backupDir = File(rimeDataManager.userDir, "userdb_prune_backup").apply { mkdirs() }
+        var totalRemoved = 0
+        var totalSavedBytes = 0L
+        for (file in userFiles) {
+            val rawText = file.readText(StandardCharsets.UTF_8)
+            val backupFile = File(backupDir, "${file.parentFile?.name.orEmpty()}_${file.name}.bak")
+            backupFile.writeText(rawText, StandardCharsets.UTF_8)
+            val pruned = UserDbPruneScanner.pruneUserDbText(
+                rawText = rawText,
+                removableWords = preview.matchedBuiltInWords
+            )
+            if (pruned.removedCount > 0) {
+                file.writeText(pruned.prunedText, StandardCharsets.UTF_8)
+                totalRemoved += pruned.removedCount
+                totalSavedBytes += pruned.savedBytes
+            }
+        }
+        if (totalRemoved > 0) {
+            rimeDataManager.syncExternalUserDbFromPeerSync(clearExistingUserDb = true)
+        }
+        LocalUserDbPruneExecResult(removedCount = totalRemoved, savedBytes = totalSavedBytes)
     }
 }

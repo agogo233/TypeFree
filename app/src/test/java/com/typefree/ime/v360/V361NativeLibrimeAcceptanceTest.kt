@@ -235,7 +235,15 @@ class V361NativeLibrimeAcceptanceTest {
                 )
             )
             engine.onKey(KeyInput.CharKey('/'))
-            assertEquals(2, engine.state.value.candidates.size)
+            val slashCands = engine.state.value.candidates
+            assertTrue(
+                "Bare `/` should surface self-discovery built-ins plus the 2 user snippets, got $slashCands",
+                slashCands.size >= 7 &&
+                    slashCands.any { it.codeHint.startsWith("/rq") } &&
+                    slashCands.any { it.codeHint.startsWith("/sj") } &&
+                    slashCands.any { it.text == "上海市浦东新区张江高科" } &&
+                    slashCands.any { it.text == "hello@typefree.ai" }
+            )
             engine.onKey(KeyInput.CharKey('s'))
             engine.onKey(KeyInput.CharKey('d'))
             assertEquals(

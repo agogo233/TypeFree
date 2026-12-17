@@ -1,6 +1,7 @@
 package com.typefree.ime.ime
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -9,7 +10,12 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,12 +37,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -43,6 +58,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import com.typefree.ime.data.AppSettings
 import com.typefree.ime.data.CandidateFontScale
 import com.typefree.ime.data.InputScheme
@@ -100,38 +119,45 @@ fun KeyboardToolPanel(
     val appLang = LocalAppLanguage.current
     val s = metrics.elementScale
 
+    if (uiState.isToolPanelTextEditExpanded) {
+        ToolPanelFullTextEditSubView(
+            uiState = uiState,
+            onAction = onAction,
+            modifier = modifier
+        )
+        return
+    }
+
+    if (uiState.isToolPanelHeightExpanded) {
+        ToolPanelFullAdjustSubView(
+            activeHeightLevel = settings.keyboardHeightLevel,
+            activeHeightScale = settings.resolvedHeightScale(),
+            activeBottomLiftDp = settings.resolvedBottomLiftDp(),
+            activeFontScale = settings.candidateFontScale,
+            onSelectHeightLevel = onSelectHeightLevel,
+            onSelectBottomLiftDp = { dp -> onAction(ImeUiAction.SelectKeyboardBottomLiftDp(dp)) },
+            onSelectFontScale = { scale -> onAction(ImeUiAction.SelectCandidateFontScale(scale)) },
+            onEnterInlineResize = { onAction(ImeUiAction.EnterInlineKeyboardResize) },
+            onResetAll = { onAction(ImeUiAction.ResetKeyboardAdjustments) },
+            modifier = modifier
+        )
+        return
+    }
+
+    val dm = remember { runCatching { com.typefree.ime.TypeFreeApp.instance.rimeDataManager }.getOrNull() }
+    val hasCustomSchema = remember(uiState.activeInputScheme, uiState.isToolPanelOpen) {
+        dm?.hasCustomSchemaImported() == true
+    }
+    val customSchemaName = remember(uiState.activeInputScheme, uiState.isToolPanelOpen) {
+        dm?.readCustomSchemaName()
+    }
+
     Column(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy((5f * s).dp)
     ) {
-        // Inline 3-in-1 Adjustment Strip (高度 / 垫高 / 字号) or Scheme A Quick-Select Strip,
-        // or Compact Privacy / Whisper / HelpMeWrite Quick Strip otherwise
         AnimatedVisibility(
-            visible = uiState.isToolPanelHeightExpanded,
-            enter = fadeIn(tween(120)) + expandVertically(tween(140)),
-            exit = fadeOut(tween(100)) + shrinkVertically(tween(120))
-        ) {
-            ToolPanelHeightAdjustStrip(
-                activeHeightLevel = settings.keyboardHeightLevel,
-                activeBottomLiftDp = settings.resolvedBottomLiftDp(),
-                activeFontScale = settings.candidateFontScale,
-                onSelectHeightLevel = onSelectHeightLevel,
-                onSelectBottomLiftDp = { dp -> onAction(ImeUiAction.SelectKeyboardBottomLiftDp(dp)) },
-                onSelectFontScale = { scale -> onAction(ImeUiAction.SelectCandidateFontScale(scale)) },
-                onResetAll = { onAction(ImeUiAction.ResetKeyboardAdjustments) }
-            )
-        }
-
-        val dm = remember { runCatching { com.typefree.ime.TypeFreeApp.instance.rimeDataManager }.getOrNull() }
-        val hasCustomSchema = remember(uiState.activeInputScheme, uiState.isToolPanelOpen) {
-            dm?.hasCustomSchemaImported() == true
-        }
-        val customSchemaName = remember(uiState.activeInputScheme, uiState.isToolPanelOpen) {
-            dm?.readCustomSchemaName()
-        }
-
-        AnimatedVisibility(
-            visible = uiState.isToolPanelSchemeExpanded && !uiState.isToolPanelHeightExpanded,
+            visible = uiState.isToolPanelSchemeExpanded,
             enter = fadeIn(tween(120)) + expandVertically(tween(140)),
             exit = fadeOut(tween(100)) + shrinkVertically(tween(120))
         ) {
@@ -147,7 +173,7 @@ fun KeyboardToolPanel(
             )
         }
 
-        if (!uiState.isToolPanelHeightExpanded && !uiState.isToolPanelSchemeExpanded) {
+        if (!uiState.isToolPanelSchemeExpanded) {
             val isManualIncognito = settings.manualIncognitoMode
             val isEffectiveIncognito = uiState.isIncognitoMode || isManualIncognito
             val whisperEnabled = settings.whisperModeEnabled
@@ -162,6 +188,33 @@ fun KeyboardToolPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
+                // 0. Full-Panel Text Editor Pill (`TypeFreeIcons.TextCursorEdit`)
+                Row(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(palette.capsuleTrackBg)
+                        .border(1.dp, palette.keyBorder, RoundedCornerShape(9.dp))
+                        .clickable { onAction(ImeUiAction.ToggleToolPanelTextEdit) }
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = TypeFreeIcons.TextCursorEdit,
+                        contentDescription = null,
+                        tint = palette.keyTextPrimary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = tr("文本编辑", "Text Edit", "文字編輯"),
+                        color = palette.keyTextPrimary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+
                 // 1. Incognito Mode Pill (`TypeFreeIcons.IncognitoMask`)
                 Row(
                     modifier = Modifier
@@ -433,10 +486,12 @@ fun KeyboardToolPanel(
             )
 
             val resolvedLiftDp = settings.resolvedBottomLiftDp()
+            val continuousHeightScale = settings.keyboardHeightScale.takeIf { it.isFinite() && it > 0f }
             val isAdjustCustomized = !ToolPanelAdjustHelper.isAllDefault(
                 heightLevel = settings.keyboardHeightLevel,
                 bottomLiftDp = resolvedLiftDp,
-                fontScale = settings.candidateFontScale
+                fontScale = settings.candidateFontScale,
+                heightScale = continuousHeightScale
             )
             ToolPanelTile(
                 icon = TypeFreeIcons.Tune,
@@ -445,7 +500,8 @@ fun KeyboardToolPanel(
                     heightLevel = settings.keyboardHeightLevel,
                     bottomLiftDp = resolvedLiftDp,
                     fontScale = settings.candidateFontScale,
-                    lang = appLang
+                    lang = appLang,
+                    heightScale = continuousHeightScale
                 ),
                 isToggleEnabled = !uiState.isToolPanelHeightExpanded && isAdjustCustomized,
                 isExpandedActive = uiState.isToolPanelHeightExpanded,
@@ -540,25 +596,27 @@ fun KeyboardToolPanel(
     }
 }
 
-private enum class AdjustSubTab {
-    HEIGHT,
-    LIFT,
-    FONT
-}
-
 internal object ToolPanelAdjustHelper {
     val LIFT_PRESET_DPS: List<Int> = listOf(0, 12, 24, 36, 48, 56)
 
     fun isAllDefault(
         heightLevel: Int,
         bottomLiftDp: Int,
-        fontScale: CandidateFontScale
-    ): Boolean = heightLevel.coerceIn(-2, 2) == 0 &&
-        bottomLiftDp.coerceAtLeast(0) == 0 &&
-        fontScale == CandidateFontScale.STANDARD
+        fontScale: CandidateFontScale,
+        heightScale: Float? = null
+    ): Boolean {
+        val isHeightDefault = if (heightScale != null && heightScale.isFinite() && heightScale > 0f) {
+            abs(KeyboardMetrics.clampHeightScale(heightScale) - KeyboardMetrics.DEFAULT_HEIGHT_SCALE) < 0.005f
+        } else {
+            heightLevel.coerceIn(KeyboardMetrics.MIN_LEVEL, KeyboardMetrics.MAX_LEVEL) == KeyboardMetrics.DEFAULT_LEVEL
+        }
+        return isHeightDefault &&
+            bottomLiftDp.coerceIn(KeyboardMetrics.MIN_BOTTOM_LIFT_DP, KeyboardMetrics.MAX_BOTTOM_LIFT_DP) == KeyboardMetrics.DEFAULT_BOTTOM_LIFT_DP &&
+            fontScale == CandidateFontScale.STANDARD
+    }
 
     fun nearestLiftPresetDp(actualDp: Int): Int =
-        LIFT_PRESET_DPS.minByOrNull { abs(it - actualDp.coerceIn(0, 56)) } ?: 0
+        LIFT_PRESET_DPS.minByOrNull { abs(it - actualDp.coerceIn(KeyboardMetrics.MIN_BOTTOM_LIFT_DP, KeyboardMetrics.MAX_BOTTOM_LIFT_DP)) } ?: 0
 
     fun heightShortLabel(level: Int, lang: AppLang): String = when (level.coerceIn(-2, 2)) {
         -2 -> AppStrings.pick(lang, "紧凑", "Compact", "緊湊")
@@ -570,34 +628,52 @@ internal object ToolPanelAdjustHelper {
     }
 
     /**
-     * Delta-only compact subtitle guaranteed to stay <= ~52dp across all 90 combinations
+     * Delta-only compact subtitle guaranteed to stay <= ~52dp across all combinations
      * so the 4-col tool tile never truncates into `...`.
+     * When continuous [heightScale] is provided and differs from the default `108%`, displays
+     * the exact integer percentage (e.g. `103%`).
      */
     fun formatCompactSubtitle(
         heightLevel: Int,
         bottomLiftDp: Int,
         fontScale: CandidateFontScale,
-        lang: AppLang
+        lang: AppLang,
+        heightScale: Float? = null
     ): String {
-        val lvl = heightLevel.coerceIn(-2, 2)
-        val lift = bottomLiftDp.coerceIn(0, 56)
-        val hChanged = lvl != 0
-        val lChanged = lift > 0
+        val lvl = heightLevel.coerceIn(KeyboardMetrics.MIN_LEVEL, KeyboardMetrics.MAX_LEVEL)
+        val lift = bottomLiftDp.coerceIn(KeyboardMetrics.MIN_BOTTOM_LIFT_DP, KeyboardMetrics.MAX_BOTTOM_LIFT_DP)
+        val hasContinuousScale = heightScale != null && heightScale.isFinite() && heightScale > 0f
+        val clampedScale = if (hasContinuousScale) KeyboardMetrics.clampHeightScale(heightScale!!) else null
+        val hChanged = if (clampedScale != null) {
+            abs(clampedScale - KeyboardMetrics.DEFAULT_HEIGHT_SCALE) >= 0.005f
+        } else {
+            lvl != KeyboardMetrics.DEFAULT_LEVEL
+        }
+        val lChanged = lift != KeyboardMetrics.DEFAULT_BOTTOM_LIFT_DP
         val fChanged = fontScale != CandidateFontScale.STANDARD
         val changedCount = (if (hChanged) 1 else 0) + (if (lChanged) 1 else 0) + (if (fChanged) 1 else 0)
 
         if (changedCount == 0) {
             return AppStrings.pick(lang, "默认", "Default", "預設")
         }
-        val hLabel = heightShortLabel(lvl, lang)
+        val hLabel = if (clampedScale != null) {
+            KeyboardMetrics.formatHeightScalePercent(clampedScale)
+        } else {
+            heightShortLabel(lvl, lang)
+        }
         if (changedCount == 1) {
             return when {
                 hChanged -> hLabel
-                lChanged -> AppStrings.pick(lang, "垫高 ${lift}dp", "Lift +${lift}", "墊高 ${lift}dp")
+                lChanged -> if (lift == 0) {
+                    AppStrings.pick(lang, "无垫高", "No Lift", "無墊高")
+                } else {
+                    AppStrings.pick(lang, "垫高 ${lift}dp", "Lift +${lift}", "墊高 ${lift}dp")
+                }
                 fontScale == CandidateFontScale.LARGE -> AppStrings.pick(lang, "大字号", "Large", "大字號")
                 else -> AppStrings.pick(lang, "超大号", "X-Large", "超大號")
             }
         }
+        val liftShort = if (lift == 0) "0dp" else "+$lift"
         val fMid = when (fontScale) {
             CandidateFontScale.LARGE -> AppStrings.pick(lang, "大字", "LG", "大字")
             CandidateFontScale.EXTRA_LARGE -> AppStrings.pick(lang, "超大", "XL", "超大")
@@ -605,9 +681,9 @@ internal object ToolPanelAdjustHelper {
         }
         if (changedCount == 2) {
             return when {
-                hChanged && lChanged -> "$hLabel +$lift"
+                hChanged && lChanged -> "$hLabel $liftShort"
                 hChanged && fChanged -> "$hLabel · $fMid"
-                else -> "+$lift · $fMid"
+                else -> "$liftShort · $fMid"
             }
         }
         val fTiny = if (fontScale == CandidateFontScale.EXTRA_LARGE) {
@@ -615,204 +691,221 @@ internal object ToolPanelAdjustHelper {
         } else {
             AppStrings.pick(lang, "大", "LG", "大")
         }
-        return "$hLabel +$lift $fTiny"
+        return "$hLabel $liftShort $fTiny"
     }
 }
 
 @Composable
-private fun ToolPanelHeightAdjustStrip(
+private fun ToolPanelFullAdjustSubView(
     activeHeightLevel: Int,
+    activeHeightScale: Float,
     activeBottomLiftDp: Int,
     activeFontScale: CandidateFontScale,
     onSelectHeightLevel: (Int) -> Unit,
     onSelectBottomLiftDp: (Int) -> Unit,
     onSelectFontScale: (CandidateFontScale) -> Unit,
-    onResetAll: () -> Unit
+    onEnterInlineResize: () -> Unit,
+    onResetAll: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
     val appLang = LocalAppLanguage.current
+    val metrics = LocalKeyboardMetrics.current
     val clampedLvl = activeHeightLevel.coerceIn(KeyboardMetrics.MIN_LEVEL, KeyboardMetrics.MAX_LEVEL)
+    val clampedScale = KeyboardMetrics.clampHeightScale(activeHeightScale)
     val clampedLift = activeBottomLiftDp.coerceIn(KeyboardMetrics.MIN_BOTTOM_LIFT_DP, KeyboardMetrics.MAX_BOTTOM_LIFT_DP)
-    val isAllDefault = ToolPanelAdjustHelper.isAllDefault(clampedLvl, clampedLift, activeFontScale)
+    val highlightedLift = ToolPanelAdjustHelper.nearestLiftPresetDp(clampedLift)
+    val isAllDefault = ToolPanelAdjustHelper.isAllDefault(
+        heightLevel = clampedLvl,
+        bottomLiftDp = clampedLift,
+        fontScale = activeFontScale,
+        heightScale = clampedScale
+    )
+    val isCompactLandscape = metrics.isLandscape && metrics.scale < 0.80f
 
-    var subTab by remember {
-        mutableStateOf(
-            when {
-                clampedLvl != 0 -> AdjustSubTab.HEIGHT
-                clampedLift > 0 -> AdjustSubTab.LIFT
-                activeFontScale != CandidateFontScale.STANDARD -> AdjustSubTab.FONT
-                else -> AdjustSubTab.HEIGHT
-            }
-        )
-    }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(35.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(palette.capsuleTrackBg)
-            .border(1.dp, palette.keyBorder, RoundedCornerShape(10.dp))
-            .padding(horizontal = 4.dp, vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        verticalArrangement = Arrangement.spacedBy(if (isCompactLandscape) 8.dp else 5.dp)
     ) {
-        // Left 3-dimension segmented switcher with emerald modified-indicator dots
-        Row(
-            modifier = Modifier
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(8.dp))
-                .background(palette.keyCapSecondaryBg)
-                .padding(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(1.5.dp)
-        ) {
-            val tabs = listOf(
-                Triple(AdjustSubTab.HEIGHT, tr("高度", "H", "高度"), clampedLvl != 0),
-                Triple(AdjustSubTab.LIFT, tr("垫高", "Lift", "墊高"), clampedLift > 0),
-                Triple(AdjustSubTab.FONT, tr("字号", "Font", "字號"), activeFontScale != CandidateFontScale.STANDARD)
-            )
-            tabs.forEach { (tab, label, modified) ->
-                val active = subTab == tab
+        // Primary portrait entry: in-place top/bottom continuous drag resize
+        if (!isCompactLandscape) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.22f else 0.12f))
+                    .border(1.dp, TypeFreeEmerald.copy(alpha = 0.72f), RoundedCornerShape(9.dp))
+                    .clickable(onClick = onEnterInlineResize)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (active) palette.keyCapBg else Color.Transparent)
-                        .clickable { subTab = tab }
-                        .padding(horizontal = 5.5.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    Icon(
+                        imageVector = TypeFreeIcons.Tune,
+                        contentDescription = null,
+                        tint = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                        modifier = Modifier.size(13.dp)
+                    )
                     Text(
-                        text = label,
-                        color = if (active) palette.keyTextPrimary else palette.keyTextMuted,
-                        fontSize = 10.sp,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                        text = tr("原位拖动调节", "Drag to Resize", "原位拖曳調節"),
+                        color = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
                     )
-                    if (modified) {
-                        Box(
-                            modifier = Modifier
-                                .size(4.dp)
-                                .clip(CircleShape)
-                                .background(TypeFreeEmerald)
-                        )
-                    }
                 }
+                Text(
+                    text = "${KeyboardMetrics.formatHeightScalePercent(clampedScale)} · ${clampedLift}dp ›",
+                    color = palette.keyTextMuted,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                )
             }
         }
 
-        // Middle options per active sub-tab
+        // Row 1: Keyboard Height
+        AdjustSectionRow(label = tr("键盘高度", "Height", "鍵盤高度")) {
+            KeyboardMetrics.ALL_LEVELS.forEach { lvl ->
+                val selected = abs(clampedScale - KeyboardMetrics.scaleForLevel(lvl)) < 0.005f
+                AdjustSegmentPill(
+                    text = ToolPanelAdjustHelper.heightShortLabel(lvl, appLang),
+                    selected = selected,
+                    onClick = { onSelectHeightLevel(lvl) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Row 2: Bottom Cushion Lift
+        AdjustSectionRow(label = tr("底部垫高", "Bottom Lift", "底部墊高")) {
+            ToolPanelAdjustHelper.LIFT_PRESET_DPS.forEach { dpVal ->
+                val selected = highlightedLift == dpVal
+                AdjustSegmentPill(
+                    text = if (dpVal == 0) tr("无", "0", "無") else "${dpVal}dp",
+                    selected = selected,
+                    onClick = { onSelectBottomLiftDp(dpVal) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Row 3: Candidate Font Size + Reset
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AdjustSectionRow(
+                label = tr("候选字号", "Font Size", "候選字號"),
+                modifier = Modifier.weight(1f)
+            ) {
+                CandidateFontScale.entries.forEach { scale ->
+                    val label = when (scale) {
+                        CandidateFontScale.STANDARD -> tr("标准", "Std", "標準")
+                        CandidateFontScale.LARGE -> tr("偏大", "Large", "偏大")
+                        CandidateFontScale.EXTRA_LARGE -> tr("超大", "X-Large", "超大")
+                    }
+                    AdjustSegmentPill(
+                        text = label,
+                        selected = activeFontScale == scale,
+                        onClick = { onSelectFontScale(scale) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(palette.keyCapBg)
+                    .border(0.8.dp, palette.keyBorder, RoundedCornerShape(9.dp))
+                    .clickable(enabled = !isAllDefault, onClick = onResetAll)
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = tr("恢复默认", "Reset", "恢復預設"),
+                    color = if (isAllDefault) palette.keyTextMuted.copy(alpha = 0.45f) else palette.keyTextPrimary,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdjustSectionRow(
+    label: String,
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit
+) {
+    val palette = LocalTypeFreeKeyboardPalette.current
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            color = palette.keyTextMuted,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+        )
         Row(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
+                .fillMaxWidth()
+                .height(28.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(palette.capsuleTrackBg)
+                .border(0.8.dp, palette.keyBorder, RoundedCornerShape(9.dp))
+                .padding(2.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            when (subTab) {
-                AdjustSubTab.HEIGHT -> {
-                    KeyboardMetrics.ALL_LEVELS.forEach { lvl ->
-                        val selected = clampedLvl == lvl
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(if (selected) palette.primaryMicSolid else Color.Transparent)
-                                .clickable { onSelectHeightLevel(lvl) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = ToolPanelAdjustHelper.heightShortLabel(lvl, appLang),
-                                color = if (selected) palette.onPrimaryMic else palette.keyTextPrimary,
-                                fontSize = 10.5.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
-                                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-                            )
-                        }
-                    }
-                }
+            content = content
+        )
+    }
+}
 
-                AdjustSubTab.LIFT -> {
-                    val highlightedPreset = ToolPanelAdjustHelper.nearestLiftPresetDp(clampedLift)
-                    ToolPanelAdjustHelper.LIFT_PRESET_DPS.forEach { dpVal ->
-                        val selected = highlightedPreset == dpVal
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(if (selected) palette.primaryMicSolid else Color.Transparent)
-                                .clickable { onSelectBottomLiftDp(dpVal) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (dpVal == 56) "56" else "$dpVal",
-                                color = if (selected) palette.onPrimaryMic else palette.keyTextPrimary,
-                                fontSize = 10.5.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
-                                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-                            )
-                        }
-                    }
-                }
-
-                AdjustSubTab.FONT -> {
-                    CandidateFontScale.entries.forEach { scale ->
-                        val selected = activeFontScale == scale
-                        val label = when (scale) {
-                            CandidateFontScale.STANDARD -> tr("标准", "Std", "標準")
-                            CandidateFontScale.LARGE -> tr("偏大", "Large", "偏大")
-                            CandidateFontScale.EXTRA_LARGE -> tr("超大", "X-Large", "超大")
-                        }
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(if (selected) palette.primaryMicSolid else Color.Transparent)
-                                .clickable { onSelectFontScale(scale) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (selected) palette.onPrimaryMic else palette.keyTextPrimary,
-                                fontSize = 10.5.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                maxLines = 1,
-                                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Right 1-Tap Reset All button
-        Box(
-            modifier = Modifier
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(7.dp))
-                .background(palette.keyCapBg)
-                .border(1.dp, palette.keyBorder, RoundedCornerShape(7.dp))
-                .clickable(enabled = !isAllDefault, onClick = onResetAll)
-                .padding(horizontal = 5.5.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = tr("重置", "Reset", "重置"),
-                color = if (isAllDefault) palette.keyTextMuted.copy(alpha = 0.45f) else palette.keyTextPrimary,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-            )
-        }
+@Composable
+private fun AdjustSegmentPill(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTypeFreeKeyboardPalette.current
+    Box(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(7.dp))
+            .background(if (selected) palette.primaryMicSolid else Color.Transparent)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = if (selected) palette.onPrimaryMic else palette.keyTextPrimary,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+        )
     }
 }
 
@@ -1059,4 +1152,708 @@ fun nextCycledInputScheme(
     if (list.isEmpty()) return InputScheme.RIME_PINYIN
     val idx = list.indexOf(current)
     return if (idx < 0) list.first() else list[(idx + 1) % list.size]
+}
+
+/**
+ * Plan B Full-Panel Text Editor:
+ * - Top Row (`42.dp`): 4 equal-width sleek rounded pills (`全选`, `剪切`, `复制`, `粘贴`) with selection-aware emerald accent.
+ * - Lower 3-Zone Deck (`weight(1f)`):
+ *   - Left (`0.25f`): `行首` / `行尾`
+ *   - Center (`0.50f`): Sculpted trackpad D-pad with 4 directional repeat zones + continuous touch slide + circular `选择` hub (`64.dp`)
+ *   - Right (`0.25f`): `撤回` / `退格` (repeat + swipe-up clear all)
+ */
+@Composable
+private fun ToolPanelFullTextEditSubView(
+    uiState: ImeUiState,
+    onAction: (ImeUiAction) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTypeFreeKeyboardPalette.current
+    val activeAccent = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+    val hasSelection = uiState.textEditSelectedCharCount > 0
+    val isSelecting = uiState.isTextEditSelectionMode
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        // 1. Top Quick Clipboard & Selection Action Bar (42.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(42.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextEditTopActionPill(
+                icon = TypeFreeIcons.SelectAll,
+                label = tr("全选", "All", "全選"),
+                highlighted = false,
+                muted = false,
+                activeAccent = activeAccent,
+                onClick = { onAction(ImeUiAction.ExecuteTextEdit(TextEditPanelCommand.SELECT_ALL)) },
+                modifier = Modifier.weight(1f)
+            )
+            TextEditTopActionPill(
+                icon = TypeFreeIcons.Cut,
+                label = tr("剪切", "Cut", "剪下"),
+                highlighted = hasSelection,
+                muted = !hasSelection,
+                activeAccent = activeAccent,
+                onClick = { onAction(ImeUiAction.ExecuteTextEdit(TextEditPanelCommand.CUT)) },
+                modifier = Modifier.weight(1f)
+            )
+            TextEditTopActionPill(
+                icon = TypeFreeIcons.Copy,
+                label = tr("复制", "Copy", "複製"),
+                highlighted = hasSelection,
+                muted = !hasSelection,
+                activeAccent = activeAccent,
+                onClick = { onAction(ImeUiAction.ExecuteTextEdit(TextEditPanelCommand.COPY)) },
+                modifier = Modifier.weight(1f)
+            )
+            TextEditTopActionPill(
+                icon = TypeFreeIcons.Paste,
+                label = tr("粘贴", "Paste", "貼上"),
+                highlighted = false,
+                muted = false,
+                activeAccent = activeAccent,
+                onClick = { onAction(ImeUiAction.ExecuteTextEdit(TextEditPanelCommand.PASTE)) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // 2. Lower Spacious 3-Zone Deck
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Left Column (0.25f): Line Start / Line End
+            Column(
+                modifier = Modifier
+                    .weight(0.25f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TextEditSideKey(
+                    icon = TypeFreeIcons.LineStart,
+                    label = tr("行首", "Start", "行首"),
+                    onClick = { onAction(ImeUiAction.ExecuteTextEdit(TextEditPanelCommand.LINE_START)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+                TextEditSideKey(
+                    icon = TypeFreeIcons.LineEnd,
+                    label = tr("行尾", "End", "行尾"),
+                    onClick = { onAction(ImeUiAction.ExecuteTextEdit(TextEditPanelCommand.LINE_END)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+            }
+
+            // Center Sculpted Trackpad D-Pad (0.50f)
+            TextEditTrackpadDpad(
+                isSelecting = isSelecting,
+                activeAccent = activeAccent,
+                onCommand = { cmd -> onAction(ImeUiAction.ExecuteTextEdit(cmd)) },
+                modifier = Modifier
+                    .weight(0.50f)
+                    .fillMaxHeight()
+            )
+
+            // Right Column (0.25f): Undo / Backspace (repeat + swipe-up Clear All)
+            Column(
+                modifier = Modifier
+                    .weight(0.25f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TextEditSideKey(
+                    icon = TypeFreeIcons.Undo,
+                    label = tr("撤回", "Undo", "撤回"),
+                    onClick = { onAction(ImeUiAction.ExecuteTextEdit(TextEditPanelCommand.UNDO)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+                TextEditBackspaceSideKey(
+                    onBackspace = { onAction(ImeUiAction.ExecuteTextEdit(TextEditPanelCommand.BACKSPACE)) },
+                    onClearAll = { onAction(ImeUiAction.ExecuteTextEdit(TextEditPanelCommand.CLEAR_ALL)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TextEditTopActionPill(
+    icon: ImageVector,
+    label: String,
+    highlighted: Boolean,
+    muted: Boolean,
+    activeAccent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTypeFreeKeyboardPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val shape = RoundedCornerShape(14.dp)
+
+    val bgColor = when {
+        isPressed && highlighted -> TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.32f else 0.22f)
+        isPressed -> palette.capsuleSelectedBg
+        highlighted -> TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
+        else -> palette.keyCapBg
+    }
+    val borderColor = when {
+        highlighted -> TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.72f else 0.62f)
+        else -> palette.keyBorder
+    }
+    val contentTint = when {
+        highlighted -> activeAccent
+        muted -> palette.keyTextMuted
+        else -> palette.keyTextPrimary
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxHeight()
+            .clip(shape)
+            .background(bgColor)
+            .border(if (highlighted) 1.1.dp else 0.8.dp, borderColor, shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = contentTint,
+            modifier = Modifier.size(15.dp)
+        )
+        Text(
+            text = label,
+            color = contentTint,
+            fontSize = 12.sp,
+            fontWeight = if (highlighted) FontWeight.Bold else if (muted) FontWeight.Medium else FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+        )
+    }
+}
+
+@Composable
+private fun TextEditSideKey(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTypeFreeKeyboardPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val shape = RoundedCornerShape(16.dp)
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(if (isPressed) palette.capsuleSelectedBg else palette.keyCapSecondaryBg)
+            .border(0.8.dp, palette.keyBorder, shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = palette.keyTextPrimary,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = label,
+            color = palette.keyTextPrimary,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+        )
+    }
+}
+
+@Composable
+private fun TextEditBackspaceSideKey(
+    onBackspace: () -> Unit,
+    onClearAll: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTypeFreeKeyboardPalette.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val currentOnBackspace by rememberUpdatedState(onBackspace)
+    val currentOnClearAll by rememberUpdatedState(onClearAll)
+    var isPressed by remember { mutableStateOf(false) }
+    var isSwipeUpArmed by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(16.dp)
+    val swipeUpThresholdPx = remember(density) { with(density) { 26.dp.toPx() } }
+
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                when {
+                    isSwipeUpArmed -> TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.24f else 0.14f)
+                    isPressed -> palette.capsuleSelectedBg
+                    else -> palette.keyCapSecondaryBg
+                }
+            )
+            .border(
+                width = if (isSwipeUpArmed) 1.1.dp else 0.8.dp,
+                color = if (isSwipeUpArmed) TypeFreeEmerald.copy(alpha = 0.72f) else palette.keyBorder,
+                shape = shape
+            )
+            .pointerInput(swipeUpThresholdPx) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val startY = down.position.y
+                    isPressed = true
+                    isSwipeUpArmed = false
+                    var initialFired = false
+                    var swipeUpTriggered = false
+                    var releasedCleanly = false
+
+                    val repeatJob: Job = scope.launch {
+                        delay(55L)
+                        if (!swipeUpTriggered) {
+                            initialFired = true
+                            currentOnBackspace()
+                        }
+                        delay(265L)
+                        while (isActive && !swipeUpTriggered) {
+                            currentOnBackspace()
+                            delay(75L)
+                        }
+                    }
+
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                                ?: event.changes.firstOrNull()
+                                ?: break
+                            val dy = change.position.y - startY
+                            if (!swipeUpTriggered && dy <= -swipeUpThresholdPx) {
+                                swipeUpTriggered = true
+                                isSwipeUpArmed = true
+                                repeatJob.cancel()
+                                change.consume()
+                                currentOnClearAll()
+                            } else if (change.pressed) {
+                                change.consume()
+                            }
+                            if (!change.pressed) {
+                                releasedCleanly = true
+                                change.consume()
+                                break
+                            }
+                        }
+                    } finally {
+                        repeatJob.cancel()
+                        isPressed = false
+                        isSwipeUpArmed = false
+                    }
+
+                    if (releasedCleanly && !initialFired && !swipeUpTriggered) {
+                        currentOnBackspace()
+                    }
+                }
+            }
+            .padding(horizontal = 6.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
+    ) {
+        Icon(
+            imageVector = TypeFreeIcons.Backspace,
+            contentDescription = tr("退格", "Delete", "退格"),
+            tint = palette.keyTextPrimary,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = tr("退格", "Delete", "退格"),
+            color = palette.keyTextPrimary,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+        )
+        Text(
+            text = tr("↑ 清空", "↑ Clear", "↑ 清空"),
+            color = palette.keyTextMuted.copy(alpha = 0.72f),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Normal,
+            maxLines = 1,
+            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+        )
+    }
+}
+
+@Composable
+private fun TextEditTrackpadDpad(
+    isSelecting: Boolean,
+    activeAccent: Color,
+    onCommand: (TextEditPanelCommand) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTypeFreeKeyboardPalette.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val currentOnCommand by rememberUpdatedState(onCommand)
+
+    var pressedDirection by remember { mutableStateOf<TextEditPanelCommand?>(null) }
+
+    val shape = RoundedCornerShape(22.dp)
+    val dragActivatePx = remember(density) { with(density) { 12.dp.toPx() } }
+    val stepHorizontalPx = remember(density) { with(density) { 18.dp.toPx() } }
+    val stepVerticalPx = remember(density) { with(density) { 24.dp.toPx() } }
+    val hubRadiusPx = remember(density) { with(density) { 32.dp.toPx() } }
+
+    val gradientBrush = remember(palette.keyCapBg, palette.keyCapSecondaryBg, palette.isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                palette.keyCapBg,
+                if (palette.isDark) palette.keyCapSecondaryBg.copy(alpha = 0.92f)
+                else palette.keyCapSecondaryBg.copy(alpha = 0.70f)
+            )
+        )
+    }
+    val crosshairColor = if (isSelecting) {
+        TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.30f else 0.24f)
+    } else {
+        palette.keyBorder.copy(alpha = if (palette.isDark) 0.55f else 0.75f)
+    }
+    val dpadBorderColor = if (isSelecting) {
+        TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.62f else 0.52f)
+    } else {
+        palette.keyBorder
+    }
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(gradientBrush)
+            .border(if (isSelecting) 1.2.dp else 0.9.dp, dpadBorderColor, shape)
+            .drawBehind {
+                val cx = size.width / 2f
+                val cy = size.height / 2f
+                val diagInner = hubRadiusPx + 8.dp.toPx()
+                val diagOuter = minOf(cx, cy) - 10.dp.toPx()
+                val strokePx = 0.9.dp.toPx()
+                val diagScale = 0.70710677f
+
+                // Delicate subtle 45-degree quadrant compass dividers around the center hub
+                if (diagOuter > diagInner + 4.dp.toPx()) {
+                    val innerD = diagInner * diagScale
+                    val outerD = diagOuter * diagScale
+                    drawLine(
+                        color = crosshairColor,
+                        start = Offset(cx - innerD, cy - innerD),
+                        end = Offset(cx - outerD, cy - outerD),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = crosshairColor,
+                        start = Offset(cx + innerD, cy - innerD),
+                        end = Offset(cx + outerD, cy - outerD),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = crosshairColor,
+                        start = Offset(cx - innerD, cy + innerD),
+                        end = Offset(cx - outerD, cy + outerD),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        color = crosshairColor,
+                        start = Offset(cx + innerD, cy + innerD),
+                        end = Offset(cx + outerD, cy + outerD),
+                        strokeWidth = strokePx,
+                        cap = StrokeCap.Round
+                    )
+                }
+
+                // Subtle micro cardinal ticks right outside the center hub ring
+                val tickStart = hubRadiusPx + 4.dp.toPx()
+                val tickEnd = hubRadiusPx + 9.dp.toPx()
+                drawLine(crosshairColor, Offset(cx, cy - tickStart), Offset(cx, cy - tickEnd), strokePx, StrokeCap.Round)
+                drawLine(crosshairColor, Offset(cx, cy + tickStart), Offset(cx, cy + tickEnd), strokePx, StrokeCap.Round)
+                drawLine(crosshairColor, Offset(cx - tickStart, cy), Offset(cx - tickEnd, cy), strokePx, StrokeCap.Round)
+                drawLine(crosshairColor, Offset(cx + tickStart, cy), Offset(cx + tickEnd, cy), strokePx, StrokeCap.Round)
+            }
+            .pointerInput(dragActivatePx, stepHorizontalPx, stepVerticalPx) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = true)
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val dx0 = down.position.x - cx
+                    val dy0 = down.position.y - cy
+                    if (dx0 * dx0 + dy0 * dy0 <= hubRadiusPx * hubRadiusPx) {
+                        return@awaitEachGesture
+                    }
+                    down.consume()
+
+                    val initialDir = if (abs(dx0) >= abs(dy0)) {
+                        if (dx0 < 0f) TextEditPanelCommand.MOVE_LEFT else TextEditPanelCommand.MOVE_RIGHT
+                    } else {
+                        if (dy0 < 0f) TextEditPanelCommand.MOVE_UP else TextEditPanelCommand.MOVE_DOWN
+                    }
+                    pressedDirection = initialDir
+
+                    var initialFired = false
+                    var dragActive = false
+                    var releasedCleanly = false
+                    var lastPos = down.position
+                    var accumX = 0f
+                    var accumY = 0f
+
+                    val repeatJob: Job = scope.launch {
+                        delay(55L)
+                        if (!dragActive) {
+                            initialFired = true
+                            currentOnCommand(initialDir)
+                        }
+                        delay(265L)
+                        while (isActive && !dragActive) {
+                            currentOnCommand(initialDir)
+                            delay(75L)
+                        }
+                    }
+
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                                ?: event.changes.firstOrNull()
+                                ?: break
+                            if (!change.pressed) {
+                                releasedCleanly = true
+                                change.consume()
+                                break
+                            }
+
+                            val delta = change.position - lastPos
+                            lastPos = change.position
+
+                            if (!dragActive) {
+                                val totalDelta = change.position - down.position
+                                if (abs(totalDelta.x) >= dragActivatePx || abs(totalDelta.y) >= dragActivatePx) {
+                                    dragActive = true
+                                    repeatJob.cancel()
+                                    accumX = totalDelta.x
+                                    accumY = totalDelta.y
+                                }
+                            } else {
+                                accumX += delta.x
+                                accumY += delta.y
+                            }
+
+                            if (dragActive) {
+                                change.consume()
+                                while (accumX >= stepHorizontalPx) {
+                                    accumX -= stepHorizontalPx
+                                    accumY *= 0.35f
+                                    pressedDirection = TextEditPanelCommand.MOVE_RIGHT
+                                    currentOnCommand(TextEditPanelCommand.MOVE_RIGHT)
+                                }
+                                while (accumX <= -stepHorizontalPx) {
+                                    accumX += stepHorizontalPx
+                                    accumY *= 0.35f
+                                    pressedDirection = TextEditPanelCommand.MOVE_LEFT
+                                    currentOnCommand(TextEditPanelCommand.MOVE_LEFT)
+                                }
+                                while (accumY >= stepVerticalPx) {
+                                    accumY -= stepVerticalPx
+                                    accumX *= 0.35f
+                                    pressedDirection = TextEditPanelCommand.MOVE_DOWN
+                                    currentOnCommand(TextEditPanelCommand.MOVE_DOWN)
+                                }
+                                while (accumY <= -stepVerticalPx) {
+                                    accumY += stepVerticalPx
+                                    accumX *= 0.35f
+                                    pressedDirection = TextEditPanelCommand.MOVE_UP
+                                    currentOnCommand(TextEditPanelCommand.MOVE_UP)
+                                }
+                            }
+                        }
+                    } finally {
+                        repeatJob.cancel()
+                        pressedDirection = null
+                    }
+
+                    if (releasedCleanly && !initialFired && !dragActive) {
+                        currentOnCommand(initialDir)
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        // 4 Directional Chevron Indicators
+        DpadDirectionChevron(
+            icon = TypeFreeIcons.ChevronUp,
+            contentDesc = tr("上移", "Up", "上移"),
+            isActive = pressedDirection == TextEditPanelCommand.MOVE_UP,
+            isSelecting = isSelecting,
+            activeAccent = activeAccent,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 6.dp)
+        )
+        DpadDirectionChevron(
+            icon = TypeFreeIcons.ChevronDown,
+            contentDesc = tr("下移", "Down", "下移"),
+            isActive = pressedDirection == TextEditPanelCommand.MOVE_DOWN,
+            isSelecting = isSelecting,
+            activeAccent = activeAccent,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 6.dp)
+        )
+        DpadDirectionChevron(
+            icon = TypeFreeIcons.ChevronLeft,
+            contentDesc = tr("左移", "Left", "左移"),
+            isActive = pressedDirection == TextEditPanelCommand.MOVE_LEFT,
+            isSelecting = isSelecting,
+            activeAccent = activeAccent,
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .padding(start = 8.dp)
+        )
+        DpadDirectionChevron(
+            icon = TypeFreeIcons.ChevronRight,
+            contentDesc = tr("右移", "Right", "右移"),
+            isActive = pressedDirection == TextEditPanelCommand.MOVE_RIGHT,
+            isSelecting = isSelecting,
+            activeAccent = activeAccent,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 8.dp)
+        )
+
+        // Elevated Circular Center Select Hub (64.dp)
+        val hubInteraction = remember { MutableInteractionSource() }
+        val hubPressed by hubInteraction.collectIsPressedAsState()
+        val hubBg by animateColorAsState(
+            targetValue = when {
+                isSelecting -> TypeFreeEmerald
+                hubPressed -> palette.capsuleSelectedBg
+                else -> palette.cardElevatedBg
+            },
+            animationSpec = tween(durationMillis = 150),
+            label = "textEditSelectHubBg"
+        )
+        val hubBorder = if (isSelecting) {
+            TypeFreeEmerald.copy(alpha = 0.85f)
+        } else {
+            palette.keyBorder
+        }
+        val hubFg = if (isSelecting) Color.White else palette.keyTextPrimary
+
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(hubBg)
+                .border(if (isSelecting) 1.5.dp else 1.dp, hubBorder, CircleShape)
+                .clickable(
+                    interactionSource = hubInteraction,
+                    indication = null
+                ) {
+                    currentOnCommand(TextEditPanelCommand.TOGGLE_SELECT_LOCK)
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Icon(
+                    imageVector = TypeFreeIcons.TextSelect,
+                    contentDescription = if (isSelecting) tr("选择中", "Selecting", "選擇中") else tr("选择", "Select", "選擇"),
+                    tint = hubFg,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = if (isSelecting) tr("选择中", "Selecting", "選擇中") else tr("选择", "Select", "選擇"),
+                    color = hubFg,
+                    fontSize = if (LocalAppLanguage.current == AppLang.EN && isSelecting) 9.5.sp else 10.5.sp,
+                    fontWeight = if (isSelecting) FontWeight.Bold else FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DpadDirectionChevron(
+    icon: ImageVector,
+    contentDesc: String,
+    isActive: Boolean,
+    isSelecting: Boolean,
+    activeAccent: Color,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTypeFreeKeyboardPalette.current
+    val highlightBg = when {
+        isActive && isSelecting -> TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.28f else 0.18f)
+        isActive -> palette.capsuleSelectedBg
+        else -> Color.Transparent
+    }
+    val tint = when {
+        isActive -> activeAccent
+        isSelecting -> activeAccent
+        else -> palette.keyTextPrimary.copy(alpha = 0.84f)
+    }
+
+    Box(
+        modifier = modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(highlightBg),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = contentDesc,
+            tint = tint,
+            modifier = Modifier.size(19.dp)
+        )
+    }
 }

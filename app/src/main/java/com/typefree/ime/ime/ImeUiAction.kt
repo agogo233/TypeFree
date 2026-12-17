@@ -79,6 +79,12 @@ sealed interface ImeUiAction {
     data class SelectKeyboardBottomLiftDp(val bottomLiftDp: Int) : ImeUiAction
     data class SelectCandidateFontScale(val scale: CandidateFontScale) : ImeUiAction
     data object ResetKeyboardAdjustments : ImeUiAction
+    data object EnterInlineKeyboardResize : ImeUiAction
+    data object OpenTopBarAdjust : ImeUiAction
+    data class UpdateInlineResizePreview(val heightScale: Float, val bottomLiftDp: Int) : ImeUiAction
+    data object ResetInlineKeyboardResizePreview : ImeUiAction
+    data object CancelInlineKeyboardResize : ImeUiAction
+    data object ConfirmInlineKeyboardResize : ImeUiAction
 
     // Typing & Editor actions
     data object TriggerUndo : ImeUiAction
@@ -96,6 +102,7 @@ sealed interface ImeUiAction {
     data class SelectPassiveMath(val result: String) : ImeUiAction
     data class SelectEnglishSuggestion(val word: String) : ImeUiAction
     data class CommitText(val text: String) : ImeUiAction
+    data class CommitCommonPhrase(val template: String) : ImeUiAction
     data class CommitQwertyChar(val char: String) : ImeUiAction
     data class CommaOrPeriodKey(val isComma: Boolean) : ImeUiAction
     data object ToggleFlypyLanguageMode : ImeUiAction
@@ -123,6 +130,7 @@ sealed interface ImeUiAction {
     data class MoveCursorByChars(val delta: Int) : ImeUiAction
     data object InsertSpace : ImeUiAction
     data object Backspace : ImeUiAction
+    data class BackspaceRepeat(val repeatTick: Int) : ImeUiAction
     data object EnterOrNewline : ImeUiAction
     data object HideKeyboard : ImeUiAction
     data object SwitchKeyboard : ImeUiAction
@@ -143,4 +151,27 @@ sealed interface ImeUiAction {
     data class OpenPhraseEditorInApp(val phraseId: String? = null) : ImeUiAction
     data class MoveCommonPhrase(val id: String, val delta: Int) : ImeUiAction
     data class DeleteCommonPhrase(val id: String) : ImeUiAction
+
+    // Full-panel Text Edit & TopBar customization actions
+    data class ToggleTopBarTool(val toolId: String) : ImeUiAction
+    data object ResetTopBarCustomization : ImeUiAction
+    data object ToggleToolPanelTextEdit : ImeUiAction
+    data class ExecuteTextEdit(val command: TextEditPanelCommand) : ImeUiAction
+}
+
+enum class TextEditPanelCommand {
+    MOVE_LEFT,
+    MOVE_RIGHT,
+    MOVE_UP,
+    MOVE_DOWN,
+    TOGGLE_SELECT_LOCK,
+    SELECT_ALL,
+    CUT,
+    COPY,
+    PASTE,
+    LINE_START,
+    LINE_END,
+    UNDO,
+    BACKSPACE,
+    CLEAR_ALL
 }

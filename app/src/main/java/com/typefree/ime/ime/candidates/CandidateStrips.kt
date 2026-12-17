@@ -32,7 +32,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +64,77 @@ import com.typefree.ime.ui.components.TypeFreeIcons
 import com.typefree.ime.ui.theme.LocalTypeFreeKeyboardPalette
 import com.typefree.ime.ui.theme.TypeFreeEmerald
 import com.typefree.ime.ui.theme.TypeFreeRose
+
+/**
+ * Re-entrancy and layout-sync guard for non-lazy candidate scroll containers
+ * ([CandidateGridOverlay] `verticalScroll` + `FlowRow`, and [CandidateStrip] `horizontalScroll`).
+ *
+ * Ensures at most one `onRequestMoreCandidates()` call per loaded candidate count, waits for
+ * Compose layout (`withFrameNanos`) to update `scrollState.maxValue` before deciding whether to
+ * load another batch, and resets whenever the composing code changes or the candidate list shrinks.
+ */
+internal object CandidatePaginationGuard {
+    const val GRID_BOTTOM_TRIGGER_PX = 80
+    const val STRIP_END_TRIGGER_PX = 48
+
+    data class PaginationState(
+        val lastRequestedCandidateCount: Int = -1,
+        val previousCandidateCount: Int = 0
+    )
+
+    fun onCodeOrSessionReset(): PaginationState = PaginationState()
+
+    fun syncCandidateCount(
+        state: PaginationState,
+        currentCandidateCount: Int
+    ): PaginationState {
+        val resetDedup = currentCandidateCount <= 0 ||
+            currentCandidateCount < state.previousCandidateCount ||
+            state.lastRequestedCandidateCount > currentCandidateCount
+        return PaginationState(
+            lastRequestedCandidateCount = if (resetDedup) -1 else state.lastRequestedCandidateCount,
+            previousCandidateCount = currentCandidateCount
+        )
+    }
+
+    fun isGridNearBottom(
+        scrollValue: Int,
+        scrollMaxValue: Int,
+        thresholdPx: Int = GRID_BOTTOM_TRIGGER_PX
+    ): Boolean {
+        if (scrollMaxValue == Int.MAX_VALUE) return false
+        return scrollMaxValue == 0 || scrollValue >= scrollMaxValue - thresholdPx
+    }
+
+    fun isStripNearEnd(
+        scrollValue: Int,
+        scrollMaxValue: Int,
+        thresholdPx: Int = STRIP_END_TRIGGER_PX
+    ): Boolean {
+        if (scrollMaxValue <= 0 || scrollMaxValue == Int.MAX_VALUE) return false
+        return scrollValue >= scrollMaxValue - thresholdPx
+    }
+
+    fun shouldRequestMore(
+        state: PaginationState,
+        currentCandidateCount: Int,
+        hasMoreCandidates: Boolean,
+        isNearEnd: Boolean
+    ): Boolean {
+        if (!hasMoreCandidates || !isNearEnd || currentCandidateCount <= 0) return false
+        return currentCandidateCount != state.lastRequestedCandidateCount
+    }
+
+    fun markRequested(
+        state: PaginationState,
+        requestedAtCandidateCount: Int
+    ): PaginationState {
+        return state.copy(
+            lastRequestedCandidateCount = requestedAtCandidateCount,
+            previousCandidateCount = requestedAtCandidateCount
+        )
+    }
+}
 
 /**
  * 34.dp Prediction & AI Completion Strip reusing the Top Bar slot:
@@ -417,14 +491,48 @@ fun CandidateStrip(
     val palette = LocalTypeFreeKeyboardPalette.current
     val metrics = LocalKeyboardMetrics.current
     val scrollState = rememberScrollState()
+    val latestCandidatesCount by rememberUpdatedState(candidates.size)
+    val latestHasMore by rememberUpdatedState(hasMoreCandidates)
+    val latestOnRequestMore by rememberUpdatedState(onRequestMoreCandidates)
 
     LaunchedEffect(composingCode) {
         scrollState.scrollTo(0)
-    }
-
-    LaunchedEffect(scrollState.value, scrollState.maxValue, hasMoreCandidates) {
-        if (hasMoreCandidates && scrollState.maxValue > 0 && scrollState.value >= scrollState.maxValue - 48) {
-            onRequestMoreCandidates()
+        var paginationState = CandidatePaginationGuard.onCodeOrSessionReset()
+        withFrameNanos { }
+        snapshotFlow {
+            Triple(scrollState.value, scrollState.maxValue, latestHasMore)
+        }.collect { (scrollValue, scrollMaxValue, hasMore) ->
+            val currentCount = latestCandidatesCount
+            paginationState = CandidatePaginationGuard.syncCandidateCount(paginationState, currentCount)
+            if (
+                CandidatePaginationGuard.shouldRequestMore(
+                    state = paginationState,
+                    currentCandidateCount = currentCount,
+                    hasMoreCandidates = hasMore,
+                    isNearEnd = CandidatePaginationGuard.isStripNearEnd(scrollValue, scrollMaxValue)
+                )
+            ) {
+                paginationState = CandidatePaginationGuard.markRequested(paginationState, currentCount)
+                latestOnRequestMore()
+                // Wait for recomposition + layout to expand horizontal ScrollState.maxValue before re-checking
+                withFrameNanos { }
+                withFrameNanos { }
+                while (true) {
+                    val settledCount = latestCandidatesCount
+                    paginationState = CandidatePaginationGuard.syncCandidateCount(paginationState, settledCount)
+                    val stillNearEnd = CandidatePaginationGuard.shouldRequestMore(
+                        state = paginationState,
+                        currentCandidateCount = settledCount,
+                        hasMoreCandidates = latestHasMore,
+                        isNearEnd = CandidatePaginationGuard.isStripNearEnd(scrollState.value, scrollState.maxValue)
+                    )
+                    if (!stillNearEnd) break
+                    paginationState = CandidatePaginationGuard.markRequested(paginationState, settledCount)
+                    latestOnRequestMore()
+                    withFrameNanos { }
+                    withFrameNanos { }
+                }
+            }
         }
     }
 
@@ -501,7 +609,7 @@ fun CandidateStrip(
                         )
                     }
                 }
-                candidates.drop(2).take(38).forEachIndexed { offsetIdx, cand ->
+                candidates.drop(2).forEachIndexed { offsetIdx, cand ->
                     val actualIdx = offsetIdx + 2
                     CandidateChipItem(
                         index = actualIdx,
@@ -836,6 +944,7 @@ fun CandidateGridOverlay(
     onBackspace: () -> Unit,
     onCollapse: () -> Unit,
     onRequestMoreCandidates: () -> Unit = {},
+    composingCode: String = "",
     codetableEnhancerActive: Boolean = false,
     pinnedWordsForCurrentCode: Set<String> = emptySet(),
     onPinCandidate: (String) -> Unit = {},
@@ -848,10 +957,50 @@ fun CandidateGridOverlay(
     val gridFontSize = KeyboardMetrics.expandedGridFontSizeSpForScale(metrics.candidateFontScale).sp
     val gridRowHeight = KeyboardMetrics.expandedGridRowHeightDpForScale(metrics.candidateFontScale).dp
     val gridHintFontSize = (11f + metrics.candidateFontScale.level * 1f).sp
+    val latestCandidatesCount by rememberUpdatedState(candidates.size)
+    val latestHasMore by rememberUpdatedState(hasMoreCandidates)
+    val latestOnRequestMore by rememberUpdatedState(onRequestMoreCandidates)
 
-    LaunchedEffect(hasMoreCandidates, vScroll.value, vScroll.maxValue) {
-        if (hasMoreCandidates && (vScroll.maxValue == 0 || vScroll.value >= vScroll.maxValue - 80)) {
-            onRequestMoreCandidates()
+    LaunchedEffect(composingCode) {
+        vScroll.scrollTo(0)
+        var paginationState = CandidatePaginationGuard.onCodeOrSessionReset()
+        withFrameNanos { }
+        snapshotFlow {
+            Triple(vScroll.value, vScroll.maxValue, latestHasMore)
+        }.collect { (scrollValue, scrollMaxValue, hasMore) ->
+            val currentCount = latestCandidatesCount
+            paginationState = CandidatePaginationGuard.syncCandidateCount(paginationState, currentCount)
+            if (
+                CandidatePaginationGuard.shouldRequestMore(
+                    state = paginationState,
+                    currentCandidateCount = currentCount,
+                    hasMoreCandidates = hasMore,
+                    isNearEnd = CandidatePaginationGuard.isGridNearBottom(scrollValue, scrollMaxValue)
+                )
+            ) {
+                paginationState = CandidatePaginationGuard.markRequested(paginationState, currentCount)
+                latestOnRequestMore()
+                // Wait for recomposition + layout pass to update non-lazy FlowRow height & vScroll.maxValue
+                withFrameNanos { }
+                withFrameNanos { }
+                // Re-check after layout settles: supports tablet big-screen (maxValue == 0) multi-batch fill
+                // while stopping cleanly on phones once maxValue grows past scrollValue.
+                while (true) {
+                    val settledCount = latestCandidatesCount
+                    paginationState = CandidatePaginationGuard.syncCandidateCount(paginationState, settledCount)
+                    val stillNeedsMore = CandidatePaginationGuard.shouldRequestMore(
+                        state = paginationState,
+                        currentCandidateCount = settledCount,
+                        hasMoreCandidates = latestHasMore,
+                        isNearEnd = CandidatePaginationGuard.isGridNearBottom(vScroll.value, vScroll.maxValue)
+                    )
+                    if (!stillNeedsMore) break
+                    paginationState = CandidatePaginationGuard.markRequested(paginationState, settledCount)
+                    latestOnRequestMore()
+                    withFrameNanos { }
+                    withFrameNanos { }
+                }
+            }
         }
     }
 

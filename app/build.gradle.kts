@@ -44,7 +44,7 @@ android {
     val keystoreProperties = Properties().apply {
         val propsFile = rootProject.file("keystore.properties")
         if (propsFile.isFile) {
-            propsFile.inputStream().use { load(it) }
+            propsFile.reader(Charsets.UTF_8).use { load(it) }
         }
     }
 
@@ -93,7 +93,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

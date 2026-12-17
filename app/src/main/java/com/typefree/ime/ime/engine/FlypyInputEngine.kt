@@ -32,6 +32,7 @@ class FlypyInputEngine(
 
     override fun setIncognitoMode(incognito: Boolean) {
         isIncognitoMode = incognito
+        delegate.incognitoProvider = { isIncognitoMode }
     }
 
     override fun setFixedCandidateOrder(fixedOrder: Boolean?) {
@@ -60,9 +61,17 @@ class FlypyInputEngine(
                 mapAction(action)
             }
             is KeyInput.Backspace -> {
-                val consumed = delegate.onBackspace(key.nowMillis)
+                var anyConsumed = false
+                val steps = key.count.coerceAtLeast(1)
+                for (i in 0 until steps) {
+                    if (delegate.onBackspace(key.nowMillis)) {
+                        anyConsumed = true
+                    } else {
+                        break
+                    }
+                }
                 syncState()
-                if (consumed) EngineResult.Consumed else EngineResult.PassThrough
+                if (anyConsumed) EngineResult.Consumed else EngineResult.PassThrough
             }
             KeyInput.Space -> {
                 if (!delegate.isComposing) {
@@ -119,9 +128,11 @@ class FlypyInputEngine(
     private fun mapAction(action: FlypyAction): EngineResult {
         return when (action) {
             FlypyAction.ConsumedComposing -> EngineResult.Consumed
+            is FlypyAction.Command -> EngineResult.Command(action.commandType)
             is FlypyAction.CommitText -> EngineResult.Commit(
                 text = action.committed,
-                remainComposing = action.remainComposing
+                remainComposing = action.remainComposing,
+                cursorLeftOffset = action.cursorLeftOffset
             )
         }
     }

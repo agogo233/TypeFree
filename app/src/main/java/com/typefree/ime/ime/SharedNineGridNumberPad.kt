@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -172,6 +173,8 @@ fun SharedNineGridNumberPad(
     onReturnToMain: () -> Unit,
     onMoveCursorByStep: ((Int) -> Unit)? = null,
     onSwitchToHorizontalSymbols: (() -> Unit)? = null,
+    onOpenEmojiPanel: (() -> Unit)? = null,
+    onOpenSymbolPanel: (() -> Unit)? = null,
     onSwipeDownBackspaceUndo: () -> Unit = onSwipeUpBackspaceUndo,
     swipeUpBackspaceBadge: String? = null,
     swipeDownBackspaceBadge: String? = null,
@@ -311,7 +314,7 @@ fun SharedNineGridNumberPad(
             }
         }
 
-        // Right Column (0.95f): Backspace + 横排/123# (or @) + Double-height Enter/Action
+        // Right Column (0.95f): Backspace + Emoji (or legacy 横排/@) + Split Symbol & Enter (4 equal rows)
         Column(
             modifier = Modifier
                 .weight(0.95f)
@@ -328,7 +331,25 @@ fun SharedNineGridNumberPad(
                     .fillMaxWidth()
             )
 
-            if (onSwitchToHorizontalSymbols != null) {
+            if (onOpenEmojiPanel != null) {
+                NineGridTactileKey(
+                    label = tr("表情", "Emoji", "表情"),
+                    icon = TypeFreeIcons.EmojiSmile,
+                    contentDescription = tr("表情", "Emoji", "表情"),
+                    containerColor = palette.keyCapSecondaryBg,
+                    pressedColor = palette.capsuleSelectedBg,
+                    contentColor = palette.keyTextPrimary,
+                    fontSizeSp = 13.8f,
+                    fontWeight = FontWeight.SemiBold,
+                    hapticTier = HapticTier.FUNCTION_KEY,
+                    soundType = KeySoundType.STANDARD,
+                    consumeUpAck = false,
+                    onClick = onOpenEmojiPanel,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            } else if (onSwitchToHorizontalSymbols != null) {
                 NineGridTactileKey(
                     label = tr("横排", "123#", "橫排"),
                     containerColor = palette.keyCapSecondaryBg,
@@ -362,6 +383,24 @@ fun SharedNineGridNumberPad(
                 )
             }
 
+            if (onOpenSymbolPanel != null) {
+                NineGridTactileKey(
+                    label = tr("符号", "Sym", "符號"),
+                    containerColor = palette.keyCapSecondaryBg,
+                    pressedColor = palette.capsuleSelectedBg,
+                    contentColor = palette.keyTextPrimary,
+                    fontSizeSp = 13.8f,
+                    fontWeight = FontWeight.SemiBold,
+                    hapticTier = HapticTier.FUNCTION_KEY,
+                    soundType = KeySoundType.STANDARD,
+                    consumeUpAck = false,
+                    onClick = onOpenSymbolPanel,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                )
+            }
+
             val enterFontSize = if (enterActionInfo.label.length >= 4) 12.5f else 14.2f
             NineGridTactileKey(
                 label = enterActionInfo.label,
@@ -376,7 +415,7 @@ fun SharedNineGridNumberPad(
                 consumeUpAck = true,
                 onClick = onEnterOrNewline,
                 modifier = Modifier
-                    .weight(2f)
+                    .weight(if (onOpenSymbolPanel != null) 1f else 2f)
                     .fillMaxWidth()
             )
         }
@@ -386,6 +425,8 @@ fun SharedNineGridNumberPad(
 @Composable
 private fun NineGridTactileKey(
     label: String,
+    icon: ImageVector? = null,
+    contentDescription: String? = null,
     containerColor: Color,
     pressedColor: Color,
     contentColor: Color,
@@ -450,17 +491,28 @@ private fun NineGridTactileKey(
                     ),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = label,
-                    fontSize = (fontSizeSp * metrics.keyFontScale).sp,
-                    fontWeight = fontWeight,
-                    color = contentColor,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                )
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = contentDescription ?: label,
+                        tint = contentColor,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(20.dp)
+                    )
+                } else {
+                    Text(
+                        text = label,
+                        fontSize = (fontSizeSp * metrics.keyFontScale).sp,
+                        fontWeight = fontWeight,
+                        color = contentColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                        modifier = Modifier.padding(horizontal = 2.dp)
+                    )
+                }
             }
         }
     }

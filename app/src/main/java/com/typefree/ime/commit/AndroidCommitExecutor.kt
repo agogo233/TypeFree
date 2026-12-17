@@ -5,6 +5,9 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import com.typefree.core.ime.coordinator.CommitAction
 import com.typefree.core.ime.coordinator.DirectCommandType
+import com.typefree.core.ime.coordinator.EditorActionSequence
+import com.typefree.core.ime.coordinator.EditorActionStep
+import com.typefree.core.ime.coordinator.SafeEditorAction
 import com.typefree.core.ime.profile.SchemaProfile
 
 /**
@@ -20,6 +23,9 @@ interface EditorBatchConnection {
     fun setSelection(start: Int, end: Int): Boolean
     fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean
     fun sendDpadLeftKeyEvent()
+    fun getTextBeforeCursor(n: Int): CharSequence? = null
+    fun getTextAfterCursor(n: Int): CharSequence? = null
+    fun performContextMenuAction(id: Int): Boolean = false
 }
 
 class RealInputConnectionAdapter(
@@ -45,6 +51,15 @@ class RealInputConnectionAdapter(
         ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT))
         ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_LEFT))
     }
+
+    override fun getTextBeforeCursor(n: Int): CharSequence? =
+        runCatching { ic.getTextBeforeCursor(n, 0) }.getOrNull()
+
+    override fun getTextAfterCursor(n: Int): CharSequence? =
+        runCatching { ic.getTextAfterCursor(n, 0) }.getOrNull()
+
+    override fun performContextMenuAction(id: Int): Boolean =
+        runCatching { ic.performContextMenuAction(id) }.getOrDefault(false)
 }
 
 /**
@@ -59,6 +74,7 @@ class AndroidCommitExecutor(
     private val connectionProvider: () -> EditorBatchConnection?,
     private val onCopyClipboard: (text: String, toast: String) -> Unit = { _, _ -> },
     private val onDirectCommand: (DirectCommandType) -> Unit = {},
+    private val onOpenUrl: (String) -> Unit = {},
     private val onAutoLearnEligibleCommit: (String) -> Unit = {},
     private val onTextCommitted: (text: String, feedToAutoLearn: Boolean) -> Unit = { _, _ -> },
     private val onUndoExecuted: () -> Unit = {}
@@ -191,11 +207,116 @@ class AndroidCommitExecutor(
                 onDirectCommand(action.commandType)
             }
 
+            is CommitAction.OpenUrl -> {
+                onOpenUrl(action.url)
+            }
+
+            is CommitAction.OpenLocalPath,
+            is CommitAction.OpenSystemTool,
+            is CommitAction.LaunchApp -> {
+                // Desktop headless host actions are safely no-op on Android IME
+            }
+
+            is CommitAction.EditorAction -> {
+                val ic = connectionProvider() ?: return
+                executeAndroidEditorAction(ic, action.editorAction)
+            }
+
+            is CommitAction.EditorSequence -> {
+                val ic = connectionProvider() ?: return
+                val preset = action.sequence.matchKnownPreset()
+                if (preset != null) {
+                    executeAndroidEditorAction(ic, preset)
+                } else {
+                    for (step in action.sequence.steps) {
+                        when (step) {
+                            is EditorActionStep.Key -> executeAndroidEditorAction(ic, step.action)
+                            is EditorActionStep.Text -> ic.commitText(step.text, 1)
+                        }
+                    }
+                }
+            }
+
+            is CommitAction.ReplacePrefix -> {
+                val ic = connectionProvider() ?: return
+                ic.beginBatchEdit()
+                try {
+                    if (action.deleteCodeUnits > 0) {
+                        ic.deleteSurroundingText(action.deleteCodeUnits, 0)
+                    }
+                    execute(action.replacement, profile = profile, feedToAutoLearn = false)
+                } finally {
+                    ic.endBatchEdit()
+                }
+                if (action.logicalFullText.isNotEmpty()) {
+                    lastCommittedText = action.logicalFullText
+                    lastCommittedCodeUnits = action.logicalFullText.length
+                    val rep = action.replacement
+                    if (rep is CommitAction.PairedText) {
+                        val pair = centeredPairUnits
+                        val deltaLen = rep.left.length + rep.right.length
+                        val preservedPrefixLen = (action.logicalFullText.length - deltaLen).coerceAtLeast(0)
+                        if (pair != null && preservedPrefixLen > 0) {
+                            centeredPairUnits = (pair.first + preservedPrefixLen) to pair.second
+                        }
+                    } else {
+                        centeredPairUnits = null
+                        expectedCenteredCursor = null
+                    }
+                }
+            }
+
             is CommitAction.Composite -> {
                 for (step in action.steps) {
                     execute(step, profile = profile, feedToAutoLearn = feedToAutoLearn)
                 }
             }
+        }
+    }
+
+    private fun executeAndroidEditorAction(ic: EditorBatchConnection, action: SafeEditorAction) {
+        when (action) {
+            SafeEditorAction.DELETE_LINE, SafeEditorAction.DELETE_LINE_FULL -> {
+                val before = ic.getTextBeforeCursor(512)?.toString().orEmpty()
+                val after = ic.getTextAfterCursor(512)?.toString().orEmpty()
+                val lastNl = before.lastIndexOf('\n')
+                val delBefore = if (lastNl >= 0) before.length - lastNl - 1 else before.length
+                val nextNl = after.indexOf('\n')
+                val delAfter = if (nextNl >= 0) nextNl else after.length
+                val extraNewlineBefore = if (action == SafeEditorAction.DELETE_LINE_FULL && lastNl >= 0) 1 else 0
+                val extraNewlineAfter = if (action == SafeEditorAction.DELETE_LINE_FULL && extraNewlineBefore == 0 && nextNl >= 0) 1 else 0
+                val totalBefore = delBefore + extraNewlineBefore
+                val totalAfter = delAfter + extraNewlineAfter
+                if (totalBefore > 0 || totalAfter > 0) {
+                    ic.beginBatchEdit()
+                    ic.deleteSurroundingText(totalBefore, totalAfter)
+                    ic.endBatchEdit()
+                }
+            }
+            SafeEditorAction.DELETE_TO_LINE_START -> {
+                val before = ic.getTextBeforeCursor(512)?.toString().orEmpty()
+                val lastNl = before.lastIndexOf('\n')
+                val delBefore = if (lastNl >= 0) before.length - lastNl - 1 else before.length
+                if (delBefore > 0) ic.deleteSurroundingText(delBefore, 0)
+            }
+            SafeEditorAction.DELETE_TO_LINE_END -> {
+                val after = ic.getTextAfterCursor(512)?.toString().orEmpty()
+                val nextNl = after.indexOf('\n')
+                val delAfter = if (nextNl >= 0) nextNl else after.length
+                if (delAfter > 0) ic.deleteSurroundingText(0, delAfter)
+            }
+            SafeEditorAction.BACKSPACE -> ic.deleteSurroundingText(1, 0)
+            SafeEditorAction.DELETE -> ic.deleteSurroundingText(0, 1)
+            SafeEditorAction.ENTER -> ic.commitText("\n", 1)
+            SafeEditorAction.TAB -> ic.commitText("\t", 1)
+            SafeEditorAction.LEFT -> ic.sendDpadLeftKeyEvent()
+            SafeEditorAction.MOD_A -> ic.performContextMenuAction(android.R.id.selectAll)
+            SafeEditorAction.MOD_C -> ic.performContextMenuAction(android.R.id.copy)
+            SafeEditorAction.MOD_X -> ic.performContextMenuAction(android.R.id.cut)
+            SafeEditorAction.MOD_V -> ic.performContextMenuAction(android.R.id.paste)
+            SafeEditorAction.MOD_Z -> ic.performContextMenuAction(android.R.id.undo)
+            SafeEditorAction.MOD_SHIFT_Z -> ic.performContextMenuAction(android.R.id.redo)
+            else -> {}
         }
     }
 
@@ -232,6 +353,7 @@ class AndroidCommitExecutor(
             inputConnectionProvider: () -> InputConnection?,
             onCopyClipboard: (text: String, toast: String) -> Unit = { _, _ -> },
             onDirectCommand: (DirectCommandType) -> Unit = {},
+            onOpenUrl: (String) -> Unit = {},
             onAutoLearnEligibleCommit: (String) -> Unit = {},
             onTextCommitted: (text: String, feedToAutoLearn: Boolean) -> Unit = { _, _ -> },
             onUndoExecuted: () -> Unit = {}
@@ -240,6 +362,7 @@ class AndroidCommitExecutor(
                 connectionProvider = { inputConnectionProvider()?.let(::RealInputConnectionAdapter) },
                 onCopyClipboard = onCopyClipboard,
                 onDirectCommand = onDirectCommand,
+                onOpenUrl = onOpenUrl,
                 onAutoLearnEligibleCommit = onAutoLearnEligibleCommit,
                 onTextCommitted = onTextCommitted,
                 onUndoExecuted = onUndoExecuted

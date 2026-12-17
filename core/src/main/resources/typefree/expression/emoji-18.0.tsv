@@ -1,0 +1,1933 @@
+# TypeFree Emoji catalog generated from Unicode emoji-test.txt
+# Author: Unicode, Inc.
+# Source URL: https://www.unicode.org/Public/18.0.0/emoji/emoji-test.txt
+# Unicode Emoji version: 18.0
+# Source SHA256: 8f3735cda1f92a779d78af67cf86066bb1f07143dc22f2ac29394d9bc57ab21a
+# Unicode License: https://www.unicode.org/license.txt
+# Unicode License SHA256: e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96
+# Legacy aliases source: ExpressionCatalog.kt @ commit 7387ce28 (827 entries)
+# Fully-qualified source sequences only; components and incomplete forms are excluded.
+# Columns: category<TAB>baseGlyph<TAB>keywords; optional fourth column is skin variants (base excluded)
+SMILEYS	😀	grinning face 欣喜 笑容 笑臉 露齒而笑 嘿嘿 笑脸 脸 高兴
+SMILEYS	😃	grinning face with big eyes 咧嘴大笑 开口笑 开口笑脸 笑臉 哈哈 太棒了 笑脸 脸 高兴
+SMILEYS	😄	grinning face with smiling eyes 呵呵 哈哈 哈喽 嘻嘻 回头见 大笑 太好了 开口而笑的脸 开心 快乐 快樂 笑 開心 露齿而笑 高兴 高興 grin happy smile 脸
+SMILEYS	😁	beaming face with smiling eyes 嘻嘻 嘿嘿 憨笑 笑臉 笑顏逐開 笑颜 露齒而笑 露齿而笑 笑脸 脸
+SMILEYS	😆	grinning squinting face 咧嘴笑 好笑 斜眼笑 狂笑 眯眼 眯眼大笑 笑口大開 lol 哈哈 开心 笑 脸 高兴
+SMILEYS	😅	grinning face with sweat 不好意思 冒冷汗 冷汗 出汗 尴尬 尷尬 憨笑 抱歉 捂脸 捂臉 无奈 栓Q 泄气 流汗 無奈 笑臉冒冷汗 紧张 緊張 绷不住了 翻車 翻车 芭比Q 苦笑 迟到 遲到 笑 smile 开口冒冷汗的脸 汗
+SMILEYS	🤣	rolling on the floor laughing 乐翻了 哈哈 哈哈哈 哈哈哈哈 哭笑不得 地板 大笑 太扯了 打滚 捧腹 满地打滚的笑 笑不活了 笑到眼淚出來 笑哭 笑得流泪 笑得满地打滚 笑死 笑翻了 绷不住了 超扯 rofl laugh lolol
+SMILEYS	😂	face with tears of joy 呵呵 哈哈 哈哈哈 哈哈哈哈 哭笑不得 喜极而泣 喜極而泣 大笑 好笑 救命 显眼包 極度滑稽 滑稽 眼泪 笑 笑不活了 笑哭 笑哭了 笑死 绷不住了 laugh lol
+SMILEYS	🙂	slightly smiling face 呆呆笑 呵呵 微笑 浅笑的脸 开心 笑 脸
+SMILEYS	🙃	upside-down face 亂了套 倒脸 好玩 好笑 臉上下顛倒 顛倒臉 颠倒 颠倒的脸 脸 upside down
+SMILEYS	🫠	melting face 冷笑 发呆 心累 摆烂 擺爛 无语 消失 液体 液態的臉 溶解 溶解的臉 炎熱 無語 發呆 破防 社死 累死了 芭比Q 融化 融化中 融化的臉 裂开 諷刺 melt 哈哈 尴尬 微笑
+SMILEYS	🫫	cracking face
+SMILEYS	😉	winking face 媚眼 撩拨 眨眼 眨眼的脸 調情 笑 脸
+SMILEYS	😊	smiling face with eyes 你好 再見 再见 多謝 多谢 好哒 好滴 害羞 开心 微笑 拜拜 捂嘴笑 早上好 满意 眼睛也在笑 笑 笑脸相迎 美滋滋 羞涩 羞涩微笑 脸红 謝謝 谢谢 開心 高兴 高興 麻烦了 麻煩了 礼貌 smile blush
+SMILEYS	😇	smiling face with halo 光暈 光环 天使 天使笑臉 天真 天真無邪 微笑天使 純真笑臉 幻想 微笑 脸 顶罩光环的笑脸
+SMILEYS	🥰	smiling face with hearts 一見鐘情 三顆心的笑臉 可爱 喜欢 喜歡 喜笑颜开 幸福 想你 愛 愛你 愛慕 戀愛了 我愛你 我爱你 爱 爱你 爱慕 甜蜜 相爱 貼貼 贴贴 迷恋 迷戀 陷入爱河 love 三颗爱心的笑脸 心
+SMILEYS	😍	smiling face with heart-eyes 喜欢 喜歡 好看 心动 心動 心花怒放 愛 戀愛中 漂亮 爱 花痴 heart eyes love 我爱你 红心 脸
+SMILEYS	🤩	star-struck 兴奋 厉害 厲害 咧嘴笑 好崇拜哦 崇拜 惊喜 期待 满天星 满眼星 滿眼星光 眼冒星星 絕了 绝了 绝绝子 膜拜 讚嘆 追星 追星族 露齒笑 露齿笑 驚喜 星星眼 star struck
+SMILEYS	😘	face blowing a kiss 么么哒 亲亲 女朋友 愛你 我愛你 我爱你 擁抱親吻 爱你 男朋友 眨眼 親親 親親飛吻 飛吻 飞吻 亲吻 接吻 爱 love 想你 脸
+SMILEYS	😗	kissing face 亲吻 嘟嘴 擁抱親吻 親嘴 親臉 接吻 亲亲 吻 脸
+SMILEYS	☺️	smiling face 放松 放鬆一笑 輕鬆笑臉 微笑 呵呵 开心 笑 脸
+SMILEYS	😚	kissing face with closed eyes 瞇眼親親 羞涩 羞涩亲亲 閉眼親吻 闭眼亲吻 亲吻 接吻 亲亲 吻 我爱你 脸 闭眼
+SMILEYS	😙	kissing face with smiling eyes 微笑亲亲 笑臉親親 笑著親臉 笑颜亲吻 亲吻 接吻 亲亲 吻 微笑 脸
+SMILEYS	🥲	smiling face with tear 含泪的笑脸 喜悦 喜极而泣 微笑帶淚 微笑的 感动的 感恩 感恩的 感激 流淚 痛苦 笑中带泪 自豪 苦中作乐 苦笑 表情符號 释怀的 驕傲 骄傲的 鬆一口氣 幸福 微笑 感动
+SMILEYS	😋	face savoring food 乾飯 口水 哈喇子 回味 夠味 好吃 干饭 津津有味 流口水 火鍋 火锅 真香 美味 美滋滋 馋 yummy 脸
+SMILEYS	😛	face with tongue 吐舌 吐舌头的脸 吐舌頭 舌头 调皮 太好了 脸
+SMILEYS	😜	winking face with tongue 古灵精怪 吐舌 吐舌頭 开玩笑 挤眉弄眼 搞怪 眨眼 眨眼吐舌 頑皮 脸
+SMILEYS	🤪	zany face 大小眼 大眼 小眼 滑稽 滑稽的脸 疯狂的脸 疯眼 疯脸 瘋狂的臉 瘋臉 發瘋 脸
+SMILEYS	😝	squinting face with tongue 吐舌 吐舌頭 我的媽 眨眼吐舌頭 眯眼 眯眼吐舌 眼睛 都好 随便 可怕 尝 脸
+SMILEYS	🤑	money-mouth face 发财 拜金 暴富 發財 見錢眼開 见钱眼开 金钱至上 钱 脸 money mouth
+SMILEYS	🤗	smiling face with open hands 安慰 抱抱 拥抱 摸摸头 擁抱 貼貼 贴贴 hug warm 抱 笑 脸
+SMILEYS	🤭	face with hand over mouth 不可说 不说 偷笑 傻笑 吃吃傻笑 咯咯 哎呀 哎喲 手蓋住嘴巴 捂嘴笑 捂嘴而笑 掩嘴笑 猛然发现 意外 秘密 脸
+SMILEYS	🫢	face with open eyes and hand over mouth 不敢相信 倒抽氣 哇塞 哑口无言 嚇到 天啊 害怕 張眼摀嘴的臉 惊奇 惊愕 敬畏 睁眼捂嘴 說不出話 驚嚇 驚奇 驚訝 尴尬 怀疑 惊讶
+SMILEYS	🫣	face with peeking eye 一眼偷看的臉 偷看 偷瞄 偷窥 凝視 凝视 害羞 注視 窺視 著迷 躲藏 躲起來 迷住 難為情 peek shy 害怕 尴尬
+SMILEYS	🤫	shushing face 保密 嘘 嘘声手势的脸 安静 安静的脸 安靜 shush quiet
+SMILEYS	🤔	thinking face 主意 問號 尊嘟假嘟 怀疑 思考 想一想 想事情 想想 懷疑 沈思 疑惑 问号 无语 think hmm 想 脸
+SMILEYS	🫡	saluting face 了解 佩服 军队 大佬 好的 尊重 收到 敬礼 敬禮 敬禮的臉 明白 是的 祝好運 致敬 遵命 部隊 阳光 陽光 salute roger 好 是
+SMILEYS	🤐	zipper-mouth face 不能講 住嘴 保密 嘴上拉鍊 封口 閉嘴 闭嘴 嘴 秘密 脸 zipper mouth
+SMILEYS	🤨	face with raised eyebrow 不信任 不敢置信 不相信 不贊同 不赞同 怀疑 懷疑 挑眉 挑眉驚訝 提眉 揚眉 氧起眉毛的脸 疑惑 眉毛上挑的脸 脸
+SMILEYS	😐	neutral face 冷漠 无感 沉默 無反應 表情空洞 面无表情 面無表情 无语 冷静 脸
+SMILEYS	😑	expressionless face 撲克臉 无语 没有反应 無語 绷着脸 茫然 面无表情 面無表情 脸
+SMILEYS	😶	face without mouth 发呆 安静 安靜 沉默 没嘴 無嘴的臉 發呆 秘密 閉嘴 闭嘴 面無表親 无语 silent 嘴 脸
+SMILEYS	🫥	dotted line face 內向 内向 无所谓 沮丧 沮喪 消失 無所謂 虚线脸 虛線的臉 躲起來 透明人 隐形 隐藏 隱形
+SMILEYS	😶‍🌫️	face in clouds 一頭霧水 茫茫然 迷茫
+SMILEYS	😏	smirking face 假笑 偷笑 冷笑 嘿嘿 得意 得意的笑 诡异地笑 脸
+SMILEYS	😒	unamused face 不屑 不服 不爽的脸 不開心 不高兴 不高興 嫉妒 怀疑 懷疑 討厭 讨厌 郁闷 鄙视 随便啦
+SMILEYS	🙄	face with rolling eyes 不屑 不敢苟同 无语 烦死了 無語 煩死了 白眼 离谱 翻白眼 討厭 讨厌 鄙視 随便啦 隨便 離譜 eye roll 脸
+SMILEYS	😬	grimacing face 咬牙 咬牙切齒 咬牙切齿 尴尬 尷尬 牙医 露齒而笑 露齿 露齿而笑 鬼脸 鬼臉 龇牙咧嘴 咧嘴 grimace awkward 脸
+SMILEYS	😮‍💨	face exhaling 倒抽一口氣 叹息 叹气 吹气 吹氣 呻吟 呼气 呼气的脸 嘆氣 好累 心累 扶額 扶额 摊手 攤手 无奈 松一口气 無奈 表情符號 释然 鬆一口氣 唉 疲惫 笑脸
+SMILEYS	🤥	lying face 匹诺曹 小木偶 說謊 说谎 长鼻子 长鼻子脸 鼻子變長了 脸
+SMILEYS	🫨	shaking face 動搖 動搖的表情 地震 惊慌 抖動 搖動 晕头转向 疯狂 震动 震動 颤抖 哇 天啊 惊喜 脸
+SMILEYS	🙂‍↔️	head shaking horizontally 否定 左右搖頭 左右摇头 摇头
+SMILEYS	🙂‍↕️	head shaking vertically 上下点头 上下點頭
+SMILEYS	😌	relieved face 如释重负 放下心 放鬆 松了口气 松口气 解脫 闭眼 鬆了口氣 脸 蝉
+SMILEYS	😔	pensive face 叹气 嘆氣 失落 心事重重 忧虑 沉思 深思 难过 難過 脸
+SMILEYS	😪	sleepy face 想睡 打瞌睡 掉淚 满脸睡容 疲惫 瞌睡 面臉倦容 困 哭 睡觉 脸
+SMILEYS	🤤	drooling face 口水 垂涎 垂涎三尺 好吃 水 流口水 流口水的脸 美味 馋 脸
+SMILEYS	😴	sleeping face 呼噜 困 困了 夜裏 好困 好累 小歇 小睡 想睡 打呼 打瞌睡 晚安 睡了 睡容 睡着了 睡臉 睡著了 睡覺 睡觉 累了 累死了 sleep tired
+SMILEYS	🫩	face with bags under eyes 眼袋 眼袋脸 黑眼圈
+SMILEYS	😷	face with medical mask 口罩 感冒 戴口罩 戴口罩的脸 戴口罩的臉 牙醫 生病 病菌 皮膚科 医生 脸
+SMILEYS	🤒	face with thermometer 体温计 发烧 发烧了 含溫度計 感冒 温度计 溫度計 生病 發燒 量体温 sick fever 咬着体温计的脸 脸
+SMILEYS	🤕	face with head-bandage 包繃帶 受伤 受傷 头绑绷带 打绷带 頭綁繃帶的臉 脸 head bandage
+SMILEYS	🤢	nauseated face 呕吐 噁心 恶心 恶心作呕的脸 想吐 脸绿了 吐 呕 脸
+SMILEYS	🤮	face vomiting 不舒服 吐臉 呕吐 呕吐的脸 嘔吐 噁心 恶心 狂吐中 病容 病恹恹 病懨懨 難受 吐 生病 脸
+SMILEYS	🤧	sneezing face 保重 喷嚏 感冒 打喷嚏 打喷嚏的脸 打噴嚏 鼻涕 sneeze 生病 脸
+SMILEYS	🥵	hot face 中暑 冒汗 出汗 发热 好热 好熱 心狂跳 死去 热死了 熱臉 發熱 脸发烧 臉紅 发烧 吐舌 热 脸红
+SMILEYS	🥶	cold face 冰凍 冰柱 冷冰冰 冷死了 冷脸 冷臉 冷面 冻僵 凍傷 凍瘡 好冷 很冷 满面寒霜 結霜 脸色发青 臉色發青 蓝色 藍色 藍色的臉 零下 冷 冻 脸
+SMILEYS	🥴	woozy face 两眼不平 喝多了 喝醉 嘴唇颤抖 嘴巴波浪 大小眼 头昏眼花 头晕目眩 头晕眼花 微醉 微醺 晕 波浪嘴 波浪嘴形 眩晕的脸 眼花 醉醺醺 雙眼不平 頭昏 頭昏眼花
+SMILEYS	😵	face with crossed-out eyes 困惑 头晕眼花 晕头 晕头的脸 晕头转向 頭昏 頭暈目眩 头晕 脸 crossed out
+SMILEYS	😵‍💫	face with spiral eyes 不懂 催眠 哎呀 天啊 失眠 头晕 晕 暈眩 煩惱 目眩頭暈 眩暈 迷糊 頭暈 哇 笑脸
+SMILEYS	🤯	exploding head 一個頭兩個大 不可能 卧槽 印象深刻 吓到了 天哪 好家伙 崩溃 崩潰 惊吓 惊呆 我靠 炸裂 爆炸头 爆炸頭 离谱 裂开 離譜 震惊 震驚 驚呆 驚嚇 mind blown
+SMILEYS	🤠	cowboy hat face 牛 牛仔 牛仔帽脸 帽 脸
+SMILEYS	🥳	partying face 下班 号角 周末 喝彩 喝采 好耶 帽子 庆祝 开心 快乐 快樂 恭喜你 慶祝 慶祝的表情 放假 歡呼 派对 派對 狂欢的脸 生日 生日快乐 生日快樂 節日快樂 紙喇叭 耶 聚会 聚会笑脸 興奮 节日快乐 週末 開心 party celebrate
+SMILEYS	🥸	disguised face 伪装 伪装的脸 假扮 假扮的臉 假鼻子 偽裝 眉毛 眼鏡 胡子 間諜 间谍 隐瞒身份 鬍子 鼻子 人物 眼镜 脸
+SMILEYS	😎	smiling face with sunglasses 墨鏡 墨镜 墨镜笑脸 太阳镜 太陽眼鏡 帅 帥 搞定 泰酷辣 爽 眼鏡 眼镜 自吹自擂 装酷 酷 cool 耶 脸
+SMILEYS	🤓	nerd face 专家 书呆子 书呆子脸 天才 奇葩 宅男 怪人 搞怪 极客 當阿宅 眼镜 眼镜笑脸 聪明
+SMILEYS	🧐	face with monocle 单眼镜 古板 古板臉 單片眼鏡 奢华 奢華 富有 戴单眼镜的脸 有錢人 病厭厭 老古板 带单片眼镜的脸
+SMILEYS	😕	confused face 不懂 不确定 不確定 困惑面容 困扰 困擾 面有難色 困惑 疑惑 脸
+SMILEYS	🫤	face with diagonal mouth 不相信 不确定 不確定 受挫 挫折 无所谓 无聊 歪嘴的臉 沮丧 無所謂 迷惘 郁闷 隨便 困惑 失望 怀疑 疑惑
+SMILEYS	😟	worried face 忧心的脸 意外 憂心忡忡 担心 担忧 擔心 焦虑 不高兴 伤心 紧张 脸
+SMILEYS	🙁	slightly frowning face 不开心 不開心 不高兴的脸 壞心情 小委屈 微微不满 微慍 心情不好 皺眉 不高兴 委屈 脸
+SMILEYS	☹️	frowning face 不满 不滿意 不爽 悲哀 皱眉 皱眉的脸 皺眉 不高兴 委屈 脸
+SMILEYS	😮	face with open mouth 不可能 同情 忘记 我不信 我的天 驚訝 吃惊 啊 脸
+SMILEYS	😯	hushed face 缄默 說不出話來 静而无语 驚訝 吃惊 哦 我的天 脸
+SMILEYS	😲	astonished face 不可以 吃惊 好家伙 尊嘟假嘟 怎麼可能 惊呆 惊讶 惊讶的脸 我的天 没可能 绝不 震惊 震驚 驚呆 惊 脸
+SMILEYS	😳	flushed face 不可置信 卧槽 困惑 天呀 太扯了 害羞 怎麼可能 愛慕 我靠 社死 羞涩 脸红 臉紅 茫然 迷茫 难以置信 震惊 脸
+SMILEYS	🫪	distorted face
+SMILEYS	🥺	pleading face 可怜 可憐 可爱 呜呜 大眼睛 委屈 小狗的脸 怜悯 恳求的脸 想你 懇求 拜托 拜託 求求你 無辜臉 祈求 祈求的脸 請求的臉 請求臉孔 请求 可怜兮兮的眼神
+SMILEYS	🥹	face holding back tears 仰慕 哭 哭了 哭泣 喜極而泣 委屈 強忍淚水的臉 忍住泪水 悲伤 悲傷 情绪 感动 感動 感受 感激 抗拒 泪目 窩心 自豪 難為情 驕傲 眼泪 喜极而泣 尴尬
+SMILEYS	😦	frowning face with open mouth 始料未及 張嘴皺眉 意外 目瞪口呆 啊 惊讶 脸
+SMILEYS	😧	anguished face 极度痛苦 痛啊 痛苦 难受 難受 痛 脸
+SMILEYS	😨	fearful face 不安 可怕 吓死 嚇死 害怕 幾乎落淚的臉 恐怖 恐惧 憂心 責備 怕 脸
+SMILEYS	😰	anxious face with sweat 冒汗 冷汗 惊讶 焦虑 發冷 紧张 緊張 臉色發青 面有菜色 张嘴冒冷汗的脸 无语 汗 脸
+SMILEYS	😥	sad but relieved face 下次吧 倖免於難 出冷汗 失望 失望但解脱 失望卻解脫 好險 如释重负 沮喪 鬆了口氣 失望但如释重负 脸
+SMILEYS	😢	crying face 伤心 傷心 可怜 可憐 哀伤 哭 哭脸 哭臉 大哭 失恋 委屈 对不起 對不起 想念 流淚 糟透了 难过 難過 流泪 sad tear 泪 脸
+SMILEYS	😭	loudly crying face 伤心 傷心 加班 呜呜 哭 哭了 哭臉 大哭 崩溃 崩潰 心碎 感动 感動 放声大哭 放声大哭的脸 泪目 淚流滿面 痛哭 破防 絕望 绝望 难过 難過 cry sob 泪 脸
+SMILEYS	😱	face screaming in fear 卧槽 可怕 吃惊 吓死 吓死了 嚇死 嚇死了 天哪 害怕 尖叫 恐怖 惊吓大叫的脸 惊呆 救命 离谱 離譜 震惊 震驚 驚叫 驚呆 惊恐 scream 脸
+SMILEYS	😖	confounded face 侷促不安 困惑 困惑的脸 滿臉困惑 焦头烂额 焦頭爛額 纠结 脸
+SMILEYS	😣	persevering face 专注 入定 堅忍 头痛 專心 忍痛中 忍耐 痛苦 难受 頭痛 脸
+SMILEYS	😞	disappointed face 不高兴 失望 失望的脸 很糟 沮喪 輸了 脸 难过
+SMILEYS	😓	downcast face with sweat 冒冷汗 冒冷汗的臉 冒汗 担心 汗 冷 尴尬 脸
+SMILEYS	😩	weary face 好累 心累 烦死了 煩死了 疲倦 疲劳 疲勞 疲惫 疲憊 累死了 累 脸
+SMILEYS	😫	tired face 倦容 崩溃 崩潰 滿臉倦容 疲倦 疲劳 疲勞 疲惫 疲憊 絕望 绝望 累 脸
+SMILEYS	🥱	yawning face 呵欠 哈欠 困 困了 困倦 夜里 好困 小睡 想睡的臉 打呵欠 打哈欠 打哈欠的脸 无聊 昏昏欲睡 晚上 無聊 熬夜 瞌睡連連 都好 yawn
+SMILEYS	😤	face with steam from nose 不爽 傲慢 怒氣沖沖 揚眉吐氣 气死 气炸了 氣死 氣瘋了 烦死了 煩死了 生气 生氣 發怒 胜利 自负 討厭 讨厌 趾高气昂 气 哼 认真 huff angry 愤怒
+SMILEYS	😡	enraged face 发火 发飙 怒 怒火中烧 愤怒 憤怒 气死 氣死 漲紅了臉 火大 生气 生氣 發火 發飆 气 angry mad 脸
+SMILEYS	😠	angry face 不爽 不高兴 怒 責怪 生气 愤怒 脸
+SMILEYS	🤬	face with symbols on mouth 发誓 咒骂 愤怒 憤怒 气死 氣死 發怒 發誓 碎碎唸的脸 詛咒 诅咒 生气 气 骂人 furious 嘴上有符号的脸 不爽 脸
+SMILEYS	😈	smiling face with horns 恶魔微笑 惡魔的笑 犄角 邪惡的笑 邪魔 陰暗地笑 幻想 微笑 神话故事 脸
+SMILEYS	👿	angry face with horns 带角的怒容 怒氣惡臉 恶魔 惡魔 犄角 生气的恶魔 邪惡 顽童 幻想 脸
+SMILEYS	💀	skull 头骨 怪兽 死亡 笑死 絕望 绝望 頭骨 骷髅 骷髏 骷髏頭 妖怪 神话故事 脸 身体
+SMILEYS	☠️	skull and crossbones 交叉股骨 交叉骷髏頭 头骨 死亡 海盗 海盜 頭殼 骨头 骷髅 骷髏頭 妖怪 怪物 脸
+SMILEYS	💩	pile of poo 便便 大便 好臭 粑粑 臭臭 屎 怪物 脸 臭
+SMILEYS	🤡	clown face 小丑 小丑脸 显眼包 脸
+SMILEYS	👹	ogre 吓人 妖怪 幻想 惡鬼 神话故事 面具 食人巨妖 食人魔 鬼 魔鬼
+SMILEYS	👺	goblin 天狗 妖怪 小妖怪 小妖精 幻想 怪物 神话故事 面具 鬼
+SMILEYS	👻	ghost 万圣节 可怕 幻想 幽灵 幽靈 怪物 神话故事 萬聖節 鬧鬼 鬼 鬼脸 鬼臉 妖怪 脸
+SMILEYS	👽	alien 外太空 外星 外星人 太空 幽浮 星际 飞碟 ufo 幻想 脸
+SMILEYS	👾	alien monster 外星 外星人 外星怪物 太空 幽浮 怪物 星际 電玩 飞碟
+SMILEYS	🤖	robot 机器人 機器人 怪物 脸
+SMILEYS	😺	grinning cat 大笑的猫 大笑的猫脸 笑口大開 笑口常開 哈哈 猫脸 笑 脸
+SMILEYS	😸	grinning cat with smiling eyes 微笑的猫 微笑的猫脸 微笑的貓臉 猫脸 笑颜逐开 呵呵 笑 脸
+SMILEYS	😹	cat with tears of joy 又哭又笑 喜极而泣 喜極而泣 感動的貓臉 猫脸 眼泪 笑出眼泪 笑出眼泪的猫 快乐 笑出眼泪的猫脸 脸
+SMILEYS	😻	smiling cat with heart-eyes 心眼的貓臉 心花怒放 花痴 花痴的猫 花痴的猫脸 花痴的貓臉 WC 喜欢 心 猫 猫脸 脸
+SMILEYS	😼	cat with wry smile 冷嘲 動物 嘲笑的貓臉 嘲諷 嘲讽笑容 奸笑 奸笑的猫 奸笑的猫脸 微笑貓臉 讽刺 猫脸 脸
+SMILEYS	😽	kissing cat 亲亲猫 動物 猫脸亲亲 親親的貓臉 亲吻 接吻 亲亲 吻 猫脸 脸 闭眼亲亲的猫脸
+SMILEYS	🙀	weary cat 惊讶 意外 疲倦的猫 疲倦的猫脸 疲劳 疲勞 疲憊 累的貓臉 猫脸 疲倦 疲惫 累 脸
+SMILEYS	😿	crying cat 動物 哭泣的猫 哭泣的猫脸 哭的貓臉 哭臉 眼泪 哭 泪 猫脸 脸 难过
+SMILEYS	😾	pouting cat 噘嘴的貓臉 生气的猫 生气的猫脸 生氣的貓臉 發火 發飆 猫脸 生气 脸
+SMILEYS	🙈	see-no-evil monkey 不看 不许看 别看 我的天 沒眼看 没眼看 社死 蒙住眼睛 蒙眼 遮眼 闭眼 非礼勿视 非禮勿視 尴尬 糗 脸 see no
+SMILEYS	🙉	hear-no-evil monkey 不聽 不許聽 堵上耳朵 堵耳 猴子 秘密 遮耳 非礼勿听 非禮勿聽 嘘 脸 hear no evil
+SMILEYS	🙊	speak-no-evil monkey 不许说 捂上嘴巴 捂嘴 摀嘴 禁言 秘密 非礼勿言 非禮勿言 脸 speak no evil
+HEARTS_SYMBOLS	💌	love letter 情书 情人節 情書 愛的箴言 邮件 信 心
+HEARTS_SYMBOLS	💘	heart with arrow 一箭穿心 丘比特 心中箭了 愛神的箭 戀愛 爱情 我爱你 浪漫 箭 红心
+HEARTS_SYMBOLS	💝	heart with ribbon 情人節 愛的禮物 爱的礼物 系有缎带的心 绑丝带的心 送你一顆心 送你一颗心 我爱你
+HEARTS_SYMBOLS	💖	sparkling heart 放閃 激动 红心 閃亮 闪亮 闪亮的心 我爱你
+HEARTS_SYMBOLS	💗	growing heart 心撲通跳 搏动 搏动的心 激动 紧张 緊張 红心 亲亲 吻 我爱你
+HEARTS_SYMBOLS	💓	beating heart 心动 心動 心跳 愛心跳動 我爱你 爱
+HEARTS_SYMBOLS	💞	revolving hearts 心之舞 旋转 涌动 舞动的心 舞動的心 跃动 週年紀念 我爱你
+HEARTS_SYMBOLS	💕	two hearts 两颗心 心心相印 愛心 浪漫 爱心 爱情 甜蜜 相愛 我爱你
+HEARTS_SYMBOLS	💟	heart decoration 心在框框裏 心在框框裡 心型装饰 紫心 装饰 心 我爱你
+HEARTS_SYMBOLS	❣️	heart exclamation 叹号 心叹号 心嘆號 心型驚嘆號 标点符号 心动
+HEARTS_SYMBOLS	💔	broken heart 伤心 傷心 失恋 心碎 破碎的心 破防
+HEARTS_SYMBOLS	❤️‍🔥	heart on fire 奉獻 心动 心動 慾望 渴望 火上之心 火熱的心 燃烧 爱
+HEARTS_SYMBOLS	❤️‍🩹	mending heart 修补 健康 恢复 恢復 痊愈 療傷 療心 修复受伤的心灵
+HEARTS_SYMBOLS	❤️	red heart 么么哒 喜欢 喜歡 安慰 幸福 想你 愛 愛你 愛心 感动 感動 感謝 感谢 我愛你 我爱你 摸摸头 比心 点赞 爱 爱你 爱心 红心 謝謝 谢谢 辛苦 辛苦了 飞吻 點讚 心
+HEARTS_SYMBOLS	🩷	pink heart 可愛 感情 特殊 粉紅 粉紅心 粉红 粉红色的心 讨人喜欢 可爱 喜欢 心 我爱你 爱 甜蜜
+HEARTS_SYMBOLS	🧡	orange heart 橘心 橘色 橘色心 橘色的心 橙心 橙
+HEARTS_SYMBOLS	💛	yellow heart 心型 黃心 黄心 我爱你 黄
+HEARTS_SYMBOLS	💚	green heart 心型 綠心 绿心 我爱你 绿
+HEARTS_SYMBOLS	💙	blue heart 心型 蓝心 藍心 我爱你 蓝
+HEARTS_SYMBOLS	🩵	light blue heart 天蓝 感情 浅蓝 浅蓝色的心 淺藍 淺藍心 特殊 蓝绿 蓝绿色 藍綠 青綠 青色 可爱 喜欢 心 我爱你 爱
+HEARTS_SYMBOLS	💜	purple heart 紫心 我爱你 紫
+HEARTS_SYMBOLS	🤎	brown heart 咖啡色 心形 棕心 棕色 棕色爱心 褐心 褐色 心 棕 爱心
+HEARTS_SYMBOLS	🖤	black heart 邪恶 邪惡 黑心 黑色 黑色的心 心 黑
+HEARTS_SYMBOLS	🩶	grey heart 感情 暗灰 暗灰色 灰心 灰色 灰色愛心 特殊 石板色 银色 心 我爱你 灰 爱 银
+HEARTS_SYMBOLS	🤍	white heart 心形 白心 白色 白色爱心 心 爱心 白
+HEARTS_SYMBOLS	💋	kiss mark 亲亲 亲吻 唇印 性感 接吻 約會 親親 吻 唇 浪漫
+HEARTS_SYMBOLS	💯	hundred points 一百分 完美 满分 滿分 百分百 絕對 绝对 考试 讚 赞 100
+HEARTS_SYMBOLS	💢	anger symbol 怒 愤怒 憤怒 火大 爆青筋 生气 生氣 青筋
+HEARTS_SYMBOLS	🫯	fight cloud
+HEARTS_SYMBOLS	💥	collision 引爆 炸彈 炸裂 爆炸 碰撞 撞 旺 炸 爆
+HEARTS_SYMBOLS	💫	dizzy 头晕 头晕目眩 晕 暈頭轉向 流星 頭暈 頭暈目眩 星星
+HEARTS_SYMBOLS	💦	sweat droplets 出汗 喷溅 小水滴 小水珠 水珠 汗滴 泼贱 流汗 訓練 汗 溅
+HEARTS_SYMBOLS	💨	dashing away 尾气 扬尘而去 揚塵而去 放屁 疾驰而去 飞奔而去 烟
+HEARTS_SYMBOLS	🕳️	hole 井盖 坑洞 陷阱 洞 坑
+HEARTS_SYMBOLS	💬	speech balloon 发言 对话框 對話框 气泡 气泡对话框 气球 泡泡框 漫画 簡訊 话语气泡 輸入 輸入氣球
+HEARTS_SYMBOLS	👁️‍🗨️	eye in speech bubble 目擊 眼睛 眼睛对话框 眼睛對話框
+HEARTS_SYMBOLS	🗨️	left speech bubble 话语 黑色對話框
+HEARTS_SYMBOLS	🗯️	right anger bubble 对话框 對話框 愤怒话语气泡 爆炸對話框 右倾愤怒对话框 愤怒
+HEARTS_SYMBOLS	💭	thought balloon 内心活动气泡 对话框 對話框 心聲對話框 思想 思想活动 想法 气泡 泡泡对话框 白日梦 梦
+HEARTS_SYMBOLS	💤	ZZZ 呼噜 困 困了 想睡 打呼 晚安 滑稽 疲倦 睡着 睡著 睡覺 睡觉 累癱了 zzz
+GESTURES	👋	waving hand 你好 再見 再见 哈喽 回头见 在吗 手勢 拜拜 挥手 揮手 早上好 早安 是你嗎 晚上好 等一下 等等 該走了 该走了 閃人 wave hello bye 嗨 手	👋🏻 👋🏼 👋🏽 👋🏾 👋🏿
+GESTURES	🤚	raised back of hand 举起 举起手背 手掌 手背 立起 立起的手背 豎起手掌 手	🤚🏻 🤚🏼 🤚🏽 🤚🏾 🤚🏿
+GESTURES	🖐️	hand with fingers splayed 停止 击掌 對外張開五指 手掌 禁止 举起张开的手掌 布 手	🖐🏻 🖐🏼 🖐🏽 🖐🏾 🖐🏿
+GESTURES	✋	raised hand 举手 举起手 举起的手 五指 击掌 招手 擊掌 舉手 停 手	✋🏻 ✋🏼 ✋🏽 ✋🏾 ✋🏿
+GESTURES	🖖	vulcan salute 敬礼 斯波克 星际迷航 瓦肯 瓦肯举手礼 瓦肯式敬禮 手	🖖🏻 🖖🏼 🖖🏽 🖖🏾 🖖🏿
+GESTURES	🫱	rightwards hand 伸手 右手 向右 向右的手 握手	🫱🏻 🫱🏼 🫱🏽 🫱🏾 🫱🏿
+GESTURES	🫲	leftwards hand 伸手 向左 向左的手 左手 握手	🫲🏻 🫲🏼 🫲🏽 🫲🏾 🫲🏿
+GESTURES	🫳	palm down hand 下投 手掌向下 打發 扔掉 拿起 捡起 掉了 掉落 掌心向下的手 撿起 撿起來 放下 解散 趕走 驱赶	🫳🏻 🫳🏼 🫳🏽 🫳🏾 🫳🏿
+GESTURES	🫴	palm up hand 不知道 出示 召唤 召喚 告訴我 告诉我 手掌向上 拿着 掌心向上的手 接住 提供 給予 舉起 过来 送出 過來	🫴🏻 🫴🏼 🫴🏽 🫴🏾 🫴🏿
+GESTURES	🫷	leftwards pushing hand 中止 向左 向左推 往左 手向左推 拒絕 拒绝 擊掌 暂停 等一下 等等 阻挡	🫷🏻 🫷🏼 🫷🏽 🫷🏾 🫷🏿
+GESTURES	🫸	rightwards pushing hand 中止 向右推 往右 手向右推 拒絕 拒绝 擊掌 等等 阻挡	🫸🏻 🫸🏼 🫸🏽 🫸🏾 🫸🏿
+GESTURES	👌	OK hand 了解 可以 好哒 好滴 好的 完美 当然 手指 搞定 收到 明白 沒問題 没问题 當然 确定 稳 稳了 ok 手势 同意 手	👌🏻 👌🏼 👌🏽 👌🏾 👌🏿
+GESTURES	🤌	pinched fingers 为什么 什麼 匮乏 审讯 强调 您要什么 手勢 挖苦 捏手指 放松点 疑問 等一下 耐心 你到底在说什么 手势 手指	🤌🏻 🤌🏼 🤌🏽 🤌🏾 🤌🏿
+GESTURES	🤏	pinching hand 一点点 一點點 少量 很少 捏合的手势 捏着 某种程度上 一点 小 少 手指	🤏🏻 🤏🏼 🤏🏽 🤏🏾 🤏🏿
+GESTURES	✌️	victory hand 勝利 勝利手勢 和平 成功 耶 胜利 胜利手势 剪刀手 peace V 手	✌🏻 ✌🏼 ✌🏽 ✌🏾 ✌🏿
+GESTURES	🤞	crossed fingers 交叉 交叉的手指 好运 好運 幸运 祝好运 祝好運 手 手指	🤞🏻 🤞🏼 🤞🏽 🤞🏾 🤞🏿
+GESTURES	🫰	hand with index finger and thumb crossed 响指 彈響指 昂貴 昂贵 比心 貴的 金钱 食指与拇指交叉的手 心 手 爱 爱心 钞票	🫰🏻 🫰🏼 🫰🏽 🫰🏾 🫰🏿
+GESTURES	🤟	love-you gesture 三指 三种 愛你手勢 爱你的手势 我爱你 手 爱你 love you	🤟🏻 🤟🏼 🤟🏽 🤟🏾 🤟🏿
+GESTURES	🤘	sign of the horns 搖滾手勢 搖滾精神 摇滚 摇滚精神 燥起来 繼續搖滾 金属礼 手 角	🤘🏻 🤘🏼 🤘🏽 🤘🏾 🤘🏿
+GESTURES	🤙	call me hand 打电话给我 打給我 打電話 电话 给我打电话 通電話 電話 手 给我打电话的手势	🤙🏻 🤙🏼 🤙🏽 🤙🏾 🤙🏿
+GESTURES	👈	backhand index pointing left 反手 向左指 手指向左 指左 食指 反手食指向左指 手	👈🏻 👈🏼 👈🏽 👈🏾 👈🏿
+GESTURES	👉	backhand index pointing right 向右指 指右 指向右方 反手食指向右指 反手 手 食指	👉🏻 👉🏼 👉🏽 👉🏾 👉🏿
+GESTURES	👆	backhand index pointing up 反手 向上指 手指 手指向上 指上 食指 食指向上 反手食指向上指 手	👆🏻 👆🏼 👆🏽 👆🏾 👆🏿
+GESTURES	🖕	middle finger 中指 比中指 竖中指	🖕🏻 🖕🏼 🖕🏽 🖕🏾 🖕🏿
+GESTURES	👇	backhand index pointing down 反手 向下指 手指 指下 指頭向下 食指 食指向下 反手食指向下指 手	👇🏻 👇🏼 👇🏽 👇🏾 👇🏿
+GESTURES	☝️	index pointing up 向上指 指上 提示 食指向上指 手 食指	☝🏻 ☝🏼 ☝🏽 ☝🏾 ☝🏿
+GESTURES	🫵	index pointing at the viewer 伸出手指 對準 指向 食指朝向觀眾 指向观察者的食指 你 戳 手指 指	🫵🏻 🫵🏼 🫵🏽 🫵🏾 🫵🏿
+GESTURES	👍	thumbs up 优秀 佩服 優秀 加雞腿 加鸡腿 厉害 厉害了 厲害 可以 同意 大佬 太棒了 好吃 好棒 好的 好看 完成 我喜歡 我愛 拇指 拇指向上 明白 正點 沒問題 没问题 满分 滿分 点赞 牛批 牛逼 當然 真棒 稳 稳了 絕了 給力 给力 绝了 讚 赞 赞成 顶一下 點讚 好 棒 顶 收到 good	👍🏻 👍🏼 👍🏽 👍🏾 👍🏿
+GESTURES	👎	thumbs down 不可以 不赞成 反对 否决 好爛 拇指向下 责备 踩 不好 手	👎🏻 👎🏼 👎🏽 👎🏾 👎🏿
+GESTURES	🫹	leftwards thumb sign	🫹🏻 🫹🏼 🫹🏽 🫹🏾 🫹🏿
+GESTURES	🫺	rightwards thumb sign	🫺🏻 🫺🏼 🫺🏽 🫺🏾 🫺🏿
+GESTURES	✊	raised fist 举拳 举起拳头 团结 團結 拳头 拳頭 握拳 舉拳 手	✊🏻 ✊🏼 ✊🏽 ✊🏾 ✊🏿
+GESTURES	👊	oncoming fist 出拳 完全同意 拳頭 挥拳过来 擊拳同意 絕對贊成 绝对正确 手 打 拳	👊🏻 👊🏼 👊🏽 👊🏾 👊🏿
+GESTURES	🤛	left-facing fist 拳头 握右拳 朝左 朝左的拳头 left facing	🤛🏻 🤛🏼 🤛🏽 🤛🏾 🤛🏿
+GESTURES	🤜	right-facing fist 拳头 握左拳 握拳 朝右 朝右的拳头 手 right facing	🤜🏻 🤜🏼 🤜🏽 🤜🏾 🤜🏿
+GESTURES	👏	clapping hands 佩服 做得好 厉害 厉害了 厲害 干得好 恭喜 恭喜你 恭賀 拍手 真棒 讚 贊同 赞 赞成 鼓掌 牛 clap bravo	👏🏻 👏🏼 👏🏽 👏🏾 👏🏿
+GESTURES	🙌	raising hands 举双手 举手 击掌 双手 太好了 太棒了 好耶 歡呼 舉雙手 庆祝 手	🙌🏻 🙌🏼 🙌🏽 🙌🏾 🙌🏿
+GESTURES	🫶	heart hands 比心 雙手心形 爱 感谢 love 做成心形的双手 手 爱你 爱心	🫶🏻 🫶🏼 🫶🏽 🫶🏾 🫶🏿
+GESTURES	👐	open hands 双手 张开双手 攤開手 雙手 十 摊手	👐🏻 👐🏼 👐🏽 👐🏾 👐🏿
+GESTURES	🤲	palms up together 双掌 双掌向上 合掌向上 希望 掌心向上托起 祈祷 祈禱 祷告 禱告 雙手掌朝上	🤲🏻 🤲🏼 🤲🏽 🤲🏾 🤲🏿
+GESTURES	🤝	handshake 一言为定 会面 协议 合作 同意 君子协定 感謝 感谢 成交 握手 講定 牵手	🤝🏻 🤝🏼 🤝🏽 🤝🏾 🤝🏿 🫱🏻‍🫲🏼 🫱🏻‍🫲🏽 🫱🏻‍🫲🏾 🫱🏻‍🫲🏿 🫱🏼‍🫲🏻 🫱🏼‍🫲🏽 🫱🏼‍🫲🏾 🫱🏼‍🫲🏿 🫱🏽‍🫲🏻 🫱🏽‍🫲🏼 🫱🏽‍🫲🏾 🫱🏽‍🫲🏿 🫱🏾‍🫲🏻 🫱🏾‍🫲🏼 🫱🏾‍🫲🏽 🫱🏾‍🫲🏿 🫱🏿‍🫲🏻 🫱🏿‍🫲🏼 🫱🏿‍🫲🏽 🫱🏿‍🫲🏾
+GESTURES	🙏	folded hands 不好意思 保命 双手合十 合掌 多謝 多谢 对不起 對不起 感恩 感激 感謝 感谢 抱歉 拜托 拜託 栓Q 祈求 祈祷 祈福 祝福 膜拜 許願 謝謝 许个愿 许愿 谢谢 辛苦 辛苦了 阿彌陀佛 雙手合一 鞠躬 麻烦了 麻煩了 thanks pray please	🙏🏻 🙏🏼 🙏🏽 🙏🏾 🙏🏿
+GESTURES	✍️	writing hand 写字 手寫 書寫 記錄 写 手 笔	✍🏻 ✍🏼 ✍🏽 ✍🏾 ✍🏿
+GESTURES	💅	nail polish 修指甲 忙完了 护手 指甲油 沒事了 涂指甲油 無聊 美甲 闷 随便啦	💅🏻 💅🏼 💅🏽 💅🏾 💅🏿
+GESTURES	🤳	selfie 手机 相机 相機 自拍	🤳🏻 🤳🏼 🤳🏽 🤳🏾 🤳🏿
+GESTURES	💪	flexed biceps 二头肌 二頭肌 健身 健身房 冲 冲鸭 加油 加油鸭 努力 合作 奥利给 干活 強壯 强壮 給力 给力 肌肉 衝鴨 muscle strong cheer	💪🏻 💪🏼 💪🏽 💪🏾 💪🏿
+GESTURES	🦾	mechanical arm 义肢 手臂 无障碍 机械手臂 機械手臂 義肢 行動不便
+GESTURES	🦿	mechanical leg 义肢 无障碍 机械腿 機械腳 義肢 行動不便
+GESTURES	🦵	leg 四肢 弯腿 曲腿 肢体 膝蓋 跛行 腿 脚 踢	🦵🏻 🦵🏼 🦵🏽 🦵🏾 🦵🏿
+GESTURES	🦶	foot 腳踝 足踝 跺腳 踩 脚 踏 踝 踢 踱	🦶🏻 🦶🏼 🦶🏽 🦶🏾 🦶🏿
+GESTURES	👂	ear 仔细听 傾聽 耳朵 身體部位 听 耳	👂🏻 👂🏼 👂🏽 👂🏾 👂🏿
+GESTURES	🦻	ear with hearing aid 助听器 听力障碍 听障 失聪 无障碍 耳聋 耳聾 聽障 行動不便	🦻🏻 🦻🏼 🦻🏽 🦻🏾 🦻🏿
+GESTURES	👃	nose 味道 气味 氣味 聞到 身體部位 鼻子 嗅 闻 鼻	👃🏻 👃🏼 👃🏽 👃🏾 👃🏿
+GESTURES	🧠	brain 大脑 大腦 头脑 思考 智慧 智能 聪明 聰明 腦袋 脑
+GESTURES	🫀	anatomical heart 中心 器官 心率 心脏 心脏器官 心脏病学 心臟 心跳 真心 紅色 脈搏 解剖
+GESTURES	🫁	lungs 吸气 呼吸 呼吸作用 呼气 器官 肺部
+GESTURES	🦷	tooth 牙医 牙科医生 牙醫 牙齒 牙齿 珍珠色 白色
+GESTURES	🦴	bone 叉骨 如願骨 骨头 骨架 骨頭 骨骼
+GESTURES	👀	eyes 偷看 兩隻大眼睛 关注 双眼 吃瓜 围观 圍觀 在吗 好家伙 尊嘟假嘟 期待 注意 看戏 窥视 窺視 身體部位 關注 雙眼 看 眼睛 身体
+GESTURES	👁️	eye 单眼 單眼 眼睛 看 眼 身体
+GESTURES	👅	tongue 吸吮 啧啧地喝 舌头 舌頭 舌 舔 身体
+GESTURES	👄	mouth 口紅 口红 唇膏 嘴唇 嘴巴 親吻 嘴 口 吻 唇
+GESTURES	🫦	biting lip 不舒服 口红 咬住嘴唇 咬唇 咬嘴唇 嘴唇 性感 憂慮 担心 接吻 擔憂 焦慮 焦虑 调情
+GESTURES	👶	baby 初生兒 孩子 宝宝 小嬰兒 小宝贝 小寶寶 小毛头 懷孕	👶🏻 👶🏼 👶🏽 👶🏾 👶🏿
+GESTURES	🧒	child 兒童 小孩 年轻人 性别不明 性别中立	🧒🏻 🧒🏼 🧒🏽 🧒🏾 🧒🏿
+GESTURES	👦	boy 孩子 小孩 男孩 儿童 男	👦🏻 👦🏼 👦🏽 👦🏾 👦🏿
+GESTURES	👧	girl 大眼女孩 女儿 女孩 孩子 小孩 眼睛明亮 眼睛發光 辮子 儿童 女	👧🏻 👧🏼 👧🏽 👧🏾 👧🏿
+GESTURES	🧑	person 大人 性别中立 性格不明	🧑🏻 🧑🏼 🧑🏽 🧑🏾 🧑🏿
+GESTURES	👱	person: blond hair 金发 金色头发的人 金髮 金髮人	👱🏻 👱🏼 👱🏽 👱🏾 👱🏿
+GESTURES	👨	man 兄弟 男人 男朋友 成人 男	👨🏻 👨🏼 👨🏽 👨🏾 👨🏿
+GESTURES	🧔	person: beard 大胡子 大鬍男 有胡子的人 络腮胡 胡子 胡须 腮帮子 蓄鬍的人 连鬓胡子 鬍子 鬍鬚	🧔🏻 🧔🏼 🧔🏽 🧔🏾 🧔🏿
+GESTURES	🧔‍♂️	man: beard	🧔🏻‍♂️ 🧔🏼‍♂️ 🧔🏽‍♂️ 🧔🏾‍♂️ 🧔🏿‍♂️
+GESTURES	🧔‍♀️	woman: beard	🧔🏻‍♀️ 🧔🏼‍♀️ 🧔🏽‍♀️ 🧔🏾‍♀️ 🧔🏿‍♀️
+GESTURES	👨‍🦰	man: red hair	👨🏻‍🦰 👨🏼‍🦰 👨🏽‍🦰 👨🏾‍🦰 👨🏿‍🦰
+GESTURES	👨‍🦱	man: curly hair	👨🏻‍🦱 👨🏼‍🦱 👨🏽‍🦱 👨🏾‍🦱 👨🏿‍🦱
+GESTURES	👨‍🦳	man: white hair	👨🏻‍🦳 👨🏼‍🦳 👨🏽‍🦳 👨🏾‍🦳 👨🏿‍🦳
+GESTURES	👨‍🦲	man: bald	👨🏻‍🦲 👨🏼‍🦲 👨🏽‍🦲 👨🏾‍🦲 👨🏿‍🦲
+GESTURES	👩	woman 女人 淑女 金发 女	👩🏻 👩🏼 👩🏽 👩🏾 👩🏿
+GESTURES	👩‍🦰	woman: red hair	👩🏻‍🦰 👩🏼‍🦰 👩🏽‍🦰 👩🏾‍🦰 👩🏿‍🦰
+GESTURES	🧑‍🦰	person: red hair	🧑🏻‍🦰 🧑🏼‍🦰 🧑🏽‍🦰 🧑🏾‍🦰 🧑🏿‍🦰
+GESTURES	👩‍🦱	woman: curly hair	👩🏻‍🦱 👩🏼‍🦱 👩🏽‍🦱 👩🏾‍🦱 👩🏿‍🦱
+GESTURES	🧑‍🦱	person: curly hair	🧑🏻‍🦱 🧑🏼‍🦱 🧑🏽‍🦱 🧑🏾‍🦱 🧑🏿‍🦱
+GESTURES	👩‍🦳	woman: white hair	👩🏻‍🦳 👩🏼‍🦳 👩🏽‍🦳 👩🏾‍🦳 👩🏿‍🦳
+GESTURES	🧑‍🦳	person: white hair	🧑🏻‍🦳 🧑🏼‍🦳 🧑🏽‍🦳 🧑🏾‍🦳 🧑🏿‍🦳
+GESTURES	👩‍🦲	woman: bald	👩🏻‍🦲 👩🏼‍🦲 👩🏽‍🦲 👩🏾‍🦲 👩🏿‍🦲
+GESTURES	🧑‍🦲	person: bald	🧑🏻‍🦲 🧑🏼‍🦲 🧑🏽‍🦲 🧑🏾‍🦲 🧑🏿‍🦲
+GESTURES	👱‍♀️	woman: blond hair	👱🏻‍♀️ 👱🏼‍♀️ 👱🏽‍♀️ 👱🏾‍♀️ 👱🏿‍♀️
+GESTURES	👱‍♂️	man: blond hair	👱🏻‍♂️ 👱🏼‍♂️ 👱🏽‍♂️ 👱🏾‍♂️ 👱🏿‍♂️
+GESTURES	🧓	older person 性别不明 性别中性 熟龄 老年人 老男人 老龄 長者	🧓🏻 🧓🏼 🧓🏽 🧓🏾 🧓🏿
+GESTURES	👴	old man 有智慧 祖父 秃头 老头 老爷爷 老爺爺 老頭 老人	👴🏻 👴🏼 👴🏽 👴🏾 👴🏿
+GESTURES	👵	old woman 祖母 老太 老太太 老奶奶 老人	👵🏻 👵🏼 👵🏽 👵🏾 👵🏿
+GESTURES	🙍	person frowning 不开心 不满 不高興 失望 心烦意乱 恼火 沮丧 皱眉 皱眉的人 皺眉 眉頭深鎖	🙍🏻 🙍🏼 🙍🏽 🙍🏾 🙍🏿
+GESTURES	🙍‍♂️	man frowning	🙍🏻‍♂️ 🙍🏼‍♂️ 🙍🏽‍♂️ 🙍🏾‍♂️ 🙍🏿‍♂️
+GESTURES	🙍‍♀️	woman frowning	🙍🏻‍♀️ 🙍🏼‍♀️ 🙍🏽‍♀️ 🙍🏾‍♀️ 🙍🏿‍♀️
+GESTURES	🙎	person pouting 不开心 不高興 低落 噘嘴 噘嘴的女人 怒视 撅嘴 撅嘴的人 生氣的人 生闷气 皱眉 苦相	🙎🏻 🙎🏼 🙎🏽 🙎🏾 🙎🏿
+GESTURES	🙎‍♂️	man pouting	🙎🏻‍♂️ 🙎🏼‍♂️ 🙎🏽‍♂️ 🙎🏾‍♂️ 🙎🏿‍♂️
+GESTURES	🙎‍♀️	woman pouting	🙎🏻‍♀️ 🙎🏼‍♀️ 🙎🏽‍♀️ 🙎🏾‍♀️ 🙎🏿‍♀️
+GESTURES	🙅	person gesturing NO 不允许 不可能 不正確 不行 不要 不通过 反对 禁止 禁止手势 答錯 錯誤 手 用手势表示不的人	🙅🏻 🙅🏼 🙅🏽 🙅🏾 🙅🏿
+GESTURES	🙅‍♂️	man gesturing NO	🙅🏻‍♂️ 🙅🏼‍♂️ 🙅🏽‍♂️ 🙅🏾‍♂️ 🙅🏿‍♂️
+GESTURES	🙅‍♀️	woman gesturing NO	🙅🏻‍♀️ 🙅🏼‍♀️ 🙅🏽‍♀️ 🙅🏾‍♀️ 🙅🏿‍♀️
+GESTURES	🙆	person gesturing OK 摆姿势 正確 答對 運動 锻炼 OK手势 ok 同意 女子用手势表示好 好的 手 手势	🙆🏻 🙆🏼 🙆🏽 🙆🏾 🙆🏿
+GESTURES	🙆‍♂️	man gesturing OK	🙆🏻‍♂️ 🙆🏼‍♂️ 🙆🏽‍♂️ 🙆🏾‍♂️ 🙆🏿‍♂️
+GESTURES	🙆‍♀️	woman gesturing OK	🙆🏻‍♀️ 🙆🏼‍♀️ 🙆🏽‍♀️ 🙆🏾‍♀️ 🙆🏿‍♀️
+GESTURES	💁	person tipping hand 介绍 伸手给小费 俏皮 信息 八卦 分髮 前台 嘲諷 帮助 拨弄头发 服務台人員 服務員 給小費 自信时髦 请您离开 随便啦 髮夾 手	💁🏻 💁🏼 💁🏽 💁🏾 💁🏿
+GESTURES	💁‍♂️	man tipping hand	💁🏻‍♂️ 💁🏼‍♂️ 💁🏽‍♂️ 💁🏾‍♂️ 💁🏿‍♂️
+GESTURES	💁‍♀️	woman tipping hand	💁🏻‍♀️ 💁🏼‍♀️ 💁🏽‍♀️ 💁🏾‍♀️ 💁🏿‍♀️
+GESTURES	🙋	person raising hand 举手 举手的人 我参加 我可以帮忙 我知道 打招呼 看这里 舉手 舉手的人 舉手的女人 贊成 选我 這裡 選我 嗨 开心 手	🙋🏻 🙋🏼 🙋🏽 🙋🏾 🙋🏿
+GESTURES	🙋‍♂️	man raising hand	🙋🏻‍♂️ 🙋🏼‍♂️ 🙋🏽‍♂️ 🙋🏾‍♂️ 🙋🏿‍♂️
+GESTURES	🙋‍♀️	woman raising hand	🙋🏻‍♀️ 🙋🏼‍♀️ 🙋🏽‍♀️ 🙋🏾‍♀️ 🙋🏿‍♀️
+GESTURES	🧏	deaf person 听力 听力障碍 听障 失聪者 耳朵 耳聋 耳聾 聽不見 聽力 聽障人士	🧏🏻 🧏🏼 🧏🏽 🧏🏾 🧏🏿
+GESTURES	🧏‍♂️	deaf man	🧏🏻‍♂️ 🧏🏼‍♂️ 🧏🏽‍♂️ 🧏🏾‍♂️ 🧏🏿‍♂️
+GESTURES	🧏‍♀️	deaf woman	🧏🏻‍♀️ 🧏🏼‍♀️ 🧏🏽‍♀️ 🧏🏾‍♀️ 🧏🏿‍♀️
+GESTURES	🙇	person bowing 下跪 冥想 原諒 姿势 姿勢 姿態 对不起 對不起 後悔 惭愧 懊悔 抱歉 祈求宽恕 膜拜 道歉 鞠躬 鞠躬的人 bow sorry 不好意思	🙇🏻 🙇🏼 🙇🏽 🙇🏾 🙇🏿
+GESTURES	🙇‍♂️	man bowing	🙇🏻‍♂️ 🙇🏼‍♂️ 🙇🏽‍♂️ 🙇🏾‍♂️ 🙇🏿‍♂️
+GESTURES	🙇‍♀️	woman bowing	🙇🏻‍♀️ 🙇🏼‍♀️ 🙇🏽‍♀️ 🙇🏾‍♀️ 🙇🏿‍♀️
+GESTURES	🤦	person facepalming 不敢相信 哦不 喔不 噢不 天哪 天啊 怎麼會 恼怒 我的天哪 扶額 扶额 捂脸 捂臉 沒眼看 没眼看 無言 翻車 翻车 难以置信 難以置信 无语 尴尬 facepalm 人 震惊	🤦🏻 🤦🏼 🤦🏽 🤦🏾 🤦🏿
+GESTURES	🤦‍♂️	man facepalming	🤦🏻‍♂️ 🤦🏼‍♂️ 🤦🏽‍♂️ 🤦🏾‍♂️ 🤦🏿‍♂️
+GESTURES	🤦‍♀️	woman facepalming	🤦🏻‍♀️ 🤦🏼‍♀️ 🤦🏽‍♀️ 🤦🏾‍♀️ 🤦🏿‍♀️
+GESTURES	🤷	person shrugging 不关心 不知道 不關心 天晓得 我哪知 我猜 我猜的 摊手 攤手 无奈 无所谓 无视 無奈 耸肩 聳肩 說不定 隨便 shrug 人 怀疑	🤷🏻 🤷🏼 🤷🏽 🤷🏾 🤷🏿
+GESTURES	🤷‍♂️	man shrugging	🤷🏻‍♂️ 🤷🏼‍♂️ 🤷🏽‍♂️ 🤷🏾‍♂️ 🤷🏿‍♂️
+GESTURES	🤷‍♀️	woman shrugging	🤷🏻‍♀️ 🤷🏼‍♀️ 🤷🏽‍♀️ 🤷🏾‍♀️ 🤷🏿‍♀️
+GESTURES	🧑‍⚕️	health worker 医生 卫生工作者 护士 治疗师 治療 護士 醫生 醫護 醫護人員	🧑🏻‍⚕️ 🧑🏼‍⚕️ 🧑🏽‍⚕️ 🧑🏾‍⚕️ 🧑🏿‍⚕️
+GESTURES	👨‍⚕️	man health worker	👨🏻‍⚕️ 👨🏼‍⚕️ 👨🏽‍⚕️ 👨🏾‍⚕️ 👨🏿‍⚕️
+GESTURES	👩‍⚕️	woman health worker	👩🏻‍⚕️ 👩🏼‍⚕️ 👩🏽‍⚕️ 👩🏾‍⚕️ 👩🏿‍⚕️
+GESTURES	🧑‍🎓	student 学生 學生 毕业 毕业生 畢業	🧑🏻‍🎓 🧑🏼‍🎓 🧑🏽‍🎓 🧑🏾‍🎓 🧑🏿‍🎓
+GESTURES	👨‍🎓	man student	👨🏻‍🎓 👨🏼‍🎓 👨🏽‍🎓 👨🏾‍🎓 👨🏿‍🎓
+GESTURES	👩‍🎓	woman student	👩🏻‍🎓 👩🏼‍🎓 👩🏽‍🎓 👩🏾‍🎓 👩🏿‍🎓
+GESTURES	🧑‍🏫	teacher 教师 教師 教授 老师 老師	🧑🏻‍🏫 🧑🏼‍🏫 🧑🏽‍🏫 🧑🏾‍🏫 🧑🏿‍🏫
+GESTURES	👨‍🏫	man teacher	👨🏻‍🏫 👨🏼‍🏫 👨🏽‍🏫 👨🏾‍🏫 👨🏿‍🏫
+GESTURES	👩‍🏫	woman teacher	👩🏻‍🏫 👩🏼‍🏫 👩🏽‍🏫 👩🏾‍🏫 👩🏿‍🏫
+GESTURES	🧑‍⚖️	judge 正義 法官 法律	🧑🏻‍⚖️ 🧑🏼‍⚖️ 🧑🏽‍⚖️ 🧑🏾‍⚖️ 🧑🏿‍⚖️
+GESTURES	👨‍⚖️	man judge	👨🏻‍⚖️ 👨🏼‍⚖️ 👨🏽‍⚖️ 👨🏾‍⚖️ 👨🏿‍⚖️
+GESTURES	👩‍⚖️	woman judge	👩🏻‍⚖️ 👩🏼‍⚖️ 👩🏽‍⚖️ 👩🏾‍⚖️ 👩🏿‍⚖️
+GESTURES	🧑‍🌾	farmer 农民 园丁 園丁 農人 農夫 農民	🧑🏻‍🌾 🧑🏼‍🌾 🧑🏽‍🌾 🧑🏾‍🌾 🧑🏿‍🌾
+GESTURES	👨‍🌾	man farmer	👨🏻‍🌾 👨🏼‍🌾 👨🏽‍🌾 👨🏾‍🌾 👨🏿‍🌾
+GESTURES	👩‍🌾	woman farmer	👩🏻‍🌾 👩🏼‍🌾 👩🏽‍🌾 👩🏾‍🌾 👩🏿‍🌾
+GESTURES	🧑‍🍳	cook 做饭 厨师 大厨 廚師 烹飪	🧑🏻‍🍳 🧑🏼‍🍳 🧑🏽‍🍳 🧑🏾‍🍳 🧑🏿‍🍳
+GESTURES	👨‍🍳	man cook	👨🏻‍🍳 👨🏼‍🍳 👨🏽‍🍳 👨🏾‍🍳 👨🏿‍🍳
+GESTURES	👩‍🍳	woman cook	👩🏻‍🍳 👩🏼‍🍳 👩🏽‍🍳 👩🏾‍🍳 👩🏿‍🍳
+GESTURES	🧑‍🔧	mechanic 修理 工人 師傅 技工 水管工 电工	🧑🏻‍🔧 🧑🏼‍🔧 🧑🏽‍🔧 🧑🏾‍🔧 🧑🏿‍🔧
+GESTURES	👨‍🔧	man mechanic	👨🏻‍🔧 👨🏼‍🔧 👨🏽‍🔧 👨🏾‍🔧 👨🏿‍🔧
+GESTURES	👩‍🔧	woman mechanic	👩🏻‍🔧 👩🏼‍🔧 👩🏽‍🔧 👩🏾‍🔧 👩🏿‍🔧
+GESTURES	🧑‍🏭	factory worker 作業員 工业 工人 工厂 工廠 工廠作業員 工業 焊接 装配	🧑🏻‍🏭 🧑🏼‍🏭 🧑🏽‍🏭 🧑🏾‍🏭 🧑🏿‍🏭
+GESTURES	👨‍🏭	man factory worker	👨🏻‍🏭 👨🏼‍🏭 👨🏽‍🏭 👨🏾‍🏭 👨🏿‍🏭
+GESTURES	👩‍🏭	woman factory worker	👩🏻‍🏭 👩🏼‍🏭 👩🏽‍🏭 👩🏾‍🏭 👩🏿‍🏭
+GESTURES	🧑‍💼	office worker 上班族 商人 商務 建筑师 白領 白领 經理 经理	🧑🏻‍💼 🧑🏼‍💼 🧑🏽‍💼 🧑🏾‍💼 🧑🏿‍💼
+GESTURES	👨‍💼	man office worker	👨🏻‍💼 👨🏼‍💼 👨🏽‍💼 👨🏾‍💼 👨🏿‍💼
+GESTURES	👩‍💼	woman office worker	👩🏻‍💼 👩🏼‍💼 👩🏽‍💼 👩🏾‍💼 👩🏿‍💼
+GESTURES	🧑‍🔬	scientist 化学家 化學家 工程学家 物理学家 物理學家 生物学家 生物學家 科学家 科學家	🧑🏻‍🔬 🧑🏼‍🔬 🧑🏽‍🔬 🧑🏾‍🔬 🧑🏿‍🔬
+GESTURES	👨‍🔬	man scientist	👨🏻‍🔬 👨🏼‍🔬 👨🏽‍🔬 👨🏾‍🔬 👨🏿‍🔬
+GESTURES	👩‍🔬	woman scientist	👩🏻‍🔬 👩🏼‍🔬 👩🏽‍🔬 👩🏾‍🔬 👩🏿‍🔬
+GESTURES	🧑‍💻	technologist 发明 工程师 工程師 开发人员 發明家 码农 程序员 程式設計師 軟體 软件 開發人員	🧑🏻‍💻 🧑🏼‍💻 🧑🏽‍💻 🧑🏾‍💻 🧑🏿‍💻
+GESTURES	👨‍💻	man technologist	👨🏻‍💻 👨🏼‍💻 👨🏽‍💻 👨🏾‍💻 👨🏿‍💻
+GESTURES	👩‍💻	woman technologist	👩🏻‍💻 👩🏼‍💻 👩🏽‍💻 👩🏾‍💻 👩🏿‍💻
+GESTURES	🧑‍🎤	singer 搖滾 摇滚歌手 明星 歌手 演员 演員 艺人 藝人	🧑🏻‍🎤 🧑🏼‍🎤 🧑🏽‍🎤 🧑🏾‍🎤 🧑🏿‍🎤
+GESTURES	👨‍🎤	man singer	👨🏻‍🎤 👨🏼‍🎤 👨🏽‍🎤 👨🏾‍🎤 👨🏿‍🎤
+GESTURES	👩‍🎤	woman singer	👩🏻‍🎤 👩🏼‍🎤 👩🏽‍🎤 👩🏾‍🎤 👩🏿‍🎤
+GESTURES	🧑‍🎨	artist 画家 艺术家 藝術家 調色盤	🧑🏻‍🎨 🧑🏼‍🎨 🧑🏽‍🎨 🧑🏾‍🎨 🧑🏿‍🎨
+GESTURES	👨‍🎨	man artist	👨🏻‍🎨 👨🏼‍🎨 👨🏽‍🎨 👨🏾‍🎨 👨🏿‍🎨
+GESTURES	👩‍🎨	woman artist	👩🏻‍🎨 👩🏼‍🎨 👩🏽‍🎨 👩🏾‍🎨 👩🏿‍🎨
+GESTURES	🧑‍✈️	pilot 機長 飞行员	🧑🏻‍✈️ 🧑🏼‍✈️ 🧑🏽‍✈️ 🧑🏾‍✈️ 🧑🏿‍✈️
+GESTURES	👨‍✈️	man pilot	👨🏻‍✈️ 👨🏼‍✈️ 👨🏽‍✈️ 👨🏾‍✈️ 👨🏿‍✈️
+GESTURES	👩‍✈️	woman pilot	👩🏻‍✈️ 👩🏼‍✈️ 👩🏽‍✈️ 👩🏾‍✈️ 👩🏿‍✈️
+GESTURES	🧑‍🚀	astronaut 太空人 宇航员 火箭	🧑🏻‍🚀 🧑🏼‍🚀 🧑🏽‍🚀 🧑🏾‍🚀 🧑🏿‍🚀
+GESTURES	👨‍🚀	man astronaut	👨🏻‍🚀 👨🏼‍🚀 👨🏽‍🚀 👨🏾‍🚀 👨🏿‍🚀
+GESTURES	👩‍🚀	woman astronaut	👩🏻‍🚀 👩🏼‍🚀 👩🏽‍🚀 👩🏾‍🚀 👩🏿‍🚀
+GESTURES	🧑‍🚒	firefighter 消防员 消防員 消防車 消防车	🧑🏻‍🚒 🧑🏼‍🚒 🧑🏽‍🚒 🧑🏾‍🚒 🧑🏿‍🚒
+GESTURES	👨‍🚒	man firefighter	👨🏻‍🚒 👨🏼‍🚒 👨🏽‍🚒 👨🏾‍🚒 👨🏿‍🚒
+GESTURES	👩‍🚒	woman firefighter	👩🏻‍🚒 👩🏼‍🚒 👩🏽‍🚒 👩🏾‍🚒 👩🏿‍🚒
+GESTURES	👮	police officer 交警 传唤 公安 卧底 執法 巡邏 武警 法律 法警 罰單 臨檢 調查 警官 警察 警方 逮捕	👮🏻 👮🏼 👮🏽 👮🏾 👮🏿
+GESTURES	👮‍♂️	man police officer	👮🏻‍♂️ 👮🏼‍♂️ 👮🏽‍♂️ 👮🏾‍♂️ 👮🏿‍♂️
+GESTURES	👮‍♀️	woman police officer	👮🏻‍♀️ 👮🏼‍♀️ 👮🏽‍♀️ 👮🏾‍♀️ 👮🏿‍♀️
+GESTURES	🕵️	detective 侦探 偵探 特工 間諜 间谍 男	🕵🏻 🕵🏼 🕵🏽 🕵🏾 🕵🏿
+GESTURES	🕵️‍♂️	man detective	🕵🏻‍♂️ 🕵🏼‍♂️ 🕵🏽‍♂️ 🕵🏾‍♂️ 🕵🏿‍♂️
+GESTURES	🕵️‍♀️	woman detective	🕵🏻‍♀️ 🕵🏼‍♀️ 🕵🏽‍♀️ 🕵🏾‍♀️ 🕵🏿‍♀️
+GESTURES	💂	guard 伦敦 卫兵 卫士 守卫 憲兵 白金汉宫 白金漢宮 衛兵	💂🏻 💂🏼 💂🏽 💂🏾 💂🏿
+GESTURES	💂‍♂️	man guard	💂🏻‍♂️ 💂🏼‍♂️ 💂🏽‍♂️ 💂🏾‍♂️ 💂🏿‍♂️
+GESTURES	💂‍♀️	woman guard	💂🏻‍♀️ 💂🏼‍♀️ 💂🏽‍♀️ 💂🏾‍♀️ 💂🏿‍♀️
+GESTURES	🥷	ninja 侠客 刺客 士兵 忍者 战斗 戰爭 打斗 打鬥 技巧 武者 狡猾 隐藏 隐身 隱身	🥷🏻 🥷🏼 🥷🏽 🥷🏾 🥷🏿
+GESTURES	👷	construction worker 包工头 头盔 安全帽 工人 工地 建筑工人 建築工人 建造 改造 男人 維修 頭盔 工程师 建筑 搬砖	👷🏻 👷🏼 👷🏽 👷🏾 👷🏿
+GESTURES	👷‍♂️	man construction worker	👷🏻‍♂️ 👷🏼‍♂️ 👷🏽‍♂️ 👷🏾‍♂️ 👷🏿‍♂️
+GESTURES	👷‍♀️	woman construction worker	👷🏻‍♀️ 👷🏼‍♀️ 👷🏽‍♀️ 👷🏾‍♀️ 👷🏿‍♀️
+GESTURES	🫅	person with crown 君主 君威 国王 國王 戴王冠的人 戴皇冠的人 王冠 王后 王室 皇后 皇室 皇家 貴族 贵族	🫅🏻 🫅🏼 🫅🏽 🫅🏾 🫅🏿
+GESTURES	🤴	prince 王 王子 皇室 皇家	🤴🏻 🤴🏼 🤴🏽 🤴🏾 🤴🏿
+GESTURES	👸	princess 公主 后冠 皇冠 皇后 童話 童话	👸🏻 👸🏼 👸🏽 👸🏾 👸🏿
+GESTURES	👳	person wearing turban 头巾 戴头巾的人 戴頭巾的人 纏頭巾	👳🏻 👳🏼 👳🏽 👳🏾 👳🏿
+GESTURES	👳‍♂️	man wearing turban	👳🏻‍♂️ 👳🏼‍♂️ 👳🏽‍♂️ 👳🏾‍♂️ 👳🏿‍♂️
+GESTURES	👳‍♀️	woman wearing turban	👳🏻‍♀️ 👳🏼‍♀️ 👳🏽‍♀️ 👳🏾‍♀️ 👳🏿‍♀️
+GESTURES	👲	person with skullcap 員外 師爺 帽子 戴瓜皮帽的人 瓜皮帽	👲🏻 👲🏼 👲🏽 👲🏾 👲🏿
+GESTURES	🧕	woman with headscarf 包頭巾的女子 头巾 希贾布 带头饰的女人 戴头巾的女人 披肩頭紗 面紗 頭巾 頭巾女	🧕🏻 🧕🏼 🧕🏽 🧕🏾 🧕🏿
+GESTURES	🤵	person in tuxedo 新郎 燕尾服 穿燕尾服的人	🤵🏻 🤵🏼 🤵🏽 🤵🏾 🤵🏿
+GESTURES	🤵‍♂️	man in tuxedo	🤵🏻‍♂️ 🤵🏼‍♂️ 🤵🏽‍♂️ 🤵🏾‍♂️ 🤵🏿‍♂️
+GESTURES	🤵‍♀️	woman in tuxedo	🤵🏻‍♀️ 🤵🏼‍♀️ 🤵🏽‍♀️ 🤵🏾‍♀️ 🤵🏿‍♀️
+GESTURES	👰	person with veil 头纱 婚礼 戴头纱的人 戴头纱的新娘 披著頭紗的人 新娘 結婚 结婚 頭紗	👰🏻 👰🏼 👰🏽 👰🏾 👰🏿
+GESTURES	👰‍♂️	man with veil	👰🏻‍♂️ 👰🏼‍♂️ 👰🏽‍♂️ 👰🏾‍♂️ 👰🏿‍♂️
+GESTURES	👰‍♀️	woman with veil	👰🏻‍♀️ 👰🏼‍♀️ 👰🏽‍♀️ 👰🏾‍♀️ 👰🏿‍♀️
+GESTURES	🤰	pregnant woman 女人 孕妇 孕婦 怀孕 怀孕的女人 懷孕	🤰🏻 🤰🏼 🤰🏽 🤰🏾 🤰🏿
+GESTURES	🫃	pregnant man 充满 吃太飽的男人 吃撑 怀孕 怀孕的男人 懷孕 懷孕的男人 男子 肚子 腹部 膨脹 臃肿 臃腫	🫃🏻 🫃🏼 🫃🏽 🫃🏾 🫃🏿
+GESTURES	🫄	pregnant person 充满 吃太飽 吃撑 怀孕 怀孕的人 懷孕的人 肚子 腹部 膨脹 臃肿 臃腫	🫄🏻 🫄🏼 🫄🏽 🫄🏾 🫄🏿
+GESTURES	🤱	breast-feeding 乳房 哺乳 喂奶 婴儿 嬰兒 母乳喂养 育嬰 餵母奶	🤱🏻 🤱🏼 🤱🏽 🤱🏾 🤱🏿
+GESTURES	👩‍🍼	woman feeding baby	👩🏻‍🍼 👩🏼‍🍼 👩🏽‍🍼 👩🏾‍🍼 👩🏿‍🍼
+GESTURES	👨‍🍼	man feeding baby	👨🏻‍🍼 👨🏼‍🍼 👨🏽‍🍼 👨🏾‍🍼 👨🏿‍🍼
+GESTURES	🧑‍🍼	person feeding baby 保姆 哺乳 哺乳的人 哺育 喂养 婴儿 媽媽 嬰兒 宝宝 小北鼻 小寶貝 新生儿 新生兒 正在哺乳的人 爸爸 餵奶	🧑🏻‍🍼 🧑🏼‍🍼 🧑🏽‍🍼 🧑🏾‍🍼 🧑🏿‍🍼
+GESTURES	👼	baby angel 兒童 天使 小天使 儿童 孩子	👼🏻 👼🏼 👼🏽 👼🏾 👼🏿
+GESTURES	🎅	Santa Claus 圣诞 圣诞快乐 圣诞老人 圣诞节 爸爸 聖誕 聖誕快樂 聖誕老人 聖誕老公公 节日 santa claus	🎅🏻 🎅🏼 🎅🏽 🎅🏾 🎅🏿
+GESTURES	🤶	Mrs. Claus 圣诞 圣诞奶奶 圣诞节 媽媽 童話 聖誕節 聖誕老奶奶 节日	🤶🏻 🤶🏼 🤶🏽 🤶🏾 🤶🏿
+GESTURES	🧑‍🎄	Mx Claus 圣诞 圣诞人 圣诞帽 圣诞老人 圣诞老公公 節日 耶誕快樂 耶誕節 耶誕老人 聖誕 聖誕老人 节日	🧑🏻‍🎄 🧑🏼‍🎄 🧑🏽‍🎄 🧑🏾‍🎄 🧑🏿‍🎄
+GESTURES	🦸	superhero 女英雄 女超人 好人 正派 英雄 蝙蝠侠 超人 超級英雄 超级英雄 超能力	🦸🏻 🦸🏼 🦸🏽 🦸🏾 🦸🏿
+GESTURES	🦸‍♂️	man superhero	🦸🏻‍♂️ 🦸🏼‍♂️ 🦸🏽‍♂️ 🦸🏾‍♂️ 🦸🏿‍♂️
+GESTURES	🦸‍♀️	woman superhero	🦸🏻‍♀️ 🦸🏼‍♀️ 🦸🏽‍♀️ 🦸🏾‍♀️ 🦸🏿‍♀️
+GESTURES	🦹	supervillain 坏蛋 大反派 恶魔 惡棍 犯罪 罪犯 超級反派 超級惡棍 超级大坏蛋 超级恶棍 超能力 邪恶 邪惡	🦹🏻 🦹🏼 🦹🏽 🦹🏾 🦹🏿
+GESTURES	🦹‍♂️	man supervillain	🦹🏻‍♂️ 🦹🏼‍♂️ 🦹🏽‍♂️ 🦹🏾‍♂️ 🦹🏿‍♂️
+GESTURES	🦹‍♀️	woman supervillain	🦹🏻‍♀️ 🦹🏼‍♀️ 🦹🏽‍♀️ 🦹🏾‍♀️ 🦹🏿‍♀️
+GESTURES	🧙	mage 召唤 女巫 女魔术师 巫师 巫師 智者 法师 法术 男巫 男魔术师 著魔 魔咒 魔术师 魔術師	🧙🏻 🧙🏼 🧙🏽 🧙🏾 🧙🏿
+GESTURES	🧙‍♂️	man mage	🧙🏻‍♂️ 🧙🏼‍♂️ 🧙🏽‍♂️ 🧙🏾‍♂️ 🧙🏿‍♂️
+GESTURES	🧙‍♀️	woman mage	🧙🏻‍♀️ 🧙🏼‍♀️ 🧙🏽‍♀️ 🧙🏾‍♀️ 🧙🏿‍♀️
+GESTURES	🧚	fairy 仙女 仙子 童话 精灵 翅膀	🧚🏻 🧚🏼 🧚🏽 🧚🏾 🧚🏿
+GESTURES	🧚‍♂️	man fairy	🧚🏻‍♂️ 🧚🏼‍♂️ 🧚🏽‍♂️ 🧚🏾‍♂️ 🧚🏿‍♂️
+GESTURES	🧚‍♀️	woman fairy	🧚🏻‍♀️ 🧚🏼‍♀️ 🧚🏽‍♀️ 🧚🏾‍♀️ 🧚🏿‍♀️
+GESTURES	🧛	vampire 万圣节 不死族 利牙 吸血鬼 尖牙 恐怖 毒牙 牙齒 装扮服装 超自然	🧛🏻 🧛🏼 🧛🏽 🧛🏾 🧛🏿
+GESTURES	🧛‍♂️	man vampire	🧛🏻‍♂️ 🧛🏼‍♂️ 🧛🏽‍♂️ 🧛🏾‍♂️ 🧛🏿‍♂️
+GESTURES	🧛‍♀️	woman vampire	🧛🏻‍♀️ 🧛🏼‍♀️ 🧛🏽‍♀️ 🧛🏾‍♀️ 🧛🏿‍♀️
+GESTURES	🧜	merperson 三叉戟 人魚 人鱼 傳說 塞壬 女人鱼 民间传说 海中 海妖 海底 海洋生物 男人鱼 童話 童话 美人魚 美人鱼 龍宮	🧜🏻 🧜🏼 🧜🏽 🧜🏾 🧜🏿
+GESTURES	🧜‍♂️	merman	🧜🏻‍♂️ 🧜🏼‍♂️ 🧜🏽‍♂️ 🧜🏾‍♂️ 🧜🏿‍♂️
+GESTURES	🧜‍♀️	mermaid	🧜🏻‍♀️ 🧜🏼‍♀️ 🧜🏽‍♀️ 🧜🏾‍♀️ 🧜🏿‍♀️
+GESTURES	🧝	elf 勒苟拉斯 小精灵 小精靈 神秘 精灵 魔幻 魔戒風 魔法	🧝🏻 🧝🏼 🧝🏽 🧝🏾 🧝🏿
+GESTURES	🧝‍♂️	man elf	🧝🏻‍♂️ 🧝🏼‍♂️ 🧝🏽‍♂️ 🧝🏾‍♂️ 🧝🏿‍♂️
+GESTURES	🧝‍♀️	woman elf	🧝🏻‍♀️ 🧝🏼‍♀️ 🧝🏽‍♀️ 🧝🏾‍♀️ 🧝🏿‍♀️
+GESTURES	🧞	genie 傑尼 奇幻 妖怪 愿望 擦拭神灯 杰尼 灯神 神灵 神秘 神话 精灵 精靈 镇尼
+GESTURES	🧞‍♂️	man genie
+GESTURES	🧞‍♀️	woman genie
+GESTURES	🧟	zombie 万圣节 不死族 僵尸 半死不活 吓人 嚇人 殭屍 萬聖節 行尸走肉 行屍走肉
+GESTURES	🧟‍♂️	man zombie
+GESTURES	🧟‍♀️	woman zombie
+GESTURES	🧌	troll 山怪 巨人 怪兽 怪獸 穴居巨怪 網路白目
+GESTURES	🫈	hairy creature
+GESTURES	💆	person getting massage 享受按摩的人 做臉 头痛 按摩 放松 放鬆 水疗 沙龍 治疗 療程 缓解 美容 美容沙龙 舒爽 護膚 面部 頭痛 馬殺雞 紧张	💆🏻 💆🏼 💆🏽 💆🏾 💆🏿
+GESTURES	💆‍♂️	man getting massage	💆🏻‍♂️ 💆🏼‍♂️ 💆🏽‍♂️ 💆🏾‍♂️ 💆🏿‍♂️
+GESTURES	💆‍♀️	woman getting massage	💆🏻‍♀️ 💆🏼‍♀️ 💆🏽‍♀️ 💆🏾‍♀️ 💆🏿‍♀️
+GESTURES	💇	person getting haircut 剪头 剪頭髮 发型 沙龍 理发 理发师 理发的人 理髮 美发 美容 美容沙龙 美容院 美髮師 設計師 造型 造型师 髮型 髮廊	💇🏻 💇🏼 💇🏽 💇🏾 💇🏿
+GESTURES	💇‍♂️	man getting haircut	💇🏻‍♂️ 💇🏼‍♂️ 💇🏽‍♂️ 💇🏾‍♂️ 💇🏿‍♂️
+GESTURES	💇‍♀️	woman getting haircut	💇🏻‍♀️ 💇🏼‍♀️ 💇🏽‍♀️ 💇🏾‍♀️ 💇🏿‍♀️
+GESTURES	🚶	person walking 压马路 大搖大擺 徒步 散步 昂首阔步 步伐 男子走路 竞走 行人 行走的人 走路 路人 踏步 远足 闲逛	🚶🏻 🚶🏼 🚶🏽 🚶🏾 🚶🏿
+GESTURES	🚶‍♂️	man walking	🚶🏻‍♂️ 🚶🏼‍♂️ 🚶🏽‍♂️ 🚶🏾‍♂️ 🚶🏿‍♂️
+GESTURES	🚶‍♀️	woman walking	🚶🏻‍♀️ 🚶🏼‍♀️ 🚶🏽‍♀️ 🚶🏾‍♀️ 🚶🏿‍♀️
+GESTURES	🚶‍➡️	person walking facing right	🚶🏻‍➡️ 🚶🏼‍➡️ 🚶🏽‍➡️ 🚶🏾‍➡️ 🚶🏿‍➡️
+GESTURES	🚶‍♀️‍➡️	woman walking facing right	🚶🏻‍♀️‍➡️ 🚶🏼‍♀️‍➡️ 🚶🏽‍♀️‍➡️ 🚶🏾‍♀️‍➡️ 🚶🏿‍♀️‍➡️
+GESTURES	🚶‍♂️‍➡️	man walking facing right	🚶🏻‍♂️‍➡️ 🚶🏼‍♂️‍➡️ 🚶🏽‍♂️‍➡️ 🚶🏾‍♂️‍➡️ 🚶🏿‍♂️‍➡️
+GESTURES	🧍	person standing 站着 站着的人 站立 站立者 站著 站著的人	🧍🏻 🧍🏼 🧍🏽 🧍🏾 🧍🏿
+GESTURES	🧍‍♂️	man standing	🧍🏻‍♂️ 🧍🏼‍♂️ 🧍🏽‍♂️ 🧍🏾‍♂️ 🧍🏿‍♂️
+GESTURES	🧍‍♀️	woman standing	🧍🏻‍♀️ 🧍🏼‍♀️ 🧍🏽‍♀️ 🧍🏾‍♀️ 🧍🏿‍♀️
+GESTURES	🧎	person kneeling 下跪 下跪者 跪下 跪坐 跪著的人	🧎🏻 🧎🏼 🧎🏽 🧎🏾 🧎🏿
+GESTURES	🧎‍♂️	man kneeling	🧎🏻‍♂️ 🧎🏼‍♂️ 🧎🏽‍♂️ 🧎🏾‍♂️ 🧎🏿‍♂️
+GESTURES	🧎‍♀️	woman kneeling	🧎🏻‍♀️ 🧎🏼‍♀️ 🧎🏽‍♀️ 🧎🏾‍♀️ 🧎🏿‍♀️
+GESTURES	🧎‍➡️	person kneeling facing right	🧎🏻‍➡️ 🧎🏼‍➡️ 🧎🏽‍➡️ 🧎🏾‍➡️ 🧎🏿‍➡️
+GESTURES	🧎‍♀️‍➡️	woman kneeling facing right	🧎🏻‍♀️‍➡️ 🧎🏼‍♀️‍➡️ 🧎🏽‍♀️‍➡️ 🧎🏾‍♀️‍➡️ 🧎🏿‍♀️‍➡️
+GESTURES	🧎‍♂️‍➡️	man kneeling facing right	🧎🏻‍♂️‍➡️ 🧎🏼‍♂️‍➡️ 🧎🏽‍♂️‍➡️ 🧎🏾‍♂️‍➡️ 🧎🏿‍♂️‍➡️
+GESTURES	🧑‍🦯	person with white cane 拄盲杖的人 盲人	🧑🏻‍🦯 🧑🏼‍🦯 🧑🏽‍🦯 🧑🏾‍🦯 🧑🏿‍🦯
+GESTURES	🧑‍🦯‍➡️	person with white cane facing right	🧑🏻‍🦯‍➡️ 🧑🏼‍🦯‍➡️ 🧑🏽‍🦯‍➡️ 🧑🏾‍🦯‍➡️ 🧑🏿‍🦯‍➡️
+GESTURES	👨‍🦯	man with white cane	👨🏻‍🦯 👨🏼‍🦯 👨🏽‍🦯 👨🏾‍🦯 👨🏿‍🦯
+GESTURES	👨‍🦯‍➡️	man with white cane facing right	👨🏻‍🦯‍➡️ 👨🏼‍🦯‍➡️ 👨🏽‍🦯‍➡️ 👨🏾‍🦯‍➡️ 👨🏿‍🦯‍➡️
+GESTURES	👩‍🦯	woman with white cane	👩🏻‍🦯 👩🏼‍🦯 👩🏽‍🦯 👩🏾‍🦯 👩🏿‍🦯
+GESTURES	👩‍🦯‍➡️	woman with white cane facing right	👩🏻‍🦯‍➡️ 👩🏼‍🦯‍➡️ 👩🏽‍🦯‍➡️ 👩🏾‍🦯‍➡️ 👩🏿‍🦯‍➡️
+GESTURES	🧑‍🦼	person in motorized wheelchair 輪椅 轮椅	🧑🏻‍🦼 🧑🏼‍🦼 🧑🏽‍🦼 🧑🏾‍🦼 🧑🏿‍🦼
+GESTURES	🧑‍🦼‍➡️	person in motorized wheelchair facing right	🧑🏻‍🦼‍➡️ 🧑🏼‍🦼‍➡️ 🧑🏽‍🦼‍➡️ 🧑🏾‍🦼‍➡️ 🧑🏿‍🦼‍➡️
+GESTURES	👨‍🦼	man in motorized wheelchair	👨🏻‍🦼 👨🏼‍🦼 👨🏽‍🦼 👨🏾‍🦼 👨🏿‍🦼
+GESTURES	👨‍🦼‍➡️	man in motorized wheelchair facing right	👨🏻‍🦼‍➡️ 👨🏼‍🦼‍➡️ 👨🏽‍🦼‍➡️ 👨🏾‍🦼‍➡️ 👨🏿‍🦼‍➡️
+GESTURES	👩‍🦼	woman in motorized wheelchair	👩🏻‍🦼 👩🏼‍🦼 👩🏽‍🦼 👩🏾‍🦼 👩🏿‍🦼
+GESTURES	👩‍🦼‍➡️	woman in motorized wheelchair facing right	👩🏻‍🦼‍➡️ 👩🏼‍🦼‍➡️ 👩🏽‍🦼‍➡️ 👩🏾‍🦼‍➡️ 👩🏿‍🦼‍➡️
+GESTURES	🧑‍🦽	person in manual wheelchair 坐輪椅的人 輪椅 轮椅	🧑🏻‍🦽 🧑🏼‍🦽 🧑🏽‍🦽 🧑🏾‍🦽 🧑🏿‍🦽
+GESTURES	🧑‍🦽‍➡️	person in manual wheelchair facing right	🧑🏻‍🦽‍➡️ 🧑🏼‍🦽‍➡️ 🧑🏽‍🦽‍➡️ 🧑🏾‍🦽‍➡️ 🧑🏿‍🦽‍➡️
+GESTURES	👨‍🦽	man in manual wheelchair	👨🏻‍🦽 👨🏼‍🦽 👨🏽‍🦽 👨🏾‍🦽 👨🏿‍🦽
+GESTURES	👨‍🦽‍➡️	man in manual wheelchair facing right	👨🏻‍🦽‍➡️ 👨🏼‍🦽‍➡️ 👨🏽‍🦽‍➡️ 👨🏾‍🦽‍➡️ 👨🏿‍🦽‍➡️
+GESTURES	👩‍🦽	woman in manual wheelchair	👩🏻‍🦽 👩🏼‍🦽 👩🏽‍🦽 👩🏾‍🦽 👩🏿‍🦽
+GESTURES	👩‍🦽‍➡️	woman in manual wheelchair facing right	👩🏻‍🦽‍➡️ 👩🏼‍🦽‍➡️ 👩🏽‍🦽‍➡️ 👩🏾‍🦽‍➡️ 👩🏿‍🦽‍➡️
+GESTURES	🏃	person running 下班 匆忙 向前冲 奔跑 快跑 移動 赛跑 跑步 跑步者 跑者 跑路 跑過來 跑馬拉松 迟到 速度 遲到 闪人 马拉松	🏃🏻 🏃🏼 🏃🏽 🏃🏾 🏃🏿
+GESTURES	🏃‍♂️	man running	🏃🏻‍♂️ 🏃🏼‍♂️ 🏃🏽‍♂️ 🏃🏾‍♂️ 🏃🏿‍♂️
+GESTURES	🏃‍♀️	woman running	🏃🏻‍♀️ 🏃🏼‍♀️ 🏃🏽‍♀️ 🏃🏾‍♀️ 🏃🏿‍♀️
+GESTURES	🏃‍➡️	person running facing right	🏃🏻‍➡️ 🏃🏼‍➡️ 🏃🏽‍➡️ 🏃🏾‍➡️ 🏃🏿‍➡️
+GESTURES	🏃‍♀️‍➡️	woman running facing right	🏃🏻‍♀️‍➡️ 🏃🏼‍♀️‍➡️ 🏃🏽‍♀️‍➡️ 🏃🏾‍♀️‍➡️ 🏃🏿‍♀️‍➡️
+GESTURES	🏃‍♂️‍➡️	man running facing right	🏃🏻‍♂️‍➡️ 🏃🏼‍♂️‍➡️ 🏃🏽‍♂️‍➡️ 🏃🏾‍♂️‍➡️ 🏃🏿‍♂️‍➡️
+GESTURES	🧑‍🩰	ballet dancer	🧑🏻‍🩰 🧑🏼‍🩰 🧑🏽‍🩰 🧑🏾‍🩰 🧑🏿‍🩰
+GESTURES	💃	woman dancing 优雅 佛拉门戈 佛羅明哥 女人 女舞者 探戈 舞者 萨尔萨舞 跳舞 跳舞去 跳舞的女人	💃🏻 💃🏼 💃🏽 💃🏾 💃🏿
+GESTURES	🕺	man dancing 佛拉门戈 佛朗明哥舞 去跳舞 探戈 男人 男人跳著舞 男舞者 舞者 莎莎舞 跳舞 跳舞的男人	🕺🏻 🕺🏼 🕺🏽 🕺🏾 🕺🏿
+GESTURES	🕴️	person in suit levitating 商务 正装 穿著正式 穿西裝的人 西装革履 西装革履的人 西裝	🕴🏻 🕴🏼 🕴🏽 🕴🏾 🕴🏿
+GESTURES	👯	people with bunny ears 兔女郎 兔子服 兔耳 兔耳朵 双人舞 双胞胎 同好 戴兔耳朵的人 死黨 永远的好朋友 派对 灵魂伴侣 聚会 舞者 走趴 跳舞 閨蜜 闺蜜 雙胞胎 高衩	👯🏻 👯🏼 👯🏽 👯🏾 👯🏿 🧑🏻‍🐰‍🧑🏼 🧑🏻‍🐰‍🧑🏽 🧑🏻‍🐰‍🧑🏾 🧑🏻‍🐰‍🧑🏿 🧑🏼‍🐰‍🧑🏻 🧑🏼‍🐰‍🧑🏽 🧑🏼‍🐰‍🧑🏾 🧑🏼‍🐰‍🧑🏿 🧑🏽‍🐰‍🧑🏻 🧑🏽‍🐰‍🧑🏼 🧑🏽‍🐰‍🧑🏾 🧑🏽‍🐰‍🧑🏿 🧑🏾‍🐰‍🧑🏻 🧑🏾‍🐰‍🧑🏼 🧑🏾‍🐰‍🧑🏽 🧑🏾‍🐰‍🧑🏿 🧑🏿‍🐰‍🧑🏻 🧑🏿‍🐰‍🧑🏼 🧑🏿‍🐰‍🧑🏽 🧑🏿‍🐰‍🧑🏾
+GESTURES	👯‍♂️	men with bunny ears	👯🏻‍♂️ 👯🏼‍♂️ 👯🏽‍♂️ 👯🏾‍♂️ 👯🏿‍♂️ 👨🏻‍🐰‍👨🏼 👨🏻‍🐰‍👨🏽 👨🏻‍🐰‍👨🏾 👨🏻‍🐰‍👨🏿 👨🏼‍🐰‍👨🏻 👨🏼‍🐰‍👨🏽 👨🏼‍🐰‍👨🏾 👨🏼‍🐰‍👨🏿 👨🏽‍🐰‍👨🏻 👨🏽‍🐰‍👨🏼 👨🏽‍🐰‍👨🏾 👨🏽‍🐰‍👨🏿 👨🏾‍🐰‍👨🏻 👨🏾‍🐰‍👨🏼 👨🏾‍🐰‍👨🏽 👨🏾‍🐰‍👨🏿 👨🏿‍🐰‍👨🏻 👨🏿‍🐰‍👨🏼 👨🏿‍🐰‍👨🏽 👨🏿‍🐰‍👨🏾
+GESTURES	👯‍♀️	women with bunny ears	👯🏻‍♀️ 👯🏼‍♀️ 👯🏽‍♀️ 👯🏾‍♀️ 👯🏿‍♀️ 👩🏻‍🐰‍👩🏼 👩🏻‍🐰‍👩🏽 👩🏻‍🐰‍👩🏾 👩🏻‍🐰‍👩🏿 👩🏼‍🐰‍👩🏻 👩🏼‍🐰‍👩🏽 👩🏼‍🐰‍👩🏾 👩🏼‍🐰‍👩🏿 👩🏽‍🐰‍👩🏻 👩🏽‍🐰‍👩🏼 👩🏽‍🐰‍👩🏾 👩🏽‍🐰‍👩🏿 👩🏾‍🐰‍👩🏻 👩🏾‍🐰‍👩🏼 👩🏾‍🐰‍👩🏽 👩🏾‍🐰‍👩🏿 👩🏿‍🐰‍👩🏻 👩🏿‍🐰‍👩🏼 👩🏿‍🐰‍👩🏽 👩🏿‍🐰‍👩🏾
+GESTURES	🧖	person in steamy room 做蒸氣浴的人 土耳其浴 在桑拿间的人 放松 桑拿 桑拿浴 蒸房 蒸房里的人 蒸气漫溢 蒸汽浴	🧖🏻 🧖🏼 🧖🏽 🧖🏾 🧖🏿
+GESTURES	🧖‍♂️	man in steamy room	🧖🏻‍♂️ 🧖🏼‍♂️ 🧖🏽‍♂️ 🧖🏾‍♂️ 🧖🏿‍♂️
+GESTURES	🧖‍♀️	woman in steamy room	🧖🏻‍♀️ 🧖🏼‍♀️ 🧖🏽‍♀️ 🧖🏾‍♀️ 🧖🏿‍♀️
+GESTURES	🧗	person climbing 向上爬的人 攀岩 攀岩的人 攀岩者 攀爬 攀爬的人 登山 登山者	🧗🏻 🧗🏼 🧗🏽 🧗🏾 🧗🏿
+GESTURES	🧗‍♂️	man climbing	🧗🏻‍♂️ 🧗🏼‍♂️ 🧗🏽‍♂️ 🧗🏾‍♂️ 🧗🏿‍♂️
+GESTURES	🧗‍♀️	woman climbing	🧗🏻‍♀️ 🧗🏼‍♀️ 🧗🏽‍♀️ 🧗🏾‍♀️ 🧗🏿‍♀️
+GESTURES	🤺	person fencing 体育 击剑 击剑选手 剑 擊劍 西洋劍
+GESTURES	🏇	horse racing 三冠 賽馬 赛马 赛马骑师 騎馬 马 骑师 骑马	🏇🏻 🏇🏼 🏇🏽 🏇🏾 🏇🏿
+GESTURES	⛷️	skier 滑雪 滑雪的人 滑雪者 雪
+GESTURES	🏂	snowboarder 单板 单板滑雪 滑雪 滑雪板 雪	🏂🏻 🏂🏼 🏂🏽 🏂🏾 🏂🏿
+GESTURES	🏌️	person golfing 小白球 小鸟球 打高尔夫的人 打高爾夫 推杆进球 揮桿 球 球座 球穴区 球童 進洞 高尔夫 高爾夫 高爾夫練習場	🏌🏻 🏌🏼 🏌🏽 🏌🏾 🏌🏿
+GESTURES	🏌️‍♂️	man golfing	🏌🏻‍♂️ 🏌🏼‍♂️ 🏌🏽‍♂️ 🏌🏾‍♂️ 🏌🏿‍♂️
+GESTURES	🏌️‍♀️	woman golfing	🏌🏻‍♀️ 🏌🏼‍♀️ 🏌🏽‍♀️ 🏌🏾‍♀️ 🏌🏿‍♀️
+GESTURES	🏄	person surfing 冲浪 冲浪的人 冲浪者 水上運動 波浪 海上运动 海洋 涌浪 网上冲浪 衝浪 衝浪板 衝浪者 運動	🏄🏻 🏄🏼 🏄🏽 🏄🏾 🏄🏿
+GESTURES	🏄‍♂️	man surfing	🏄🏻‍♂️ 🏄🏼‍♂️ 🏄🏽‍♂️ 🏄🏾‍♂️ 🏄🏿‍♂️
+GESTURES	🏄‍♀️	woman surfing	🏄🏻‍♀️ 🏄🏼‍♀️ 🏄🏽‍♀️ 🏄🏾‍♀️ 🏄🏿‍♀️
+GESTURES	🚣	person rowing boat 划桨 划船 划船运动 划艇 小船 木筏 泛舟湖上 独木舟 碧潭 船槳 钓鱼	🚣🏻 🚣🏼 🚣🏽 🚣🏾 🚣🏿
+GESTURES	🚣‍♂️	man rowing boat	🚣🏻‍♂️ 🚣🏼‍♂️ 🚣🏽‍♂️ 🚣🏾‍♂️ 🚣🏿‍♂️
+GESTURES	🚣‍♀️	woman rowing boat	🚣🏻‍♀️ 🚣🏼‍♀️ 🚣🏽‍♀️ 🚣🏾‍♀️ 🚣🏿‍♀️
+GESTURES	🏊	person swimming 划水 泳者 游泳 游泳的人 游泳者 游泳選手 自由式 自由泳 運動 鐵人三項 铁人三项 运动	🏊🏻 🏊🏼 🏊🏽 🏊🏾 🏊🏿
+GESTURES	🏊‍♂️	man swimming	🏊🏻‍♂️ 🏊🏼‍♂️ 🏊🏽‍♂️ 🏊🏾‍♂️ 🏊🏿‍♂️
+GESTURES	🏊‍♀️	woman swimming	🏊🏻‍♀️ 🏊🏼‍♀️ 🏊🏽‍♀️ 🏊🏾‍♀️ 🏊🏿‍♀️
+GESTURES	⛹️	person bouncing ball 体育 全网无阻 打球 比賽 玩球 球 篮球 篮球运动员 籃球 罚球 罰球 运球 運動員 運球 選手 锦标赛	⛹🏻 ⛹🏼 ⛹🏽 ⛹🏾 ⛹🏿
+GESTURES	⛹️‍♂️	man bouncing ball	⛹🏻‍♂️ ⛹🏼‍♂️ ⛹🏽‍♂️ ⛹🏾‍♂️ ⛹🏿‍♂️
+GESTURES	⛹️‍♀️	woman bouncing ball	⛹🏻‍♀️ ⛹🏼‍♀️ ⛹🏽‍♀️ ⛹🏾‍♀️ ⛹🏿‍♀️
+GESTURES	🏋️	person lifting weights 举重 举重的人 举重运动员 举铁 健美者 健身 力量举重 杠铃 槓片 槓鈴 硬拉 舉重 训练 重訓 重量訓練 运动	🏋🏻 🏋🏼 🏋🏽 🏋🏾 🏋🏿
+GESTURES	🏋️‍♂️	man lifting weights	🏋🏻‍♂️ 🏋🏼‍♂️ 🏋🏽‍♂️ 🏋🏾‍♂️ 🏋🏿‍♂️
+GESTURES	🏋️‍♀️	woman lifting weights	🏋🏻‍♀️ 🏋🏼‍♀️ 🏋🏽‍♀️ 🏋🏾‍♀️ 🏋🏿‍♀️
+GESTURES	🚴	person biking 单车 單車 脚踏车 腳踏車 自由車 自行車 自行車騎士 自行车 自行车赛 自行车骑士 鐵馬 騎登山車 騎自行車 騎車 骑单车 骑脚踏车者 骑自行车 骑自行车的人 骑自行车者 运动	🚴🏻 🚴🏼 🚴🏽 🚴🏾 🚴🏿
+GESTURES	🚴‍♂️	man biking	🚴🏻‍♂️ 🚴🏼‍♂️ 🚴🏽‍♂️ 🚴🏾‍♂️ 🚴🏿‍♂️
+GESTURES	🚴‍♀️	woman biking	🚴🏻‍♀️ 🚴🏼‍♀️ 🚴🏽‍♀️ 🚴🏾‍♀️ 🚴🏿‍♀️
+GESTURES	🚵	person mountain biking 体育竞技 单车 單車 山地自行车 山地车 山地骑行的人 登山車 腳踏車 自行車 自行車騎士 自行车 鐵馬 騎登山車 騎自行車 騎車 骑山地车 骑山地车的人 骑自行车 骑自行车者	🚵🏻 🚵🏼 🚵🏽 🚵🏾 🚵🏿
+GESTURES	🚵‍♂️	man mountain biking	🚵🏻‍♂️ 🚵🏼‍♂️ 🚵🏽‍♂️ 🚵🏾‍♂️ 🚵🏿‍♂️
+GESTURES	🚵‍♀️	woman mountain biking	🚵🏻‍♀️ 🚵🏼‍♀️ 🚵🏽‍♀️ 🚵🏾‍♀️ 🚵🏿‍♀️
+GESTURES	🤸	person cartwheeling 体操 体育 侧手翻 倒立 側翻 兴奋 杂技 活泼 活潑 筋斗 翻筋斗 興奮 跟斗 運動員 體操	🤸🏻 🤸🏼 🤸🏽 🤸🏾 🤸🏿
+GESTURES	🤸‍♂️	man cartwheeling	🤸🏻‍♂️ 🤸🏼‍♂️ 🤸🏽‍♂️ 🤸🏾‍♂️ 🤸🏿‍♂️
+GESTURES	🤸‍♀️	woman cartwheeling	🤸🏻‍♀️ 🤸🏼‍♀️ 🤸🏽‍♀️ 🤸🏾‍♀️ 🤸🏿‍♀️
+GESTURES	🤼	people wrestling 單挑 对决 打架 拼了 搏斗 搏鬥 摔角 摔角手 摔跤 摔跤比赛 摔跤选手 擂台争霸 比賽 競賽 角力 運動員 釘孤枝	🤼🏻 🤼🏼 🤼🏽 🤼🏾 🤼🏿 🧑🏻‍🫯‍🧑🏼 🧑🏻‍🫯‍🧑🏽 🧑🏻‍🫯‍🧑🏾 🧑🏻‍🫯‍🧑🏿 🧑🏼‍🫯‍🧑🏻 🧑🏼‍🫯‍🧑🏽 🧑🏼‍🫯‍🧑🏾 🧑🏼‍🫯‍🧑🏿 🧑🏽‍🫯‍🧑🏻 🧑🏽‍🫯‍🧑🏼 🧑🏽‍🫯‍🧑🏾 🧑🏽‍🫯‍🧑🏿 🧑🏾‍🫯‍🧑🏻 🧑🏾‍🫯‍🧑🏼 🧑🏾‍🫯‍🧑🏽 🧑🏾‍🫯‍🧑🏿 🧑🏿‍🫯‍🧑🏻 🧑🏿‍🫯‍🧑🏼 🧑🏿‍🫯‍🧑🏽 🧑🏿‍🫯‍🧑🏾
+GESTURES	🤼‍♂️	men wrestling	🤼🏻‍♂️ 🤼🏼‍♂️ 🤼🏽‍♂️ 🤼🏾‍♂️ 🤼🏿‍♂️ 👨🏻‍🫯‍👨🏼 👨🏻‍🫯‍👨🏽 👨🏻‍🫯‍👨🏾 👨🏻‍🫯‍👨🏿 👨🏼‍🫯‍👨🏻 👨🏼‍🫯‍👨🏽 👨🏼‍🫯‍👨🏾 👨🏼‍🫯‍👨🏿 👨🏽‍🫯‍👨🏻 👨🏽‍🫯‍👨🏼 👨🏽‍🫯‍👨🏾 👨🏽‍🫯‍👨🏿 👨🏾‍🫯‍👨🏻 👨🏾‍🫯‍👨🏼 👨🏾‍🫯‍👨🏽 👨🏾‍🫯‍👨🏿 👨🏿‍🫯‍👨🏻 👨🏿‍🫯‍👨🏼 👨🏿‍🫯‍👨🏽 👨🏿‍🫯‍👨🏾
+GESTURES	🤼‍♀️	women wrestling	🤼🏻‍♀️ 🤼🏼‍♀️ 🤼🏽‍♀️ 🤼🏾‍♀️ 🤼🏿‍♀️ 👩🏻‍🫯‍👩🏼 👩🏻‍🫯‍👩🏽 👩🏻‍🫯‍👩🏾 👩🏻‍🫯‍👩🏿 👩🏼‍🫯‍👩🏻 👩🏼‍🫯‍👩🏽 👩🏼‍🫯‍👩🏾 👩🏼‍🫯‍👩🏿 👩🏽‍🫯‍👩🏻 👩🏽‍🫯‍👩🏼 👩🏽‍🫯‍👩🏾 👩🏽‍🫯‍👩🏿 👩🏾‍🫯‍👩🏻 👩🏾‍🫯‍👩🏼 👩🏾‍🫯‍👩🏽 👩🏾‍🫯‍👩🏿 👩🏿‍🫯‍👩🏻 👩🏿‍🫯‍👩🏼 👩🏿‍🫯‍👩🏽 👩🏿‍🫯‍👩🏾
+GESTURES	🤽	person playing water polo 水上 水上足球 水上运动 水球 水球運動 游泳 马可波罗游戏	🤽🏻 🤽🏼 🤽🏽 🤽🏾 🤽🏿
+GESTURES	🤽‍♂️	man playing water polo	🤽🏻‍♂️ 🤽🏼‍♂️ 🤽🏽‍♂️ 🤽🏾‍♂️ 🤽🏿‍♂️
+GESTURES	🤽‍♀️	woman playing water polo	🤽🏻‍♀️ 🤽🏼‍♀️ 🤽🏽‍♀️ 🤽🏾‍♀️ 🤽🏿‍♀️
+GESTURES	🤾	person playing handball 丟球 手球 投擲 投球 接球 犯规投球 球 球類 高球	🤾🏻 🤾🏼 🤾🏽 🤾🏾 🤾🏿
+GESTURES	🤾‍♂️	man playing handball	🤾🏻‍♂️ 🤾🏼‍♂️ 🤾🏽‍♂️ 🤾🏾‍♂️ 🤾🏿‍♂️
+GESTURES	🤾‍♀️	woman playing handball	🤾🏻‍♀️ 🤾🏼‍♀️ 🤾🏽‍♀️ 🤾🏾‍♀️ 🤾🏿‍♀️
+GESTURES	🤹	person juggling 一心多用 多才多藝 平衡 平衡感 平衡艺术 技藝 抛接 抛接杂耍 抛接球 操纵 杂技 杂耍 特技 表演 雜耍	🤹🏻 🤹🏼 🤹🏽 🤹🏾 🤹🏿
+GESTURES	🤹‍♂️	man juggling	🤹🏻‍♂️ 🤹🏼‍♂️ 🤹🏽‍♂️ 🤹🏾‍♂️ 🤹🏿‍♂️
+GESTURES	🤹‍♀️	woman juggling	🤹🏻‍♀️ 🤹🏼‍♀️ 🤹🏽‍♀️ 🤹🏾‍♀️ 🤹🏿‍♀️
+GESTURES	🧘	person in lotus position 冥想 打坐 放鬆 沉思 瑜伽 瑜珈 盘腿的人 盘腿而坐 盤坐 盤腿 莲花坐的人 蓮花座 靜坐 放松 禅	🧘🏻 🧘🏼 🧘🏽 🧘🏾 🧘🏿
+GESTURES	🧘‍♂️	man in lotus position	🧘🏻‍♂️ 🧘🏼‍♂️ 🧘🏽‍♂️ 🧘🏾‍♂️ 🧘🏿‍♂️
+GESTURES	🧘‍♀️	woman in lotus position	🧘🏻‍♀️ 🧘🏼‍♀️ 🧘🏽‍♀️ 🧘🏾‍♀️ 🧘🏿‍♀️
+GESTURES	🛀	person taking bath 洗澡 洗澡的人 浴盆 浴缸 澡盆 盆浴	🛀🏻 🛀🏼 🛀🏽 🛀🏾 🛀🏿
+GESTURES	🛌	person in bed 入睡 夜裡 夜里 宾馆 打瞌睡 摆烂 擺爛 旅館 睡眠時 睡覺 睡觉 要睡著了 躺在床上的人 晚安 酒店	🛌🏻 🛌🏼 🛌🏽 🛌🏾 🛌🏿
+GESTURES	🧑‍🤝‍🧑	people holding hands 握手 牵手	🧑🏻‍🤝‍🧑🏻 🧑🏻‍🤝‍🧑🏼 🧑🏻‍🤝‍🧑🏽 🧑🏻‍🤝‍🧑🏾 🧑🏻‍🤝‍🧑🏿 🧑🏼‍🤝‍🧑🏻 🧑🏼‍🤝‍🧑🏼 🧑🏼‍🤝‍🧑🏽 🧑🏼‍🤝‍🧑🏾 🧑🏼‍🤝‍🧑🏿 🧑🏽‍🤝‍🧑🏻 🧑🏽‍🤝‍🧑🏼 🧑🏽‍🤝‍🧑🏽 🧑🏽‍🤝‍🧑🏾 🧑🏽‍🤝‍🧑🏿 🧑🏾‍🤝‍🧑🏻 🧑🏾‍🤝‍🧑🏼 🧑🏾‍🤝‍🧑🏽 🧑🏾‍🤝‍🧑🏾 🧑🏾‍🤝‍🧑🏿 🧑🏿‍🤝‍🧑🏻 🧑🏿‍🤝‍🧑🏼 🧑🏿‍🤝‍🧑🏽 🧑🏿‍🤝‍🧑🏾 🧑🏿‍🤝‍🧑🏿
+GESTURES	👭	women holding hands 两个女人 兩個女人 女兒 女朋友 好朋友 姐妹 姐妹淘 手拉手 握手 牵手	👭🏻 👩🏻‍🤝‍👩🏼 👩🏻‍🤝‍👩🏽 👩🏻‍🤝‍👩🏾 👩🏻‍🤝‍👩🏿 👩🏼‍🤝‍👩🏻 👭🏼 👩🏼‍🤝‍👩🏽 👩🏼‍🤝‍👩🏾 👩🏼‍🤝‍👩🏿 👩🏽‍🤝‍👩🏻 👩🏽‍🤝‍👩🏼 👭🏽 👩🏽‍🤝‍👩🏾 👩🏽‍🤝‍👩🏿 👩🏾‍🤝‍👩🏻 👩🏾‍🤝‍👩🏼 👩🏾‍🤝‍👩🏽 👭🏾 👩🏾‍🤝‍👩🏿 👩🏿‍🤝‍👩🏻 👩🏿‍🤝‍👩🏼 👩🏿‍🤝‍👩🏽 👩🏿‍🤝‍👩🏾 👭🏿
+GESTURES	👫	woman and man holding hands 一男一女 情侣 手拉手 相恋 相戀 約會 調情 握手 牵手	👫🏻 👩🏻‍🤝‍👨🏼 👩🏻‍🤝‍👨🏽 👩🏻‍🤝‍👨🏾 👩🏻‍🤝‍👨🏿 👩🏼‍🤝‍👨🏻 👫🏼 👩🏼‍🤝‍👨🏽 👩🏼‍🤝‍👨🏾 👩🏼‍🤝‍👨🏿 👩🏽‍🤝‍👨🏻 👩🏽‍🤝‍👨🏼 👫🏽 👩🏽‍🤝‍👨🏾 👩🏽‍🤝‍👨🏿 👩🏾‍🤝‍👨🏻 👩🏾‍🤝‍👨🏼 👩🏾‍🤝‍👨🏽 👫🏾 👩🏾‍🤝‍👨🏿 👩🏿‍🤝‍👨🏻 👩🏿‍🤝‍👨🏼 👩🏿‍🤝‍👨🏽 👩🏿‍🤝‍👨🏾 👫🏿
+GESTURES	👬	men holding hands 两个男人 兩個男人 双子座 手拉手 雙胞胎 黄道十二宫 握手 牵手	👬🏻 👨🏻‍🤝‍👨🏼 👨🏻‍🤝‍👨🏽 👨🏻‍🤝‍👨🏾 👨🏻‍🤝‍👨🏿 👨🏼‍🤝‍👨🏻 👬🏼 👨🏼‍🤝‍👨🏽 👨🏼‍🤝‍👨🏾 👨🏼‍🤝‍👨🏿 👨🏽‍🤝‍👨🏻 👨🏽‍🤝‍👨🏼 👬🏽 👨🏽‍🤝‍👨🏾 👨🏽‍🤝‍👨🏿 👨🏾‍🤝‍👨🏻 👨🏾‍🤝‍👨🏼 👨🏾‍🤝‍👨🏽 👬🏾 👨🏾‍🤝‍👨🏿 👨🏿‍🤝‍👨🏻 👨🏿‍🤝‍👨🏼 👨🏿‍🤝‍👨🏽 👨🏿‍🤝‍👨🏾 👬🏿
+GESTURES	💏	kiss 亲吻 女朋友 宝贝 寶貝 情侣 愛情 接吻 男朋友 約會 约会	💏🏻 💏🏼 💏🏽 💏🏾 💏🏿 🧑🏻‍❤️‍💋‍🧑🏼 🧑🏻‍❤️‍💋‍🧑🏽 🧑🏻‍❤️‍💋‍🧑🏾 🧑🏻‍❤️‍💋‍🧑🏿 🧑🏼‍❤️‍💋‍🧑🏻 🧑🏼‍❤️‍💋‍🧑🏽 🧑🏼‍❤️‍💋‍🧑🏾 🧑🏼‍❤️‍💋‍🧑🏿 🧑🏽‍❤️‍💋‍🧑🏻 🧑🏽‍❤️‍💋‍🧑🏼 🧑🏽‍❤️‍💋‍🧑🏾 🧑🏽‍❤️‍💋‍🧑🏿 🧑🏾‍❤️‍💋‍🧑🏻 🧑🏾‍❤️‍💋‍🧑🏼 🧑🏾‍❤️‍💋‍🧑🏽 🧑🏾‍❤️‍💋‍🧑🏿 🧑🏿‍❤️‍💋‍🧑🏻 🧑🏿‍❤️‍💋‍🧑🏼 🧑🏿‍❤️‍💋‍🧑🏽 🧑🏿‍❤️‍💋‍🧑🏾
+GESTURES	👩‍❤️‍💋‍👨	kiss: woman, man 亲吻 接吻	👩🏻‍❤️‍💋‍👨🏻 👩🏻‍❤️‍💋‍👨🏼 👩🏻‍❤️‍💋‍👨🏽 👩🏻‍❤️‍💋‍👨🏾 👩🏻‍❤️‍💋‍👨🏿 👩🏼‍❤️‍💋‍👨🏻 👩🏼‍❤️‍💋‍👨🏼 👩🏼‍❤️‍💋‍👨🏽 👩🏼‍❤️‍💋‍👨🏾 👩🏼‍❤️‍💋‍👨🏿 👩🏽‍❤️‍💋‍👨🏻 👩🏽‍❤️‍💋‍👨🏼 👩🏽‍❤️‍💋‍👨🏽 👩🏽‍❤️‍💋‍👨🏾 👩🏽‍❤️‍💋‍👨🏿 👩🏾‍❤️‍💋‍👨🏻 👩🏾‍❤️‍💋‍👨🏼 👩🏾‍❤️‍💋‍👨🏽 👩🏾‍❤️‍💋‍👨🏾 👩🏾‍❤️‍💋‍👨🏿 👩🏿‍❤️‍💋‍👨🏻 👩🏿‍❤️‍💋‍👨🏼 👩🏿‍❤️‍💋‍👨🏽 👩🏿‍❤️‍💋‍👨🏾 👩🏿‍❤️‍💋‍👨🏿
+GESTURES	👨‍❤️‍💋‍👨	kiss: man, man 亲吻 接吻	👨🏻‍❤️‍💋‍👨🏻 👨🏻‍❤️‍💋‍👨🏼 👨🏻‍❤️‍💋‍👨🏽 👨🏻‍❤️‍💋‍👨🏾 👨🏻‍❤️‍💋‍👨🏿 👨🏼‍❤️‍💋‍👨🏻 👨🏼‍❤️‍💋‍👨🏼 👨🏼‍❤️‍💋‍👨🏽 👨🏼‍❤️‍💋‍👨🏾 👨🏼‍❤️‍💋‍👨🏿 👨🏽‍❤️‍💋‍👨🏻 👨🏽‍❤️‍💋‍👨🏼 👨🏽‍❤️‍💋‍👨🏽 👨🏽‍❤️‍💋‍👨🏾 👨🏽‍❤️‍💋‍👨🏿 👨🏾‍❤️‍💋‍👨🏻 👨🏾‍❤️‍💋‍👨🏼 👨🏾‍❤️‍💋‍👨🏽 👨🏾‍❤️‍💋‍👨🏾 👨🏾‍❤️‍💋‍👨🏿 👨🏿‍❤️‍💋‍👨🏻 👨🏿‍❤️‍💋‍👨🏼 👨🏿‍❤️‍💋‍👨🏽 👨🏿‍❤️‍💋‍👨🏾 👨🏿‍❤️‍💋‍👨🏿
+GESTURES	👩‍❤️‍💋‍👩	kiss: woman, woman 亲吻 接吻	👩🏻‍❤️‍💋‍👩🏻 👩🏻‍❤️‍💋‍👩🏼 👩🏻‍❤️‍💋‍👩🏽 👩🏻‍❤️‍💋‍👩🏾 👩🏻‍❤️‍💋‍👩🏿 👩🏼‍❤️‍💋‍👩🏻 👩🏼‍❤️‍💋‍👩🏼 👩🏼‍❤️‍💋‍👩🏽 👩🏼‍❤️‍💋‍👩🏾 👩🏼‍❤️‍💋‍👩🏿 👩🏽‍❤️‍💋‍👩🏻 👩🏽‍❤️‍💋‍👩🏼 👩🏽‍❤️‍💋‍👩🏽 👩🏽‍❤️‍💋‍👩🏾 👩🏽‍❤️‍💋‍👩🏿 👩🏾‍❤️‍💋‍👩🏻 👩🏾‍❤️‍💋‍👩🏼 👩🏾‍❤️‍💋‍👩🏽 👩🏾‍❤️‍💋‍👩🏾 👩🏾‍❤️‍💋‍👩🏿 👩🏿‍❤️‍💋‍👩🏻 👩🏿‍❤️‍💋‍👩🏼 👩🏿‍❤️‍💋‍👩🏽 👩🏿‍❤️‍💋‍👩🏾 👩🏿‍❤️‍💋‍👩🏿
+GESTURES	💑	couple with heart 一對 恋爱 情侣 男女 相愛 约会 伴侣 浪漫 红心	💑🏻 💑🏼 💑🏽 💑🏾 💑🏿 🧑🏻‍❤️‍🧑🏼 🧑🏻‍❤️‍🧑🏽 🧑🏻‍❤️‍🧑🏾 🧑🏻‍❤️‍🧑🏿 🧑🏼‍❤️‍🧑🏻 🧑🏼‍❤️‍🧑🏽 🧑🏼‍❤️‍🧑🏾 🧑🏼‍❤️‍🧑🏿 🧑🏽‍❤️‍🧑🏻 🧑🏽‍❤️‍🧑🏼 🧑🏽‍❤️‍🧑🏾 🧑🏽‍❤️‍🧑🏿 🧑🏾‍❤️‍🧑🏻 🧑🏾‍❤️‍🧑🏼 🧑🏾‍❤️‍🧑🏽 🧑🏾‍❤️‍🧑🏿 🧑🏿‍❤️‍🧑🏻 🧑🏿‍❤️‍🧑🏼 🧑🏿‍❤️‍🧑🏽 🧑🏿‍❤️‍🧑🏾
+GESTURES	👩‍❤️‍👨	couple with heart: woman, man 情侣 伴侣	👩🏻‍❤️‍👨🏻 👩🏻‍❤️‍👨🏼 👩🏻‍❤️‍👨🏽 👩🏻‍❤️‍👨🏾 👩🏻‍❤️‍👨🏿 👩🏼‍❤️‍👨🏻 👩🏼‍❤️‍👨🏼 👩🏼‍❤️‍👨🏽 👩🏼‍❤️‍👨🏾 👩🏼‍❤️‍👨🏿 👩🏽‍❤️‍👨🏻 👩🏽‍❤️‍👨🏼 👩🏽‍❤️‍👨🏽 👩🏽‍❤️‍👨🏾 👩🏽‍❤️‍👨🏿 👩🏾‍❤️‍👨🏻 👩🏾‍❤️‍👨🏼 👩🏾‍❤️‍👨🏽 👩🏾‍❤️‍👨🏾 👩🏾‍❤️‍👨🏿 👩🏿‍❤️‍👨🏻 👩🏿‍❤️‍👨🏼 👩🏿‍❤️‍👨🏽 👩🏿‍❤️‍👨🏾 👩🏿‍❤️‍👨🏿
+GESTURES	👨‍❤️‍👨	couple with heart: man, man 情侣 伴侣	👨🏻‍❤️‍👨🏻 👨🏻‍❤️‍👨🏼 👨🏻‍❤️‍👨🏽 👨🏻‍❤️‍👨🏾 👨🏻‍❤️‍👨🏿 👨🏼‍❤️‍👨🏻 👨🏼‍❤️‍👨🏼 👨🏼‍❤️‍👨🏽 👨🏼‍❤️‍👨🏾 👨🏼‍❤️‍👨🏿 👨🏽‍❤️‍👨🏻 👨🏽‍❤️‍👨🏼 👨🏽‍❤️‍👨🏽 👨🏽‍❤️‍👨🏾 👨🏽‍❤️‍👨🏿 👨🏾‍❤️‍👨🏻 👨🏾‍❤️‍👨🏼 👨🏾‍❤️‍👨🏽 👨🏾‍❤️‍👨🏾 👨🏾‍❤️‍👨🏿 👨🏿‍❤️‍👨🏻 👨🏿‍❤️‍👨🏼 👨🏿‍❤️‍👨🏽 👨🏿‍❤️‍👨🏾 👨🏿‍❤️‍👨🏿
+GESTURES	👩‍❤️‍👩	couple with heart: woman, woman 情侣 伴侣	👩🏻‍❤️‍👩🏻 👩🏻‍❤️‍👩🏼 👩🏻‍❤️‍👩🏽 👩🏻‍❤️‍👩🏾 👩🏻‍❤️‍👩🏿 👩🏼‍❤️‍👩🏻 👩🏼‍❤️‍👩🏼 👩🏼‍❤️‍👩🏽 👩🏼‍❤️‍👩🏾 👩🏼‍❤️‍👩🏿 👩🏽‍❤️‍👩🏻 👩🏽‍❤️‍👩🏼 👩🏽‍❤️‍👩🏽 👩🏽‍❤️‍👩🏾 👩🏽‍❤️‍👩🏿 👩🏾‍❤️‍👩🏻 👩🏾‍❤️‍👩🏼 👩🏾‍❤️‍👩🏽 👩🏾‍❤️‍👩🏾 👩🏾‍❤️‍👩🏿 👩🏿‍❤️‍👩🏻 👩🏿‍❤️‍👩🏼 👩🏿‍❤️‍👩🏽 👩🏿‍❤️‍👩🏾 👩🏿‍❤️‍👩🏿
+GESTURES	👨‍👩‍👦	family: man, woman, boy 家庭 家人
+GESTURES	👨‍👩‍👧	family: man, woman, girl 家庭 家人
+GESTURES	👨‍👩‍👧‍👦	family: man, woman, girl, boy 家庭 家人
+GESTURES	👨‍👩‍👦‍👦	family: man, woman, boy, boy 家庭 家人
+GESTURES	👨‍👩‍👧‍👧	family: man, woman, girl, girl 家庭 家人
+GESTURES	👨‍👨‍👦	family: man, boy 家庭 家人
+GESTURES	👨‍👨‍👧	family: man, girl 家庭 家人
+GESTURES	👨‍👨‍👧‍👦	family: man, girl, boy 家庭 家人
+GESTURES	👨‍👨‍👦‍👦	family: man, boy, boy 家庭 家人
+GESTURES	👨‍👨‍👧‍👧	family: man, girl, girl 家庭 家人
+GESTURES	👩‍👩‍👦	family: woman, boy 家庭 家人
+GESTURES	👩‍👩‍👧	family: woman, girl 家庭 家人
+GESTURES	👩‍👩‍👧‍👦	family: woman, girl, boy 家庭 家人
+GESTURES	👩‍👩‍👦‍👦	family: woman, boy, boy 家庭 家人
+GESTURES	👩‍👩‍👧‍👧	family: woman, girl, girl 家庭 家人
+GESTURES	👨‍👦	family: man, boy 家庭 家人
+GESTURES	👨‍👦‍👦	family: man, boy, boy 家庭 家人
+GESTURES	👨‍👧	family: man, girl 家庭 家人
+GESTURES	👨‍👧‍👦	family: man, girl, boy 家庭 家人
+GESTURES	👨‍👧‍👧	family: man, girl, girl 家庭 家人
+GESTURES	👩‍👦	family: woman, boy 家庭 家人
+GESTURES	👩‍👦‍👦	family: woman, boy, boy 家庭 家人
+GESTURES	👩‍👧	family: woman, girl 家庭 家人
+GESTURES	👩‍👧‍👦	family: woman, girl, boy 家庭 家人
+GESTURES	👩‍👧‍👧	family: woman, girl, girl 家庭 家人
+GESTURES	🗣️	speaking head 剪影 开会 說話 說話的人影 讲话 说话 说话头 開會
+GESTURES	👤	bust in silhouette 人像 剪影 半身 半身像 神秘 肖像剪影 陰影
+GESTURES	👥	busts in silhouette 剪影 半身 半身像 双人像 每個人 雙人肖像剪影
+GESTURES	🫂	people hugging 人的拥抱 友情 友谊 告别 安慰 您好 抱抱 拥抱 掰掰 擁抱 擁抱的人 貼貼 贴贴 道別 再见 感谢 爱
+GESTURES	👪	family 亲子 家庭 父母和儿子 親子 家人
+GESTURES	🧑‍🧑‍🧒	family: adult, child 家庭 家人
+GESTURES	🧑‍🧑‍🧒‍🧒	family: adult, child, child 家庭 家人
+GESTURES	🧑‍🧒	family: adult, child 一孩 单亲 单亲一孩家庭 家庭 家人
+GESTURES	🧑‍🧒‍🧒	family: adult, child, child 家庭 家人
+GESTURES	👣	footprints 在路上 脚印 腳印 裸足 赤脚 赤腳 足跡 足迹
+GESTURES	🫆	fingerprint
+ANIMALS_NATURE	🐵	monkey face 猴 猴头 猴子 猴子頭 动物
+ANIMALS_NATURE	🐒	monkey 猴 猴子 香蕉
+ANIMALS_NATURE	🦍	gorilla 大猩猩 猩猩
+ANIMALS_NATURE	🦧	orangutan 人猿 猩猩 猴 红毛猩猩
+ANIMALS_NATURE	🐶	dog face 保命 宠物 寵物 小狗 汪星人 狗 狗头 狗狗 狗脸 狗臉 狗頭 脸
+ANIMALS_NATURE	🐕	dog 小狗 汪星人 狗 狗头 狗狗 狗頭 动物 宠物
+ANIMALS_NATURE	🦮	guide dog 导盲犬 導盲 導盲犬 指引 盲人 視障
+ANIMALS_NATURE	🐕‍🦺	service dog 工作犬 服务 服务犬 服務 服務犬 輔助 辅助
+ANIMALS_NATURE	🐩	poodle 卷毛狗 捲毛狗 毛茸茸 貴賓犬 貴賓狗 贵宾犬 狗
+ANIMALS_NATURE	🐺	wolf 狼 狼头 狼面 头 脸
+ANIMALS_NATURE	🦊	fox 狐狸 狐狸的脸 动物 头 脸
+ANIMALS_NATURE	🦝	raccoon 好奇 浣熊 淘气 淘氣 狡猾 动物
+ANIMALS_NATURE	🐱	cat face 可爱 宠物 小猫 猫 猫咪 猫脸 貓 貓咪 貓頭 脸
+ANIMALS_NATURE	🐈	cat 小猫 小貓 猫 猫咪 貓 貓咪 宠物
+ANIMALS_NATURE	🐈‍⬛	black cat 不吉利 不幸 喵星人 猫科 萬聖節 黑猫 黑色 黑貓
+ANIMALS_NATURE	🦁	lion 狮子 狮子头 狮子座 獅子 獅子座 脸 黄道十二宫
+ANIMALS_NATURE	🐯	tiger face 巧虎 森林之王 老虎 老虎头 老虎頭 虎 虎面 脸
+ANIMALS_NATURE	🐅	tiger 动物园 掠食動物 老虎 虎
+ANIMALS_NATURE	🐆	leopard 猎豹 花豹 豹子
+ANIMALS_NATURE	🐴	horse face 盛装舞步 盛裝馬術 馬術 馬頭 马 马头
+ANIMALS_NATURE	🫎	moose 哺乳动物 哺乳動物 駝鹿 驼鹿 鹿角 麋鹿
+ANIMALS_NATURE	🫏	donkey 倔强 傻子 哺乳动物 哺乳動物 固执的 白癡 笨蛋 頑固 驢子 驴子 骡子
+ANIMALS_NATURE	🐎	horse 比赛 賽馬 赛马 馬術 马 骑马
+ANIMALS_NATURE	🦄	unicorn 独角兽 独角兽头 獨角獸 头 脸
+ANIMALS_NATURE	🦓	zebra 斑馬 斑马 条纹 條紋
+ANIMALS_NATURE	🦌	deer 鹿 动物
+ANIMALS_NATURE	🦬	bison 大野牛 欧洲野牛 水牛 牦牛 牧群 畜群 野牛
+ANIMALS_NATURE	🐮	cow face 乳牛 奶牛 奶牛头 母牛 牛 牛头 牛批 牛逼 牛頭 脸
+ANIMALS_NATURE	🐂	ox 公牛 牛 金牛座
+ANIMALS_NATURE	🐃	water buffalo 水牛
+ANIMALS_NATURE	🐄	cow 乳牛 奶牛
+ANIMALS_NATURE	🐷	pig face 八戒 猪 猪头 豬 豬頭 脸
+ANIMALS_NATURE	🐖	pig 培根 猪 猪肉 豬 豬肉
+ANIMALS_NATURE	🐗	boar 野猪 野豬 动物 猪
+ANIMALS_NATURE	🐽	pig nose 猪鼻子 豬鼻子 鼻子
+ANIMALS_NATURE	🐏	ram 公羊 白羊座 羊 雄性
+ANIMALS_NATURE	🐑	ewe 母羊 毛茸茸 綿羊 绵羊 羊 羊毛 雌性 咩
+ANIMALS_NATURE	🐐	goat 山羊 摩羯座 羊 黄道十二宫
+ANIMALS_NATURE	🐪	camel 单峰 单峰驼 單峰駱駝 駱駝 驼峰 骆驼 沙漠
+ANIMALS_NATURE	🐫	two-hump camel 双峰 双峰骆驼 沙漠 雙峰駱駝 雙蜂駱駝 駱駝 骆驼
+ANIMALS_NATURE	🦙	llama 原驼 小羊駝 小羊驼 无峰驼 羊毛 羊駝 羊駝毛 羊驼 美洲鸵 美野生羊駝 骆马 动物
+ANIMALS_NATURE	🦒	giraffe 斑点 長頸鹿 长颈鹿
+ANIMALS_NATURE	🐘	elephant 大象 象 动物
+ANIMALS_NATURE	🦣	mammoth 大型 巨大 有绒毛的 毛象 灭绝 猛犸 猛犸象 猛瑪象 絕種 象牙 長毛象 长毛象 长牙
+ANIMALS_NATURE	🦏	rhinoceros 犀牛 动物
+ANIMALS_NATURE	🦛	hippopotamus 河馬 河马 动物
+ANIMALS_NATURE	🐭	mouse face 老鼠头 老鼠頭 耗子 鼠
+ANIMALS_NATURE	🐁	mouse 小老鼠 老鼠 耗子
+ANIMALS_NATURE	🐀	rat 老鼠 耗子
+ANIMALS_NATURE	🐹	hamster 仓鼠 仓鼠头 倉鼠 啮齿 寵物鼠 头 宠物 脸
+ANIMALS_NATURE	🐰	rabbit face 兔 兔子 兔子头 兔子臉 兔子頭 兔宝宝 宠物
+ANIMALS_NATURE	🐇	rabbit 兔 兔子 动物
+ANIMALS_NATURE	🐿️	chipmunk 松鼠 花栗鼠 金花鼠
+ANIMALS_NATURE	🦫	beaver 大板牙 母畜 水壩 海狸
+ANIMALS_NATURE	🦔	hedgehog 刺猬 刺蝟 多刺
+ANIMALS_NATURE	🦇	bat 吸血 吸血鬼 蝙蝠
+ANIMALS_NATURE	🐻	bear 低吼 灰熊 熊 熊头 熊脸 熊面 头 脸
+ANIMALS_NATURE	🐻‍❄️	polar bear 北极 北极熊 北極熊 極地 熊 白色
+ANIMALS_NATURE	🐨	koala 有袋类动物 树袋熊 澳大利亚 無尾熊 考拉 动物
+ANIMALS_NATURE	🐼	panda 熊猫 熊猫脸 熊貓 猫熊 猫熊脸 胖达 貓熊 头 脸
+ANIMALS_NATURE	🦥	sloth 懶散 树懒 樹懶 爬树 迟缓 慢 懒
+ANIMALS_NATURE	🦦	otter 好玩 捕鱼 水獭 水獺 爱开玩笑 釣魚 动物 獭 鼬
+ANIMALS_NATURE	🦨	skunk 臭鼬
+ANIMALS_NATURE	🦘	kangaroo 小袋鼠 有袋動物 有袋目 有袋目动物 有袋类动物 澳洲 袋鼠 跳跃 动物 跳
+ANIMALS_NATURE	🦡	badger 打扰 糾纏 纠缠 蜜獾
+ANIMALS_NATURE	🐾	paw prints 動物腳印 爪印 爪子 足跡 足迹
+ANIMALS_NATURE	🦃	turkey 感恩節 感恩节 火雞 火鸡
+ANIMALS_NATURE	🐔	chicken 鸡 动物
+ANIMALS_NATURE	🐓	rooster 公雞 公鸡 鸡 动物
+ANIMALS_NATURE	🐣	hatching chick 孵化 小雞破蛋 小鸡 小鸡破壳 破壳
+ANIMALS_NATURE	🐤	baby chick 小雞 小雞的臉 小鸡 鸡
+ANIMALS_NATURE	🐥	front-facing baby chick 小雞 小鸡 正面小雞 正面朝向的小鸡 front facing
+ANIMALS_NATURE	🐦	bird 鳥類學 鸟 鸟类学 动物
+ANIMALS_NATURE	🐧	penguin 企鵝 企鹅 南极 南极洲 南極
+ANIMALS_NATURE	🕊️	dove 和平 和平象征 和平鴿 飛鳥 飞翔 鴿子 鸟 鸽子 鸽
+ANIMALS_NATURE	🦅	eagle 老鷹 老鹰 鸟 鹰
+ANIMALS_NATURE	🦆	duck 冲鸭 加油鸭 衝鴨 鴨子 鸭 鸭子 鸟
+ANIMALS_NATURE	🦢	swan 丑小鸭 天鵝 天鹅 小天鵝 小天鹅 醜小鴨 动物 鸟
+ANIMALS_NATURE	🦉	owl 失眠 智慧 有智慧 熬夜 猫头鹰 睿智 貓頭應 貓頭鷹 鸟
+ANIMALS_NATURE	🦤	dodo 巨鳥 模里西斯 渡渡鳥 渡渡鸟 灭绝 絕種
+ANIMALS_NATURE	🪶	feather 羽毛
+ANIMALS_NATURE	🦩	flamingo 华丽 火烈鸟 热带 熱帶 紅鶴 红鹳 艳丽 鮮豔
+ANIMALS_NATURE	🦚	peacock 卖弄 孔雀 孔雀開屏 招摇 色彩缤纷 賣弄 雌孔雀 驕傲 骄傲
+ANIMALS_NATURE	🦜	parrot 剽窃 模仿 海盜 說話 講話 说话 鸚鵡 鹦鹉 鸟
+ANIMALS_NATURE	🪽	wing 升天 天使 天使的 天堂的 神話 神话 翅膀 翱翔 飛翔 飛行 飞翔 飞行
+ANIMALS_NATURE	🐦‍⬛	black bird 乌鸦 渡鴉 渡鸦 烏鴉 白嘴鴉 秃鼻乌鸦 老鸦 鸦叫声 鸦科 黑色的鸟 黑鳥
+ANIMALS_NATURE	🪿	goose 傻瓜 呆子 嘎嘎叫声 家禽 愚蠢 糊塗 雄鹅 飛禽 鵝叫聲 鸣叫 鸭子 鸭群 鹅 鹅群
+ANIMALS_NATURE	🐦‍🔥	phoenix 不朽 不死 不死鸟 东山再起 凤凰 凤凰传奇 幻兽 榮耀 浴火重生 火鳥 火鸟 灵魂转世 燃燒 神奇动物 轉變 重生 重获新生 鳳凰
+ANIMALS_NATURE	🐸	frog 蛙 青蛙 青蛙头 动物 头 脸
+ANIMALS_NATURE	🐊	crocodile 鱷魚 鳄鱼
+ANIMALS_NATURE	🐢	turtle 乌龟 海龟 烏龜 陆龟 龟
+ANIMALS_NATURE	🦎	lizard 爬行动物 爬行動物 蜥蜴
+ANIMALS_NATURE	🐍	snake 持票人 狡猾的人 蛇 蛇夫座 青蛇 黄道十二宫
+ANIMALS_NATURE	🐲	dragon face 神話故事 神话 龍頭 龙 龙头
+ANIMALS_NATURE	🐉	dragon 中國龍 权力的游戏 權力遊戲 龙
+ANIMALS_NATURE	🦕	sauropod 万龙属 恐龍 恐龙 梁龍 梁龙 腕龙 蜥腳類恐龍 蜥蜴类 長頸巨龍 雷龍 雷龙
+ANIMALS_NATURE	🦖	T-Rex 恐龍 恐龙 暴龍 暴龙 暴龙君主 雷克斯暴龍 霸王龍 霸王龙 rex
+ANIMALS_NATURE	🐳	spouting whale 喷水 喷水的鲸 噴水 鯨魚 鯨魚噴水 鲸
+ANIMALS_NATURE	🐋	whale 藍鯨 鲸鱼
+ANIMALS_NATURE	🐬	dolphin 海豚 鸭脚板
+ANIMALS_NATURE	🫍	orca
+ANIMALS_NATURE	🦭	seal 海洋 海狮 海獅 海豹 动物
+ANIMALS_NATURE	🐟	fish 划水 双鱼座 摸魚 摸鱼 星座 錦鯉 锦鲤 雙魚座 鱼 黄道十二宫
+ANIMALS_NATURE	🐠	tropical fish 热带 热带鱼 熱帶魚 鱼
+ANIMALS_NATURE	🐡	blowfish 河豚 鱼
+ANIMALS_NATURE	🦈	shark 鯊魚 鲨 鲨鱼 鱼
+ANIMALS_NATURE	🐙	octopus 八爪 八爪魚 章魚 章鱼 鱼
+ANIMALS_NATURE	🐚	spiral shell 海螺 螺旋 螺旋貝殼 貝殼
+ANIMALS_NATURE	🪸	coral 气候变化 氣候變遷 珊瑚 珊瑚礁 礁石
+ANIMALS_NATURE	🪼	jellyfish 刺毛 发光 哎哟 好痛 无脊椎动物 有刺动物 果冻 果凍 果醬 水族馆 水母 浮游生物 海洋生物 海生 海蜇 灼痛感 無脊椎動物 蜇人 触手 針刺
+ANIMALS_NATURE	🦀	crab 巨蟹座 紅蟳 螃蟹 蟹 黄道十二宫
+ANIMALS_NATURE	🦞	lobster 浓汤 海鮮 海鮮濃湯 海鲜 濃湯 紅龍蝦 红龙虾 贝类浓汤 龍蝦 龙虾 钳 鳌
+ANIMALS_NATURE	🦐	shrimp 甲壳 甲殼 虾 蝦子 贝类水产 食物
+ANIMALS_NATURE	🦑	squid 乌贼 墨鱼 軟體動物 软体动物 魷魚 鱿鱼 食物
+ANIMALS_NATURE	🦪	oyster 海鲜 潛水 牡蛎 牡蠣 珍珠 生蚝
+ANIMALS_NATURE	🐌	snail 花园 蜗牛 蝸牛 食用蜗牛 鼻涕虫 动物 自然
+ANIMALS_NATURE	🦋	butterfly 昆蟲 美丽 蝴蝶 昆虫 漂亮
+ANIMALS_NATURE	🫌	monarch butterfly
+ANIMALS_NATURE	🐛	bug 昆虫 毛毛虫 毛毛蟲 毛虫 毛蟲
+ANIMALS_NATURE	🐜	ant 昆虫 花园 蚂蚁 螞蟻 动物
+ANIMALS_NATURE	🐝	honeybee 勤劳 昆虫 春天 蜂 蜂蜜 蜜蜂
+ANIMALS_NATURE	🪲	beetle 甲虫 甲蟲 虫子 金龜子
+ANIMALS_NATURE	🐞	lady beetle 昆蟲 瓢虫 瓢蟲 昆虫 母
+ANIMALS_NATURE	🦗	cricket 直翅目 蚱蜢 蛐蛐 蟋蟀 蟲子
+ANIMALS_NATURE	🪳	cockroach 害虫 小強 小强 虫子 蟑螂
+ANIMALS_NATURE	🕷️	spider 蜘蛛 昆虫
+ANIMALS_NATURE	🕸️	spider web 網狀 蛛網 蛛网 蜘蛛 蜘蛛網 蜘蛛网
+ANIMALS_NATURE	🦂	scorpion 天蝎宫 天蝎座 天蠍座 蝎子 蠍子 黄道十二宫
+ANIMALS_NATURE	🦟	mosquito 发热 疟疾 疾病 病毒 瘧疾 蚊子 蟲咬 蟲子
+ANIMALS_NATURE	🪰	fly 害虫 昆蟲 疾病 腐烂 腐爛 舌蠅 苍蝇 蒼蠅 虫子 馬蠅
+ANIMALS_NATURE	🪱	worm 寄生虫 寄生蟲 环节动物 環節動物 蚯蚓 蠕虫 蠕蟲
+ANIMALS_NATURE	🦠	microbe 变形虫 微生物 濾過性病毒 病毒 科学 細菌 细菌 阿米巴
+ANIMALS_NATURE	💐	bouquet 周年纪念 罗曼史 花束 週年 鮮花 鲜花 生日
+ANIMALS_NATURE	🌸	cherry blossom 撒花 樱花 櫻花 漂亮 花
+ANIMALS_NATURE	💮	white flower 白花
+ANIMALS_NATURE	🪷	lotus 佛教 印度教 寧靜 平和 平靜 幽静 恬静 純潔 纯洁 花朵 莲花 蓮花 越南 花
+ANIMALS_NATURE	🏵️	rosette 光荣花 圆形花饰 玫瑰花圖案 花圈 花朵
+ANIMALS_NATURE	🌹	rose 优雅 浪漫 玫瑰 紅玫瑰 红玫瑰 花
+ANIMALS_NATURE	🥀	wilted flower 凋谢 凋零 枯萎 枯萎的花 枯萎花朵 花
+ANIMALS_NATURE	🌺	hibiscus 木槿 芙蓉 植物 花
+ANIMALS_NATURE	🌻	sunflower 向日葵 太阳花 太阳 花
+ANIMALS_NATURE	🌼	blossom 开花 蒲公英 開花 花
+ANIMALS_NATURE	🌷	tulip 开花 花 郁金香 鬱金香
+ANIMALS_NATURE	🪻	hyacinth 春天 灌木 矢車菊 矢车菊 紫丁香 紫罗兰 紫色 羽扇豆 花朵 蓝帽花 薰衣草 金魚藻 金鱼草 靛蓝 風信子 风信子 魯冰花
+ANIMALS_NATURE	🌱	seedling 发芽 幼苗 發芽 芽 苗
+ANIMALS_NATURE	🪴	potted plant 培育 室內植物 房子 枯燥 生長 生长 盆景 盆栽 盆栽植物 花盆 裝飾 觀賞 植物
+ANIMALS_NATURE	🌲	evergreen tree 圣诞树 常青树 常青樹 松树 松樹 树 聖誕樹
+ANIMALS_NATURE	🌳	deciduous tree 树 落叶 落叶树 落叶植物 落葉樹
+ANIMALS_NATURE	🌴	palm tree 树 棕榈 棕榈树 棕櫚樹 热带 熱帶
+ANIMALS_NATURE	🌵	cactus 乾旱 仙人掌 多肉植物 干旱 沙漠 植物
+ANIMALS_NATURE	🌾	sheaf of rice 水稻 稻子 穀物 粮食 谷物 稻 米
+ANIMALS_NATURE	🌿	herb 草药 草藥 药草 葉子 香草
+ANIMALS_NATURE	☘️	shamrock 三叶草 三葉草 愛爾蘭 爱尔兰 苜蓿 草 酢浆草
+ANIMALS_NATURE	🍀	four leaf clover 四叶草 四葉草 好运 好運 幸运 幸運草 愛爾蘭 爱尔兰的 錦鯉 锦鲤
+ANIMALS_NATURE	🍁	maple leaf 枫叶 树叶 楓葉 秋叶 紅葉 落叶 落葉
+ANIMALS_NATURE	🍂	fallen leaf 枯葉 秋葉 落叶 落葉 叶 秋
+ANIMALS_NATURE	🍃	leaf fluttering in wind 叶子 树叶 随风飘舞 風吹葉落 风吹叶落
+ANIMALS_NATURE	🪹	empty nest 树枝 樹枝 空巢 筑巢 築巢 鳥巢 鸟巢
+ANIMALS_NATURE	🪺	nest with eggs 有蛋的巢 树枝 樹枝 筑巢 築巢 蛋 鳥巢 鸟巢 鸟蛋
+ANIMALS_NATURE	🍄	mushroom 毒蕈 真菌 蕈類 蘑菇 香菇
+ANIMALS_NATURE	🪾	leafless tree
+FOOD_DRINK	🍇	grapes 葡萄 水果
+FOOD_DRINK	🍈	melon 哈密瓜 瓜 甜瓜 蜜瓜 香瓜 水果
+FOOD_DRINK	🍉	watermelon 吃瓜 围观 圍觀 西瓜 水果
+FOOD_DRINK	🍊	tangerine 柑桔 柑橘 桔子 橘子 油桃 水果 维他命 C
+FOOD_DRINK	🍋	lemon 柑橘 柠檬 檸檬 水果 酸
+FOOD_DRINK	🍋‍🟩	lime 柑橘属 柑橘類 橘属 檸檬 清爽 绿色 莫吉托 萊姆 调味汁 酸味酒精饮料 酸橙 酸橙派 酸爽 雞尾酒 青柠
+FOOD_DRINK	🍌	banana 香蕉 水果 钾
+FOOD_DRINK	🍍	pineapple 熱帶水果 菠萝 鳳梨 水果 热带
+FOOD_DRINK	🥭	mango 熱帶 芒果 水果 热带 食物
+FOOD_DRINK	🍎	red apple 健康 紅蘋果 红苹果 苹果 蘋果 水果 熟 红 食物
+FOOD_DRINK	🍏	green apple 苹果 蘋果 青苹果 青蘋果 水果 青
+FOOD_DRINK	🍐	pear 梨 梨子 水果
+FOOD_DRINK	🍑	peach 桃 桃子 水果
+FOOD_DRINK	🍒	cherries 樱桃 櫻桃 水果
+FOOD_DRINK	🍓	strawberry 浆果 草莓 水果
+FOOD_DRINK	🫐	blueberries 浆果 漿果 莓果 蓝莓 藍莓 越桔 水果 食物
+FOOD_DRINK	🥝	kiwi fruit 奇异果 奇異果 猕猴桃 水果 食物
+FOOD_DRINK	🍅	tomato 番茄 蔬果 西红柿 水果 蔬菜
+FOOD_DRINK	🫒	olive 橄榄 橄欖
+FOOD_DRINK	🥥	coconut 棕榈 棕櫚 椰子 菠萝椰子兰姆酒
+FOOD_DRINK	🥑	avocado 牛油果 酪梨 鳄梨 黄油果 水果 食物
+FOOD_DRINK	🍆	eggplant 茄子 蔬菜
+FOOD_DRINK	🥔	potato 土豆 根莖類 馬鈴薯 马铃薯 蔬菜 食物
+FOOD_DRINK	🥕	carrot 根莖類 紅蘿蔔 胡萝卜 胡蘿蔔 蔬菜 食物
+FOOD_DRINK	🌽	ear of corn 农作物 包谷 玉米 苞米
+FOOD_DRINK	🌶️	hot pepper 红辣椒 辣椒 辣
+FOOD_DRINK	🫑	bell pepper 灯笼椒 甜椒 辣椒 青椒
+FOOD_DRINK	🥒	cucumber 小黃瓜 泡菜 腌菜 黃瓜 黄瓜 蔬菜 食物
+FOOD_DRINK	🫝	pickle
+FOOD_DRINK	🥬	leafy green 卷心菜 圆白菜 小白菜 沙拉 甘蓝 甘藍菜 生菜 綠色葉菜 綠葉蔬菜 绿叶蔬菜 羽衣甘蓝 羽衣甘藍 色拉 莴苣 萵苣 高麗菜
+FOOD_DRINK	🥦	broccoli 甘蓝 綠花椰菜 花椰菜 西兰花 西蘭花 野生卷心菜 青花菜
+FOOD_DRINK	🧄	garlic 佐料 大蒜 蒜头 調味 調味料 调味 蒜
+FOOD_DRINK	🧅	onion 佐料 洋葱 洋蔥 調味 調味料 调味
+FOOD_DRINK	🥜	peanuts 坚果 堅果 花生 蔬菜 食物
+FOOD_DRINK	🫘	beans 腰子 豆子 豆类 豆類
+FOOD_DRINK	🌰	chestnut 杏仁 栗子
+FOOD_DRINK	🫚	ginger root 健康 啤酒 天然 根汁啤酒 根茎 草药 調味品 辛辣 香料
+FOOD_DRINK	🫛	pea pod 大豆 毛豆 素食者 豆子 豆类 豆茎 豆荚 豆莢 豆類 豌豆 豌豆荚 豌豆莢 黄豆
+FOOD_DRINK	🍄‍🟫	brown mushroom 披萨配料 拖沓 无聊 松露 棕色蕈菇 素食 素食主义者 菌类 蕈類 蘑菇 褐色蘑菇 褐菇 香菇
+FOOD_DRINK	🫜	root vegetable
+FOOD_DRINK	🍞	bread 一条面包 全穀物 全麦面包 吐司 小麦 淀粉 烤面包 谷类 醣類 面包 餐厅 麵包 食物
+FOOD_DRINK	🥐	croissant 可頌 新月形面包 法式 牛角面包 牛角麵包 羊角面包 面包 麵包 食物
+FOOD_DRINK	🥖	baguette bread 法國麵包 法式 法式长条面包 法式长棍面包 面包 麵包 食物
+FOOD_DRINK	🫓	flatbread 印度南餅 圆盘状烤饼 圓麵餅 扁面包 扁麵包 玉米饼 玉米麵包 皮塔饼 糕餅 薄脆饼 薄麵包 面饼 麵餅
+FOOD_DRINK	🥨	pretzel 弯曲 彎曲 扭曲食品 椒盐卷饼 椒鹽卷餅 椒鹽捲餅 盘绕 盤繞 糾結 缠绕 蝴蝶餅 错综复杂
+FOOD_DRINK	🥯	bagel 奶酪酱 烘烤食品 硬面包圈 硬麵包圈 貝果 贝果 面包圈
+FOOD_DRINK	🥞	pancakes 烙饼 煎餅 煎饼 薄煎饼 薄餅 薄饼 鬆餅 食物
+FOOD_DRINK	🧇	waffle 华夫饼 松饼 格子饼 格子鬆餅 楓糖 点心 無法決定 猶豫不決 窝夫饼 鬆餅 烤 甜点
+FOOD_DRINK	🧀	cheese wedge 乳酪 奶酪 芝士 起司 起士
+FOOD_DRINK	🍖	meat on bone 带骨的肉 帶骨肉 排骨 烧烤 燒烤 肉 骨
+FOOD_DRINK	🍗	poultry leg 加雞腿 加鸡腿 家禽 家禽的腿 帶骨肉 火鸡 炸雞 炸鸡 雞腿 鸡肉 鸡腿 饿 骨
+FOOD_DRINK	🥩	cut of meat 排骨 牛扒 牛排 猪排 紅肉 红肉 羊排 肉块 肉排 肉片 肉類 豬排 肉
+FOOD_DRINK	🥓	bacon 培根 烟肉 熏肉 肉類 背肯 肉 食物
+FOOD_DRINK	🍔	hamburger 汉堡 汉堡包 漢堡 漢堡包 速食 餓了 吃 食物 饿
+FOOD_DRINK	🍟	french fries 快餐 汉堡 油炸 漢堡 炸薯條 薯条 薯條 速食 食物
+FOOD_DRINK	🍕	pizza 一片比萨 披萨 披薩 比萨 比萨饼 義大利辣肉腸 起司 起士披薩 辣味香肠 食物 饿
+FOOD_DRINK	🌭	hot dog 热狗 熱狗 熱狗堡 香肠 香腸
+FOOD_DRINK	🥪	sandwich 三明治 面包
+FOOD_DRINK	🌮	taco 卷饼 墨西哥 墨西哥卷饼 墨西哥夾餅 墨西哥玉米卷 夾餅 玉米卷饼
+FOOD_DRINK	🌯	burrito 卷饼 墨西哥 墨西哥卷饼 墨西哥捲餅 捲餅 玉米煎饼 墨西哥玉米煎饼
+FOOD_DRINK	🫔	tamale 墨西哥粽 墨西哥粽子 墨西哥饼 巴西粽 捲餅 玉米粉蒸肉 粽子
+FOOD_DRINK	🥙	stuffed flatbread 大饼 夹心 夹心饼 沙拉三明治 炸豆丸子 烤肉串 肉夹馍 薄捲餅
+FOOD_DRINK	🧆	falafel 中东蔬菜球 油炸鷹嘴豆餅 油炸鹰嘴豆饼 炸豆丸子 肉丸 雪蓮子 鷹嘴豆 鹰嘴豆
+FOOD_DRINK	🥚	egg 蛋 雞蛋 食物
+FOOD_DRINK	🍳	cooking 做菜 只煎一面老 平底锅 早餐 煎蛋 荷包蛋 蛋 食堂 一面老一面嫩的煎蛋 煎
+FOOD_DRINK	🥘	shallow pan of food 平底鍋 平底锅 料理 法國砂鍋 浅底 淺鍋 淺鍋料理 炖菜 炖锅 烤鍋 烤鍋料理 煎锅 西班牙海鲜饭
+FOOD_DRINK	🍲	pot of food 一锅食物 火鍋 火锅 炖菜 燉菜 锅 食物
+FOOD_DRINK	🫕	fondue 乳酪 奶酪 奶酪火锅 奶酪锅 涮製菜餚 煲汤 瑞士 融化 起司 起司火鍋
+FOOD_DRINK	🥣	bowl with spoon 早餐 早餐穀物 湯匙與碗 燕麥 燕麦 燕麦粥 碗中汤匙 碗勺 碗和汤匙 碗和湯匙 稀饭 谷物 粥
+FOOD_DRINK	🥗	green salad 沙拉 生菜 生菜沙拉 绿色沙拉 绿色蔬菜 食物
+FOOD_DRINK	🍿	popcorn 爆米花 电影 看戏 看电影 看電影 電影
+FOOD_DRINK	🧈	butter 乳制品 乳製品 奶油 牛奶 黄油
+FOOD_DRINK	🧂	salt 佐料 佐料瓶 味道 調味品 調味瓶 调味品 调味料
+FOOD_DRINK	🥫	canned food 罐头 罐头食品 罐頭 罐頭食品 罐頭食物
+FOOD_DRINK	🍱	bento box 便当 便当盒 便當 盒饭 餐盒 食物
+FOOD_DRINK	🍘	rice cracker 仙貝 米果 米食 米饼
+FOOD_DRINK	🍙	rice ball 日式饭团 飯糰 饭团 日本 米 食物
+FOOD_DRINK	🍚	cooked rice 主食 乾飯 吃飯 吃饭 干饭 开饭 煮熟的米飯 米飯 米饭 饭 米 食物
+FOOD_DRINK	🍛	curry rice 咖哩飯 咖喱 咖喱饭 饭 食物
+FOOD_DRINK	🍜	steaming bowl 吃飯 吃饭 开饭 拉面 拉麵 河粉 湯麵 热气腾腾 热气腾腾面碗 熱麵碗 筷子 面条 麵條 碗 食物
+FOOD_DRINK	🍝	spaghetti 意大利面 意粉 意面 義大利麵 肉丸 肉醬麵 餐厅 食物
+FOOD_DRINK	🍠	roasted sweet potato 地瓜 烤地瓜 烤红薯 红薯 食物
+FOOD_DRINK	🍢	oden 关东煮 卡博 海鮮串 海鲜 烤肉串 烧烤 燒烤 關東煮 餐馆 串 食物
+FOOD_DRINK	🍣	sushi 壽司 寿司 食物
+FOOD_DRINK	🍤	fried shrimp 天妇罗 天婦羅 对虾 油炸 炸虾 炸蝦 虾
+FOOD_DRINK	🍥	fish cake with swirl 魚板 鱼板 鱼饼
+FOOD_DRINK	🥮	moon cake 中秋 中秋節 中秋节 月餅 月饼 秋天 秋 节日
+FOOD_DRINK	🍡	dango 丸子串 和果子 团子 甜点 糖葫芦 糥米丸串 糥米丸子 串 日本
+FOOD_DRINK	🥟	dumpling 恩潘纳达 水餃 水饺 波兰饺子 煎饺 餃子 饺子
+FOOD_DRINK	🥠	fortune cookie 幸运饼干 幸運餅乾 签餅 算命 簽餅 語言 预言
+FOOD_DRINK	🥡	takeout box 中市外賣盒 中式外卖 外卖 外卖包装 外卖桶 外卖盒 外卖餐盒 外帶餐盒 外賣 牡蛎桶 盒饭 筷子 送便當 送餐 送餐服务 飯盒
+FOOD_DRINK	🍦	soft ice cream 冰品 冰淇淋 圆筒冰淇淋 圆筒冰激凌 甜点 霜淇淋 甜 食物
+FOOD_DRINK	🍧	shaved ice 冰 冰品 冰沙 刨冰 沙冰 甜点 餐馆 甜
+FOOD_DRINK	🍨	ice cream 冰 冰品 冰淇淋 冰激凌 奶油 甜品 雪糕 甜 甜点
+FOOD_DRINK	🍩	doughnut 甜甜圈 甜點 甜 甜点 食物
+FOOD_DRINK	🍪	cookie 巧克力片 巧克力餅乾 曲奇 曲奇饼 甜點 餅乾 饼干 甜点
+FOOD_DRINK	🎂	birthday cake 生日 生日快乐 生日快樂 生日蛋糕 糕点 蛋糕 庆祝 甜 甜点
+FOOD_DRINK	🍰	shortcake 一片蛋糕 奶油 奶油酥饼 水果蛋糕 糕点 蛋糕 甜点
+FOOD_DRINK	🧁	cupcake 杯子蛋糕 杯蛋糕 烘焙 烘焙食品 糕點 纸杯蛋糕 请客 面包店 甜点
+FOOD_DRINK	🥧	pie 一片派 南瓜派 水果派 油酥点心 糕点 糕點 肉排 肉派 苹果派 蘋果派 西點 派 馅
+FOOD_DRINK	🍫	chocolate bar 巧克力 巧克力棒 巧克力磚 甜品 糖果 万圣节 甜 甜点
+FOOD_DRINK	🍬	candy 嗜甜食 爱吃甜食 糖 糖果 糖果紙 糖果纸 蛀牙 餐馆 万圣节 甜 甜点
+FOOD_DRINK	🍭	lollipop 果子 棒棒糖 糖 糖果 甜
+FOOD_DRINK	🍮	custard 卡士达 卡士達 奶黄 布丁 甜點 蛋奶冻 蛋奶沙司 甜点
+FOOD_DRINK	🍯	honey pot 小熊维尼 甜蜜 蜂蜜 蜂蜜罐 蜜罐 桶 甜
+FOOD_DRINK	🍼	baby bottle 奶 奶瓶 婴儿 新生儿 牛奶
+FOOD_DRINK	🥛	glass of milk 一杯奶 一杯牛奶 奶 牛奶 飲料 喝 杯
+FOOD_DRINK	☕	hot beverage 写代码 加班 午安 周末 咖啡 寫代碼 打工人 早晨 星巴克 热气腾腾 热饮 熬夜 熱飲 茶 辛苦 辛苦了 週末 飲料 喝 提神 工作 coffee
+FOOD_DRINK	🫖	teapot 冲泡 泡茶 茶壶 茶壺 飲品 壶 茶 食物
+FOOD_DRINK	🍵	teacup without handle 乌龙茶 无柄茶杯 热茶 热饮 無柄茶杯 熱茶 茶 茶杯 杯 没有把手的茶杯 饮料
+FOOD_DRINK	🍶	sake 喝清酒 清酒 清酒杯 清酒瓶 酒 酒吧 酒杯 喝酒 瓶 饮料
+FOOD_DRINK	🍾	bottle with popping cork 开香槟 木塞 洋酒 瓶子 砰木塞的瓶子 香槟 喝酒 庆祝 砰
+FOOD_DRINK	🍷	wine glass 俱乐部 喝酒 紅酒 葡萄酒 酒 酒吧 酒杯 饮料
+FOOD_DRINK	🍸	cocktail glass 俱乐部 玻璃杯 酒 酒吧 酒杯 雞尾酒 馬提尼 马丁尼 鸡尾酒 鸡尾酒杯 喝酒 杯
+FOOD_DRINK	🍹	tropical drink 俱乐部 果汁 热带水果饮料 热带饮料 熱帶水果果汁 熱帶水果飲料 鸡尾酒 喝酒 酒 酒吧 饮料
+FOOD_DRINK	🍺	beer mug 乾杯 啤酒 啤酒節 啤酒节 喝酒 干杯 炸雞 炸鸡 烧烤 燒烤 杯 酒 酒吧
+FOOD_DRINK	🍻	clinking beer mugs 乾杯 乾杯吧 啤酒 喝酒 干杯 碰杯 酒 酒吧
+FOOD_DRINK	🥂	clinking glasses 乾杯 干杯 碰杯 祝賀 祝贺 舉杯 喝 庆祝 杯
+FOOD_DRINK	🥃	tumbler glass 一杯威士忌 威士忌 威士忌杯 平底无脚杯 平底杯 烈酒 玻璃杯 随行杯 杯 酒
+FOOD_DRINK	🫗	pouring liquid 倒出 倒出液體 倒空 倾倒 倾倒液体 哎呀 洒出 流出 流空 灑出 玻璃杯 碰倒
+FOOD_DRINK	🥤	cup with straw 吸管杯 奶茶 带吸管杯 带吸管的杯子 杯子和吸管 果汁 水 汽水 苏打 苏打饮料 软饮料 飲料 麥芽飲料 麦乳精饮料
+FOOD_DRINK	🧋	bubble tea 咖啡 奶茶 手搖 泡泡 珍奶 珍珠 珍珠奶茶 茶饮 喝 快乐水 boba 牛奶 茶
+FOOD_DRINK	🧃	beverage box 吸管 果汁 果汁盒 甜味 盒装 鋁箔包 饮料盒
+FOOD_DRINK	🧉	mate 瑪黛茶 茶 马黛茶
+FOOD_DRINK	🧊	ice 冰 冰冷 冰块 冰塊 冰山 冷却 冷饮 冷
+FOOD_DRINK	🥢	chopsticks 乾飯 吃飯 吃饭 干饭 开饭 筷子 箸
+FOOD_DRINK	🍽️	fork and knife with plate 做菜 刀叉与盘 刀叉餐盤 晚餐 烹饪 西餐 餐具 餐盤 刀 叉 盘
+FOOD_DRINK	🍴	fork and knife 中餐 刀叉 午餐 吃早餐 早餐 晚餐 烹调 西餐 餐具 餐廳 饿了 刀 叉 吃 吃饭 好吃
+FOOD_DRINK	🥄	spoon 勺子 匙子 汤匙 湯匙 调羹 餐具 匙 勺
+FOOD_DRINK	🔪	kitchen knife 主厨 武器 烹饪 菜刀 刀
+FOOD_DRINK	🫙	jar 容器 廣口瓶 果醬 沒有東西 瓶子 空瓶 空的 罐子 調味品 调味品 貯存品 贮藏
+FOOD_DRINK	🏺	amphora 双耳瓶 容器 水瓶 陶罐
+TRAVEL_PLACES	🌍	globe showing Europe-Africa 地球 欧洲 歐洲 歐洲及非洲 歐非 非洲 地球上的欧洲非洲 世界 europe africa
+TRAVEL_PLACES	🌎	globe showing Americas 全球 地球 地球上的美洲 美洲 世界 americas
+TRAVEL_PLACES	🌏	globe showing Asia-Australia 亚洲 亚澳 亞洲 亞洲及澳洲 亞澳 全球 地球 地球上的亚洲 澳洲 地球上的亚洲澳洲 世界
+TRAVEL_PLACES	🌐	globe with meridians 全球 子午線 子午线 经纬 经线
+TRAVEL_PLACES	🗺️	world map 世界地图 世界地圖 地图 地圖 世界
+TRAVEL_PLACES	🗾	map of Japan 地图 日本列島 日本地图
+TRAVEL_PLACES	🧭	compass 定向 导航 導航 指南針 指南针 方向 磁性 磁鐵 罗盘 羅盤
+TRAVEL_PLACES	🏔️	snow-capped mountain 雪封山头 雪山 雪峰 雪顶 冷 山 泠 雪 snow capped
+TRAVEL_PLACES	⛰️	mountain 山峰 爬山 山 峰
+TRAVEL_PLACES	🛘	landslide
+TRAVEL_PLACES	🌋	volcano 喷发 大自然 火山 火山爆發 爆发 山
+TRAVEL_PLACES	🗻	mount fuji 大自然 富士山 山峰
+TRAVEL_PLACES	🏕️	camping 帐篷 帳篷露營 露營 露營帳篷 露营
+TRAVEL_PLACES	🏖️	beach with umbrella 旅行 有伞的海滩 沙滩 沙滩伞 海滩 海灘 海灘陽傘 海边 海邊 阳伞 伞
+TRAVEL_PLACES	🏜️	desert 沙漠 荒漠
+TRAVEL_PLACES	🏝️	desert island 无人荒岛 沙滩孤岛 沙灘小島 熱帶小島 荒岛 岛 沙漠
+TRAVEL_PLACES	🏞️	national park 公园 公園 国家公园 國家公園 风景
+TRAVEL_PLACES	🏟️	stadium 体育馆 球場 竞技场 競技場 運動場 體育場 體育館
+TRAVEL_PLACES	🏛️	classical building 古典 古典建筑 古典建築 古建筑 古蹟
+TRAVEL_PLACES	🏗️	building construction 兴建 建筑施工 施工 施工中
+TRAVEL_PLACES	🧱	brick 搬砖 搬磚 泥土 灰泥 灰漿 牆壁 砂浆 磚塊 黏土
+TRAVEL_PLACES	🪨	rock 固体 坚不可摧 岩石 巨石 巨礫 石头 石材 石頭
+TRAVEL_PLACES	🪵	wood 原木 圆木 木塊 木头 木料 木材 木桩 木頭
+TRAVEL_PLACES	🛖	hut 圆屋 圓頂帳篷 小屋 房屋 茅屋 蒙古包
+TRAVEL_PLACES	🏘️	houses 住宅 小区 屋舍 房屋建筑 房屋建築
+TRAVEL_PLACES	🏚️	derelict house 废墟 废屋 廢墟 荒宅 荒废 鬼屋
+TRAVEL_PLACES	🏠	house 乡村家园 住家 回家 心之所在 房子 房屋 郊区 郊區 家 建筑
+TRAVEL_PLACES	🏡	house with garden 乡村家园 住家 別墅 别墅 庭院 庭院居家 心之所在 房子 有庭院的家 花园 郊区 郊區 家 建筑
+TRAVEL_PLACES	🏢	office building 写字楼 办公楼 市區 辦公大樓 都市 高樓大廈 建筑
+TRAVEL_PLACES	🏣	Japanese post office 日本邮局 日本郵局 邮便 邮局 郵局
+TRAVEL_PLACES	🏤	post office 欧洲 欧洲邮局 歐洲郵局 邮局 郵局
+TRAVEL_PLACES	🏥	hospital 医生 医药 医院 看病 醫生 醫療 醫藥 醫院 建筑
+TRAVEL_PLACES	🏦	bank 銀行 银行 建筑
+TRAVEL_PLACES	🏨	hotel 旅館 旅馆 酒店 飯店 建筑
+TRAVEL_PLACES	🏩	love hotel 情人旅馆 情人酒店 情侣酒店 旅馆 汽車旅館 賓館
+TRAVEL_PLACES	🏪	convenience store 便利商店 便利店 商店 24 小时 建筑
+TRAVEL_PLACES	🏫	school 学校 學校 教学楼 校舍 建筑
+TRAVEL_PLACES	🏬	department store 商场 百貨公司 百货公司 百货商城 百货商店 購物商場 建筑
+TRAVEL_PLACES	🏭	factory 工厂 工廠 廠房 建筑
+TRAVEL_PLACES	🏯	Japanese castle 城堡 日式城堡 日本城堡 建筑 日本 japanese
+TRAVEL_PLACES	🏰	castle 城堡 欧洲 欧洲城堡 歐式城堡 建筑
+TRAVEL_PLACES	💒	wedding 婚礼 婚禮 教堂 教堂婚禮 结婚
+TRAVEL_PLACES	🗼	Tokyo tower 东京 东京塔 東京鐵塔 鐵塔 塔 tokyo
+TRAVEL_PLACES	🗽	Statue of Liberty 塑像 紐約 纽约 自由 自由女神 自由女神像 雕塑 statue liberty
+TRAVEL_PLACES	⛪	church 十字架 基督 基督教 宗教 小教堂 教堂
+TRAVEL_PLACES	🕌	mosque 伊斯兰 伊斯蘭建築 清真寺 穆斯林 宗教
+TRAVEL_PLACES	🛕	hindu temple 佛寺 佛教 印度 印度寺庙 印度廟 寺庙 寺院 庙宇
+TRAVEL_PLACES	🕍	synagogue 会堂 教堂 犹太 犹太教 犹太教堂 猶太教 猶太教堂
+TRAVEL_PLACES	⛩️	shinto shrine 宗教 神社 神道教 鳥居
+TRAVEL_PLACES	🕋	kaaba 伊斯兰 伊斯蘭建築 克尔白 天房 宗教 朝覲 穆斯林
+TRAVEL_PLACES	⛲	fountain 喷泉 噴水池 噴泉
+TRAVEL_PLACES	⛺	tent 帐篷 帳篷 露營 露营
+TRAVEL_PLACES	🌁	foggy 天氣 有雾
+TRAVEL_PLACES	🌃	night with stars 夜晚 星夜 星空 晚上
+TRAVEL_PLACES	🏙️	cityscape 城市风光 天際線 都市 都市景观 都市風景 高楼大厦
+TRAVEL_PLACES	🌄	sunrise over mountains 山顶日出 日出 早晨 清晨 黎明 太阳 山
+TRAVEL_PLACES	🌅	sunrise 大自然 日出 早安 早晨 旭日 朝陽 清晨 太阳
+TRAVEL_PLACES	🌆	cityscape at dusk 城市黄昏 夜晚 建築物 日落 暮色 都市 黃昏 黄昏 城市
+TRAVEL_PLACES	🌇	sunset 夕阳 夕陽 建築物 日落
+TRAVEL_PLACES	🌉	bridge at night 夜幕 夜幕下的桥 夜景 夜橋 晚上 桥
+TRAVEL_PLACES	♨️	hot springs 泡湯 温泉 溫泉 热气腾腾 熱氣 蒸汽
+TRAVEL_PLACES	🎠	carousel horse 旋轉木馬 旋转木马 木马 游乐园
+TRAVEL_PLACES	🛝	playground slide 主題樂園 游乐场 游乐场滑梯 溜滑梯 滑梯 玩樂 玩耍 遊樂場 遊玩
+TRAVEL_PLACES	🎡	ferris wheel 摩天輪 摩天轮 游乐园 遊樂區
+TRAVEL_PLACES	🎢	roller coaster 游乐园 过山车 雲霄飛車
+TRAVEL_PLACES	💈	barber pole 修面 刮鬍 旋转 理发 理发师 理发店 理髮 理髮店
+TRAVEL_PLACES	🎪	circus tent 帐篷 帳篷 馬戲團 馬戲團帳篷 马戏团 马戏团帐篷
+TRAVEL_PLACES	🚂	locomotive 守车 火車 火车 火车头 蒸汽 蒸汽火車 蒸汽火车 蒸汽车头 旅行 铁路
+TRAVEL_PLACES	🚃	railway car 有軌電車 电车 軌道電車 轨道车 铁路
+TRAVEL_PLACES	🚄	high-speed train 动车 新干线 新幹線 速度 高速列车 高鐵 高铁 火车 high speed
+TRAVEL_PLACES	🚅	bullet train 动车 子弹列车 子弹头 子彈列車 新干线 高速 高鐡車頭 高鐵 高铁 子弹头高速列车 火车
+TRAVEL_PLACES	🚆	train 到站 火車 火车 鐵道 呜呜 铁路
+TRAVEL_PLACES	🚇	metro 地鐵 地铁 捷运 捷運
+TRAVEL_PLACES	🚈	light rail 到站 单轨电车 抵達 捷運 輕軌 轻轨 鐵道
+TRAVEL_PLACES	🚉	station 捷运 捷運 車站 车站 鐵路 铁路
+TRAVEL_PLACES	🚊	tram 捷运 电车 路面电车 路面電車 軌道電車
+TRAVEL_PLACES	🚝	monorail 单轨 单轨电车 單軌
+TRAVEL_PLACES	🚞	mountain railway 山区 山区铁路 山區鐵路 山地铁路
+TRAVEL_PLACES	🚋	tram car 有轨电车 轨道 電纜車 電車
+TRAVEL_PLACES	🚌	bus 公交 公交车 公共汽車 公共汽车 公車 大巴
+TRAVEL_PLACES	🚍	oncoming bus 公共汽車 公共汽车 公車 大巴 迎面驶来
+TRAVEL_PLACES	🚎	trolleybus 公共汽车 公車 无轨电车 無軌電車 电车 電動巴士
+TRAVEL_PLACES	🚐	minibus 小型巴士 小巴 移动房车 公共汽车 开车
+TRAVEL_PLACES	🚑	ambulance 急救 救护车 救護車 车辆
+TRAVEL_PLACES	🚒	fire engine 救火车 消防車 消防车 火灾
+TRAVEL_PLACES	🚓	police car 巡逻 檀岛警騎 汽车 警察 警車 警车
+TRAVEL_PLACES	🚔	oncoming police car 警察車 警車 警车
+TRAVEL_PLACES	🚕	taxi 出租车 小黃 小黄 汽车 的士 計程車 计程车 开车
+TRAVEL_PLACES	🚖	oncoming taxi 优步 優步 叫车 小黃 小黄 的士 計程車
+TRAVEL_PLACES	🚗	automobile 回家 开车 汽車 汽车 翻車 翻车 轎車 轿车 開車
+TRAVEL_PLACES	🚘	oncoming automobile 汽車 轎車 轿车 迎面而来
+TRAVEL_PLACES	🚙	sport utility vehicle 休旅車 休旅车 休闲车 房车 车辆 轿车 驾驶 运动型多用途车 SUV 开车 汽车
+TRAVEL_PLACES	🛻	pickup truck 交通工具 卡車 卡车 敞篷小貨車 汽車 皮卡 皮卡車 貨卡 载货
+TRAVEL_PLACES	🚚	delivery truck 卡車 卡车 快递 快遞 貨車 货车 送货 开车
+TRAVEL_PLACES	🚛	articulated lorry 卡車 卡车 拖车 搬运 貨車 货车 铰接式卡车 铰接式货车
+TRAVEL_PLACES	🚜	tractor 拖弋機 拖拉机 拖拉機
+TRAVEL_PLACES	🏎️	racing car 疾驰 賽車 赛车 跑车 汽车
+TRAVEL_PLACES	🏍️	motorcycle 摩托 摩托車 摩托车 機車 赛车
+TRAVEL_PLACES	🛵	motor scooter 小型摩托车 摩托車 摩托车 機車 踏板车
+TRAVEL_PLACES	🦽	manual wheelchair 手动轮椅 輪椅
+TRAVEL_PLACES	🦼	motorized wheelchair 电动轮椅 轮椅 電動輪椅
+TRAVEL_PLACES	🛺	auto rickshaw 三脚鸡 三蹦子 三轮摩托车 嘟嘟車 嘟嘟车 电动三轮车 自动人力车 電動式人力車 黄包车
+TRAVEL_PLACES	🚲	bicycle 单车 脚踏车 腳踏車 自行車 自行车 自行车骑士 飞驰 骑车 骑车疾驰
+TRAVEL_PLACES	🛴	kick scooter 滑板車 滑板车 滑行
+TRAVEL_PLACES	🛹	skateboard 滑板 直排輪 踩滑板
+TRAVEL_PLACES	🛼	roller skate 單排輪 四轮滑冰鞋 旱冰 溜冰 溜冰鞋 滑冰 滑輪 直排輪 輪式溜冰鞋 轮式
+TRAVEL_PLACES	🚏	bus stop 公交站 公交车站 公共汽车站 公車站 公車站牌
+TRAVEL_PLACES	🛣️	motorway 公路 开车 道路 開車 高速公路
+TRAVEL_PLACES	🛤️	railway track 鐵軌 鐵道 铁路 铁轨
+TRAVEL_PLACES	🛢️	oil drum 油桶 石油 石油桶
+TRAVEL_PLACES	⛽	fuel pump 加油幫浦 加油站 柴油 油泵 燃料 燃油 加油
+TRAVEL_PLACES	🛞	wheel 圓圈 車輛 輪子 輪胎 轉動 车轮 车辆 转动 轮胎
+TRAVEL_PLACES	🚨	police car light 急救 灯 紧急 警告 警察 警报 警灯 警示 警車燈 警车灯
+TRAVEL_PLACES	🚥	horizontal traffic light 交通灯 交通號誌 信号灯 横向的红绿灯 紅綠燈 红绿灯
+TRAVEL_PLACES	🚦	vertical traffic light 交叉口 交通灯 交通號誌 信号灯 十字路口 直式紅綠燈 直的红绿灯 紅綠燈 红绿灯 纵向的红绿灯
+TRAVEL_PLACES	🛑	stop sign 停止 停止标志 停止標誌 八角形 八边形 标志 標誌
+TRAVEL_PLACES	🚧	construction 工地 施工 施工中 路障
+TRAVEL_PLACES	🛙	lighthouse
+TRAVEL_PLACES	⚓	anchor 船錨 锚 工具 船
+TRAVEL_PLACES	🛟	ring buoy 保命工具 救援 救生 救生圈 救生用具 浮具 浮標 漂浮
+TRAVEL_PLACES	⛵	sailboat 帆船 游艇 遊艇 驾帆船 船
+TRAVEL_PLACES	🛶	canoe 独木舟 獨木舟
+TRAVEL_PLACES	🚤	speedboat 亿万富翁 快艇 豪华游艇 船
+TRAVEL_PLACES	🛳️	passenger ship 客船 客輪 客轮 旅客
+TRAVEL_PLACES	⛴️	ferry 客船 旅客 渡船 渡輪 渡轮 轮船
+TRAVEL_PLACES	🛥️	motor boat 摩托艇 汽艇
+TRAVEL_PLACES	🚢	ship 旅客 船 旅行
+TRAVEL_PLACES	✈️	airplane 出差 喷气机 噴射機 放假 旅游 旅行 旅遊 起飛 起飞 飛機 飞机 飞行
+TRAVEL_PLACES	🛩️	small airplane 小型飛機 小型飞机 小飛機 小飞机 私人飛機
+TRAVEL_PLACES	🛫	airplane departure 值机 出境 报到 登机 登機 离境 航班 航班起飞 飛機 飛機起飛 飞机 起飞
+TRAVEL_PLACES	🛬	airplane arrival 到达 着陆 航班 航班降落 降落 飛機著陸 飞机
+TRAVEL_PLACES	🪂	parachute 帆伞 悬挂滑翔 懸掛式滑翔 拖曳傘 滑翔 滑翔伞 滑翔翼 跳伞 跳傘 降落伞 降落傘
+TRAVEL_PLACES	💺	seat 位子 座位 座椅 椅子
+TRAVEL_PLACES	🚁	helicopter 直升机 直升機 直升飞机 旅行
+TRAVEL_PLACES	🚟	suspension railway 悬挂 悬挂式单轨 懸掛鐵路 懸索鐵路 空中轨道列车 空轨 空鐵
+TRAVEL_PLACES	🚠	mountain cableway 空中 索道 纜車 缆车
+TRAVEL_PLACES	🚡	aerial tramway 空中 空中纜車 索道 纜車 缆车
+TRAVEL_PLACES	🛰️	satellite 卫星 衛星
+TRAVEL_PLACES	🚀	rocket 上線 上线 冲 冲鸭 加油 发射 发布 奥利给 火箭 發布 衝鴨 起飛 起飞 太空 旅行
+TRAVEL_PLACES	🛸	flying saucer 不明飞行物 外太空人 外星人 外星球 幽浮 異形 飛碟 飞碟 UFO
+TRAVEL_PLACES	🛎️	bellhop bell 服务铃 服務鈴 行李员 铃
+TRAVEL_PLACES	🧳	luggage 包装 手提箱 打包 旅游 旅行 旅遊 滑輪行李箱 滚轮提箱 行李 行李箱
+TRAVEL_PLACES	⌛	hourglass done 沙漏 计时 计时器 时间
+TRAVEL_PLACES	⏳	hourglass not done 沙漏 流動的沙漏 等待 计时器
+TRAVEL_PLACES	⌚	watch 手表 手錶
+TRAVEL_PLACES	⏰	alarm clock 小时 提醒 早起 時鐘 迟到 遲到 钟 闹钟 鬧鐘 时间
+TRAVEL_PLACES	⏱️	stopwatch 码表 碼錶 秒表 计时 计时器
+TRAVEL_PLACES	⏲️	timer clock 定时器 計時器 计时
+TRAVEL_PLACES	🕰️	mantelpiece clock 台钟 壁炉钟 座鐘 座钟 時鐘
+TRAVEL_PLACES	🕛	twelve o’clock 十二点 十二點 午夜 整点 正午 点钟 钟
+TRAVEL_PLACES	🕧	twelve-thirty 十二点半 十二點半
+TRAVEL_PLACES	🕐	one o’clock 一點
+TRAVEL_PLACES	🕜	one-thirty 一点半 一點半 時鐘 時間
+TRAVEL_PLACES	🕑	two o’clock 两点 兩點 时钟
+TRAVEL_PLACES	🕝	two-thirty 两点半 兩點半
+TRAVEL_PLACES	🕒	three o’clock 三点 三點 时钟
+TRAVEL_PLACES	🕞	three-thirty 三点半 三點半
+TRAVEL_PLACES	🕓	four o’clock 四点 四點 时钟
+TRAVEL_PLACES	🕟	four-thirty 四点半 四點半
+TRAVEL_PLACES	🕔	five o’clock 五点 五點
+TRAVEL_PLACES	🕠	five-thirty 五点半 五點半
+TRAVEL_PLACES	🕕	six o’clock 六点 六點
+TRAVEL_PLACES	🕡	six-thirty 六点半 六點半
+TRAVEL_PLACES	🕖	seven o’clock 七点 七點
+TRAVEL_PLACES	🕢	seven-thirty 七点半 七點半
+TRAVEL_PLACES	🕗	eight o’clock 八点 八點 钟
+TRAVEL_PLACES	🕣	eight-thirty 八点半 八點半
+TRAVEL_PLACES	🕘	nine o’clock 九点 九點
+TRAVEL_PLACES	🕤	nine-thirty 九点半 九點半
+TRAVEL_PLACES	🕙	ten o’clock 十点 十點
+TRAVEL_PLACES	🕥	ten-thirty 十点半 十點半
+TRAVEL_PLACES	🕚	eleven o’clock 十一点 十一點
+TRAVEL_PLACES	🕦	eleven-thirty 十一点半 十一點半
+TRAVEL_PLACES	🌑	new moon 新月 朔月 月亮
+TRAVEL_PLACES	🌒	waxing crescent moon 三日月 娥眉月 弯月 彎月 盈月 眉形新月 眉月 蛾眉月 月亮
+TRAVEL_PLACES	🌓	first quarter moon 上弦月 月亮
+TRAVEL_PLACES	🌔	waxing gibbous moon 盈凸月 月亮
+TRAVEL_PLACES	🌕	full moon 月亮 望月 满月 滿月
+TRAVEL_PLACES	🌖	waning gibbous moon 亏凸月 漸盈月 虧凸月 衰落 月亮
+TRAVEL_PLACES	🌗	last quarter moon 下弦月 月亮
+TRAVEL_PLACES	🌘	waning crescent moon 亏眉月 弯月 残月 殘月 眉形殘月 月亮
+TRAVEL_PLACES	🌙	crescent moon 失眠 娥眉月 弯月 彎月 新月 新月形 晚上好 晚安 月亮 月牙 残月 睡了 蛾眉月
+TRAVEL_PLACES	🌚	new moon face 微笑的朔月 新月 新月臉 月亮公公 朔月
+TRAVEL_PLACES	🌛	first quarter moon face 上弦月 彎月臉朝左 微笑的上弦月 眉月 蛾眉月
+TRAVEL_PLACES	🌜	last quarter moon face 下弦月 彎月臉朝右 微笑的下弦月 残月
+TRAVEL_PLACES	🌡️	thermometer 发烧 发烧了 气温 温度 温度计 溫度計 發燒 天气
+TRAVEL_PLACES	☀️	sun 光线 午安 太阳 太陽 好热 早上好 早安 早起 明亮 晴天 晴朗 阳光明媚 阳光普照 陽光 晴
+TRAVEL_PLACES	🌝	full moon face 微笑的月亮 微笑的滿月 望月 满月
+TRAVEL_PLACES	🌞	sun with face 太阳 太陽 微笑的太阳 微笑的太陽 温暖阳光 阳光明媚
+TRAVEL_PLACES	🪐	ringed planet 土星 土星環 有环行星 行星
+TRAVEL_PLACES	⭐	star 五角星 关注 收藏 星星 白色中型星 白色星星 重要 關注
+TRAVEL_PLACES	🌟	glowing star 发光 星星 真棒 許願 许个愿 许愿 閃爍的星星 闪亮 闪亮的星星 闪光
+TRAVEL_PLACES	🌠	shooting star 夜晚 星空 流星 陨落之星
+TRAVEL_PLACES	🌌	milky way 太空 星空 銀河 银河
+TRAVEL_PLACES	☁️	cloud 云 云彩 云朵 有雲 陰天 天气 阴
+TRAVEL_PLACES	⛅	sun behind cloud 乌云蔽日 多云 天氣 陰天 阴
+TRAVEL_PLACES	⛈️	cloud with lightning and rain 下大雨 打雷 暴風雨 暴风雨 阵雨 雨 雷 雷暴 雷阵雨 雷雨 風暴
+TRAVEL_PLACES	🌤️	sun behind small cloud 云 少云 晴偶有云 晴偶有雲 晴天 天气 太阳 晴 阴
+TRAVEL_PLACES	🌥️	sun behind large cloud 云 多云 多雲到晴 晴時多雲
+TRAVEL_PLACES	🌦️	sun behind rain cloud 晴時有雨 晴转雨
+TRAVEL_PLACES	🌧️	cloud with rain 下大雨 下雨 雨天 云 天气 雨
+TRAVEL_PLACES	🌨️	cloud with snow 有雲有雪 下雪 云 天气 雪
+TRAVEL_PLACES	🌩️	cloud with lightning 有雲有雷電 閃電 闪电 雷 打雷 云 天气
+TRAVEL_PLACES	🌪️	tornado 台风 旋風 旋风 颱風 龍捲風 龙卷风 云 天气
+TRAVEL_PLACES	🌫️	fog 有霧 雾 云 霾
+TRAVEL_PLACES	🌬️	wind face 刮風 吹風 大风 狂风 风吹
+TRAVEL_PLACES	🌀	cyclone 台风 天氣 旋风 气旋 氣旋 颱風 飓风 龙卷风
+TRAVEL_PLACES	🌈	rainbow 双性恋 同志 同性 彩虹 跨性別 跨性别 雙性 LGBT
+TRAVEL_PLACES	🌂	closed umbrella 伞 收合的傘 收起的伞 雨 雨伞 雨傘
+TRAVEL_PLACES	☂️	umbrella 伞 雨 雨伞 雨傘
+TRAVEL_PLACES	☔	umbrella with rain drops 下大雨 下雨 伞 雨中的傘 雨伞 雨滴
+TRAVEL_PLACES	⛱️	umbrella on ground 地上的阳伞 遮陽傘 阳伞
+TRAVEL_PLACES	⚡	high voltage 危险 打雷 有电 閃電 闪电 雷電 高压 高壓電
+TRAVEL_PLACES	❄️	snowflake 下雪 冷死了 好冷 雪花 冷 天气 雪
+TRAVEL_PLACES	☃️	snowman 雪与雪人 雪中的雪人 雪人
+TRAVEL_PLACES	⛄	snowman without snow 下雪 沒雪的雪人 雪人 泠
+TRAVEL_PLACES	☄️	comet 彗星 慧星
+TRAVEL_PLACES	🪋	meteor
+TRAVEL_PLACES	🔥	fire 上線 上线 冲 加油 加油鸭 努力 厉害了 奥利给 好热 泰酷辣 火 火大 火焰 火苗 火鍋 火锅 炸裂 热死了 燃烧 爽 牛批 牛逼 真香 絕了 給力 给力 绝了 绝绝子 芭比Q 酷 烧
+TRAVEL_PLACES	💧	droplet 水 水滴 眼淚 冷 天气 泪 眼泪
+TRAVEL_PLACES	🌊	water wave 波浪 浪花 海洋 海浪 海滩 海灘 海边 海邊 神奈川 衝浪 浪
+ACTIVITIES	🎃	jack-o-lantern 南瓜 南瓜灯 南瓜燈 灯 灯笼 万圣节 庆祝 jack lantern
+ACTIVITIES	🎄	Christmas tree 圣诞快乐 圣诞树 聖誕快樂 聖誕樹 聖誕節 装饰 圣诞 庆祝 树 christmas
+ACTIVITIES	🎆	fireworks 庆典 慶典 炮竹 烟花 焰火 煙花 爆竹 庆祝
+ACTIVITIES	🎇	sparkler 火紅 火花 烟火 烟花 焰火 煙花 庆祝
+ACTIVITIES	🧨	firecracker 光亮 新年快乐 新年快樂 火藥 炸药 炸藥 烟火 烟花 煙火 爆炸 爆竹 爆裂物 鞭炮 火花
+ACTIVITIES	✨	sparkles 优秀 優秀 好看 好运 好運 完美 崇拜 帅 帥 幸福 星星 显眼包 期待 浪漫 漂亮 火花 灵感 绝绝子 許願 许愿 錦鯉 锦鲤 閃亮 閃爍 閃耀 闪亮 闪光 闪耀 靈感 魔術
+ACTIVITIES	🎈	balloon 气球 氣球 庆祝 生日 节日
+ACTIVITIES	🎉	party popper 下班 兴奋 发布 周末 呱呱叫 太好了 太棒了 好耶 完成 庆祝 彩带 快乐 快樂 恭喜 恭喜你 恭喜发财 恭喜發財 惊喜 慶祝 拉炮 拉炮彩带 撒花 放假 新年快乐 新年快樂 派对 派对礼宾花 生日 生日快乐 生日快樂 發布 祝賀 祝贺 稳了 節日快樂 节日快乐 週末 驚喜 高兴 高興 鼓掌
+ACTIVITIES	🎊	confetti ball 五彩紙屑 五彩纸屑 五彩纸屑球 庆祝 彩球 彩色纸屑 恭喜 慶祝 撒花 祝賀 祝贺 節日快樂 舞会 节日快乐 球
+ACTIVITIES	🎋	tanabata tree 七夕 七夕树 七夕樹 条幅 庆祝 日本 树
+ACTIVITIES	🎍	pine decoration 松树 盆栽 開運竹 门松
+ACTIVITIES	🎎	Japanese dolls 人偶 女兒節 娃娃 日本人偶 日本人形 日本娃娃 雛祭
+ACTIVITIES	🎏	carp streamer 男孩节 长旗 鯉魚旗 鲤鱼旗
+ACTIVITIES	🎐	wind chime 铃铛 風鈴 风 风铃 庆祝
+ACTIVITIES	🎑	moon viewing ceremony 中秋 佳节 祭月 賞月 赏月
+ACTIVITIES	🧧	red envelope 利事 利是 发财 吉利 壓歲錢 好兆頭 恭喜发财 恭喜發財 新年快乐 新年快樂 暴富 發財 禮金 紅包 紅包袋 红信封 红包 运气 钱 好运 礼物
+ACTIVITIES	🎀	ribbon 丝带 彩帶 礼物 禮物 絲帶 缎带 蝴蝶結 蝴蝶结 庆祝
+ACTIVITIES	🎁	wrapped gift 包礼物 包装 圣诞快乐 惊喜 生日礼物 生日禮物 盒子 礼品 礼物 禮物 禮盒 聖誕快樂 驚喜 圣诞 庆祝
+ACTIVITIES	🎗️	reminder ribbon 丝带 庆典 提示丝带 暗示 絲帶 飘带 黃絲帶
+ACTIVITIES	🎟️	admission tickets 入场券 入場券 票券 门票
+ACTIVITIES	🎫	ticket 入场券 入場券 电影票 票券 票根 车票 門票 门票
+ACTIVITIES	🎖️	military medal 军功章 军队 勋章 勳章 奖章 軍事獎章
+ACTIVITIES	🏆	trophy 优秀 優秀 冠军 冠軍 勝利 奖励 奖品 奖杯 奖赏 獎座 獎盃 獲勝 競賽 胜利 获胜 贏了
+ACTIVITIES	🏅	sports medal 奖牌 獎牌 獲勝 获胜 运动会奖牌 运动员 金牌
+ACTIVITIES	🥇	1st place medal 冠軍 奖牌 第一 第一名 第一名奖牌 金牌
+ACTIVITIES	🥈	2nd place medal 亚军 亞軍 奖牌 第二 第二名 第二名奖牌 銀牌 银牌
+ACTIVITIES	🥉	3rd place medal 季军 季軍 第三 第三名 第三名奖牌 銅牌 铜牌 奖牌
+ACTIVITIES	⚽	soccer ball 大罗 梅西 球赛 罗纳尔多 胖罗 英式足球 足球 球 运动
+ACTIVITIES	⚾	baseball 打球 棒球 球 运动
+ACTIVITIES	🥎	softball 低手 垒球 壘球 手套 腋下 球 运动
+ACTIVITIES	🏀	basketball 打球 篮球 篮筐 籃球 球 运动
+ACTIVITIES	🏐	volleyball 排球 球賽 球赛 球
+ACTIVITIES	🏈	american football 橄榄球 美式橄榄球 美式足球 超級盃 球
+ACTIVITIES	🏉	rugby football 橄榄球 橄欖球 美式足球 英式橄榄球 球 运动
+ACTIVITIES	🎾	tennis 球拍 網球 网球 网球拍 球
+ACTIVITIES	🥏	flying disc 圆盘 极限 极限运动 極限 终极 飛盤 飞盘
+ACTIVITIES	🎳	bowling 保齡球 保龄球 全倒 球 运动
+ACTIVITIES	🏏	cricket game 板球 球拍
+ACTIVITIES	🏑	field hockey 曲棍球 曲棍球桿 球棍 球赛
+ACTIVITIES	🏒	ice hockey 冰上曲棍球 冰球 冰球杆 球棍
+ACTIVITIES	🥍	lacrosse 得分 球桿 球棍 球门 袋棍球 長曲棍球 长曲棍球
+ACTIVITIES	🏓	ping pong 乒乒 乒乓 乒乓球 桌球 比赛 球拍 球
+ACTIVITIES	🏸	badminton 羽毛球 羽球 球拍
+ACTIVITIES	🥊	boxing glove 手套 拳击 拳击手套 拳擊 拳擊手套 競技
+ACTIVITIES	🥋	martial arts uniform 制服 柔道 武术 武術 空手道 競技 练武服 跆拳道 道服
+ACTIVITIES	🥅	goal net 球網 球网 球門 球门
+ACTIVITIES	⛳	flag in hole 旗桿 果岭 果岭旗 球洞 高尔夫 高尔夫球洞 高爾夫 高球
+ACTIVITIES	⛸️	ice skate 冰刀 溜冰 溜冰鞋 滑冰
+ACTIVITIES	🎣	fishing pole 釣竿 釣魚 釣魚竿 钓竿 钓鱼竿 鱼杆
+ACTIVITIES	🤿	diving mask 水肺 水肺潛水 浮潛 浮潜 深潜 潛水 潛水面罩 潜水 潜水面罩
+ACTIVITIES	🎽	running shirt 上衣 运动服 运动背心 運動服 運動衫 飾帶 饰带
+ACTIVITIES	🎿	skis 滑雪 雪 运动
+ACTIVITIES	🛷	sled 乘雪橇 平底雪橇 滑雪橇 雪橇 驾雪橇
+ACTIVITIES	🥌	curling stone 冰上溜石 冰壶 冰壺 冰石壺 比赛 石塊 石壶 石頭
+ACTIVITIES	🎯	bullseye 命中 标的 正中紅心 直接命中 要害 靶心 飞镖 正中靶心的飞镖
+ACTIVITIES	🪀	yo-yo 上下起落 悠悠球 搖擺不定 溜溜球 滾動 犹豫不决 玩具
+ACTIVITIES	🪁	kite 上升 放風箏 翱翔 風箏 风筝 飞翔
+ACTIVITIES	🔫	water pistol 左轮 手枪 手槍 武器 水枪 水槍
+ACTIVITIES	🎱	pool 8 ball 八號球 台球 台球台 撞球 霹雳八球 球制桌球 8号球 游戏
+ACTIVITIES	🔮	crystal ball 占卜 命运 梦幻 水晶 水晶球 算命 财富 魔法
+ACTIVITIES	🪄	magic wand 女巫 巫婆 巫师 巫師 魔术 魔术师 魔杖 魔棒 魔法 魔術 魔術師
+ACTIVITIES	🎮	video game 开黑 手柄 游戏 游戏手柄 游戏控制器 电子游戏 遊戲 遙控器 電動 電玩
+ACTIVITIES	🕹️	joystick 搖桿 操控杆 操控桿 游戏 游戏操控杆 电子游戏 遊戲 電玩
+ACTIVITIES	🎰	slot machine 吃角子老虎 拉霸機 老虎机 角子机 賭博 賭場 赌博 赌场 游戏
+ACTIVITIES	🎲	game die 掷骰子 擲骰子 色子 骰子 骰子游戏
+ACTIVITIES	🧩	puzzle piece 图片 拼图 拼圖 智力游戏 益智遊戲 相扣 線索 线索 联锁 謎題 部件
+ACTIVITIES	🧸	teddy bear 填充 填充玩具 娃娃 毛绒玩具 毛茸茸 泰迪熊 熊 玩偶 玩具 玩具熊 玩物 長毛絨 长毛绒
+ACTIVITIES	🪅	piñata 五月節 五月节 彩罐 派對 皮納塔 皮纳塔 節慶 聚会 庆祝 糖果 节日 墨西哥 pi ata
+ACTIVITIES	🪩	mirror ball 派對 發光 舞会 舞厅 舞蹈 蹦迪 迪斯可 迪斯科 鏡子 鏡面球 镜球 闪耀
+ACTIVITIES	🪆	nesting dolls 俄罗斯套娃 俄罗斯娃娃 俄羅斯 俄羅斯娃娃 多層 套娃 娃娃
+ACTIVITIES	♠️	spade suit 扑克 撲克牌 紙牌 花色 葵扇 黑桃 黑桃花色
+ACTIVITIES	♥️	heart suit 紅心 紙牌 红桃 红桃花色
+ACTIVITIES	♦️	diamond suit 方块 方塊 方片 牌局 鑽石
+ACTIVITIES	♣️	club suit 扑克 梅花 梅花花色 紙牌 草花
+ACTIVITIES	♟️	chess pawn 受骗者 国际象棋 戰略 棋子 牺牲品 鬥智 兵
+ACTIVITIES	🃏	joker 外卡 大小王 大王 小王 扑克 扑克小丑 百搭牌 皇牌 鬼牌 小丑 牌
+ACTIVITIES	🀄	mahjong red dragon 方城之战 牌局 紅中 红中 麻将 麻将红中 麻將
+ACTIVITIES	🎴	flower playing cards 卡牌 花斗 花札 花牌 花鬥
+ACTIVITIES	🎭	performing arts 剧院 女演员 戏剧 戲劇 演员 演員 艺术 莎士比亚 表演 表演艺术 面具
+ACTIVITIES	🖼️	framed picture 加框的照片 博物馆 带框的画 照片 画框 畫框 艺术 裱框畫
+ACTIVITIES	🎨	artist palette 创意 博物馆 多种色彩 娱乐 画家 画画 畫畫 绘画 艺术 調色板 調色盤 调色板 调色盘
+ACTIVITIES	🧵	thread 卷盘 線卷 線軸 縫紉 线轴 绳子 缝纫 裁縫 針線 针线
+ACTIVITIES	🪡	sewing needle 刺繡 縫紉 縫衣針 绣花针 缝合 缝合针 缝纫 缝线 缝衣针 裁剪 裁縫針 針線
+ACTIVITIES	🧶	yarn 毛線 毛線球 毛线 毛线球 編織 线球 编织 針織 鉤針 鉤針編織 钩针编织
+ACTIVITIES	🪢	knot 交織 八字结 打結 打结 細繩 繩結 绳子 绳扣 绳结 缠结 麻线
+OBJECTS	👓	glasses 眼鏡 眼镜 服饰 眼睛
+OBJECTS	🕶️	sunglasses 墨鏡 墨镜 太阳镜 太陽眼鏡 暗色
+OBJECTS	🥽	goggles 保護眼睛 护目 护目镜 护眼 水肺 潛水 潜水 焊工 焊接 蛙鏡 護目鏡
+OBJECTS	🥼	lab coat 上衣 外衣 实验 实验人员 实验室白大褂 实验服 實驗 實驗服 實驗袍 白大褂 白衣 科学家 科學家
+OBJECTS	🦺	safety vest 安全 救生衣 紧急 緊急狀況 背心 逃生
+OBJECTS	👔	necktie 衬衫领带 領帶 领带
+OBJECTS	👕	t-shirt 上衣 休闲服装 恤衫 衣服 襯衫
+OBJECTS	👖	jeans 丹寧褲 休閒 休闲 牛仔裤 牛仔褲 蓝色 裤子 褲子 週末打扮
+OBJECTS	🧣	scarf 包得緊緊 包紧 围巾 围脖 圍巾 圍脖 头巾 脖子 領巾 頸子 頸巾
+OBJECTS	🧤	gloves 手套
+OBJECTS	🧥	coat 包得緊緊 外套 夹克 夾克 超冷
+OBJECTS	🧦	socks 短袜 絲襪 袜子 襪子 长袜
+OBJECTS	👗	dress 洋裝 血拼 衣服 裙子 连衣裙
+OBJECTS	👘	kimono 和服 舒服 衣服
+OBJECTS	🥻	sari 印度 披肩 洋裝 纱丽 莎丽 莎麗服 连衣裙
+OBJECTS	🩱	one-piece swimsuit 一件式泳裝 一片式 泳衣 泳装 泳裝 连体泳衣 连身泳衣
+OBJECTS	🩲	briefs 一件式 一片式 三角裤 內衣 内裤 泳衣 泳装 泳裝 泳褲 短裤 短褲
+OBJECTS	🩳	shorts 內衣 内裤 四角裤 泳衣 泳裝 泳裤 泳褲 短泳褲 短裤 短褲 裤子 褲裝
+OBJECTS	👙	bikini 三点式 三點式 比基尼 泳装 游泳 游泳池
+OBJECTS	👚	woman’s clothes 女生衣服 女衬衫 女装 女裝 女襯衫 血拼
+OBJECTS	🪭	folding hand fan 凉快 啪嗒声 扇动 扇子 折扇 拍手 摺扇 擺動 涼快 腼腆 调情 降温
+OBJECTS	👛	purse 手提包 荷包 血拼 錢包 钱包 铜板
+OBJECTS	👜	handbag 包包 手提包 挎包
+OBJECTS	👝	clutch bag 包包 化妆包 手拿 手拿包 手提包 手袋
+OBJECTS	🛍️	shopping bags 买买买 紙袋 買買買 購物袋 购物 购物袋 逛街 包 袋
+OBJECTS	🎒	backpack 上学 书包 書包 肩揹書包 背包 包
+OBJECTS	🩴	thong sandal 人字拖 凉鞋 夹趾凉鞋 拖鞋 沙滩 沙滩凉鞋 沙灘涼鞋 海灘鞋 涼鞋 草屡 草鞋
+OBJECTS	👞	man’s shoe 咖啡色 棕色 男鞋 皮鞋
+OBJECTS	👟	running shoe 球鞋 跑步 跑鞋 运动鞋 運動鞋 跑 鞋
+OBJECTS	🥾	hiking boot 健行 徒步 戶外 户外 爬山 登山 登山靴 登山鞋 背包 远足野营 靴子 鞋子
+OBJECTS	🥿	flat shoe 一脚蹬 便鞋 平底芭蕾舞鞋 平底鞋 懶人鞋 拖鞋 淺口便鞋 無帶便鞋 舒服 芭蕾舞鞋
+OBJECTS	👠	high-heeled shoe 女鞋 时装 細高跟鞋 高跟 高跟鞋 女 鞋 high heeled
+OBJECTS	👡	woman’s sandal 凉鞋 女式凉鞋 拖鞋 涼鞋
+OBJECTS	🩰	ballet shoes 舞蹈 舞鞋 芭蕾 芭蕾舞鞋 足尖鞋
+OBJECTS	👢	woman’s boot 女式靴子 女靴 長靴 靴子
+OBJECTS	🪮	hair pick 发夹 圆蓬 头发 夹子 小刷子 梳子 梳理 爆炸头 非洲头 非洲式髮型 頭髮
+OBJECTS	👑	crown 后冠 国王 大佬 权力的游戏 王冠 王后 皇冠 皇家 皇族
+OBJECTS	👒	woman’s hat 女帽 女式 帽子 庭園派對 淑女帽 花园派对 女 woman
+OBJECTS	🎩	top hat 礼帽 禮帽 紳士帽 變魔術 高帽 魔術
+OBJECTS	🎓	graduation cap 四方帽 学位 学者 學士帽 毕业 毕业帽 畢業 畢業帽
+OBJECTS	🧢	billed cap 便帽 大嘴帽 彎簷帽 棒球帽 爸爸帽 鴨舌帽 鸭舌帽
+OBJECTS	🪖	military helmet 军事 军用 军用头盔 军队 士兵 头盔 安全帽 战争 战士 戰爭 戰鬥 軍人 軍隊 部队 陸軍 頭盔
+OBJECTS	⛑️	rescue worker’s helmet 十字 头盔 安全帽 工程安全帽 救援人员头盔 白十字头盔
+OBJECTS	📿	prayer beads 念珠 珠子 祈祷 祈禱 項鍊 项链 首飾
+OBJECTS	💄	lipstick 化妆 化妆品 化妝 化妝品 口紅 口红 唇膏 打扮 约会
+OBJECTS	💍	ring 戒指 結婚 结婚 訂婚 订婚 鑽戒 鑽石 钻戒 閃亮 闪
+OBJECTS	💎	gem stone 婚礼 婚禮 宝石 寶石 珠宝 訂婚 订婚 鑽石 钻石
+OBJECTS	🔇	muted speaker 声音 安静 扬声器 扬声器关闭 无声 關掉喇叭 關掉聲音 静音 已静音的扬声器
+OBJECTS	🔈	speaker low volume 低音量 低音量扬扬声 喇叭 小声 小音量 扬声器 轻声 音量
+OBJECTS	🔉	speaker medium volume 中等 中等音量 中音 中音量 中音量扬声器 低音量
+OBJECTS	🔊	speaker high volume 大声 大音量 扬声器 揚聲器 聲音 音量 高音量 高音量的扬声器
+OBJECTS	📢	loudspeaker 公共广播 喇叭 大声 大聲公 广播 扩音器 通知
+OBJECTS	📣	megaphone 呼喊 喇叭筒 大声 扩音器 擴音器 通知 喇叭
+OBJECTS	📯	postal horn 号角 號角 通知 邮号 邮政 郵件通知
+OBJECTS	🔔	bell 下課 叮当 响铃 提醒 鈴鐺 鐘聲 钟声 铃声 铃铛 钟
+OBJECTS	🔕	bell with slash 响铃关闭 无声 無聲 禁止响铃 铃 静音 靜音 安静
+OBJECTS	🎼	musical score 乐谱 五线谱 曲谱 樂譜 音符 音乐
+OBJECTS	🎵	musical note 乐谱 五线谱 八分音符 听歌 唱歌 聽歌 音乐 音樂 音符
+OBJECTS	🎶	musical notes 乐谱 五线谱 八分音符 多个音符 樂符 音乐 音樂 音符
+OBJECTS	🎙️	studio microphone 录音室 录音室麦克风 錄音室 錄音室麥克風 麥克風 麦克 麦克风 音乐 麦
+OBJECTS	🎚️	level slider 滑块 滑桿 电平 电平滑块 調整桿 调节 调节滑块 音量
+OBJECTS	🎛️	control knobs 控制 控制旋鈕 控制旋钮 旋鈕 旋钮 调节
+OBJECTS	🎤	microphone 唱歌 麥克風 麦克 麦克风 k歌 卡拉ok 卡拉OK 唱K 麦
+OBJECTS	🎧	headphone 听歌 头戴式耳机 开黑 耳塞 耳机 耳機 聲音 聽歌 音樂
+OBJECTS	📻	radio 娱乐 广播 广播电台 收音机 收音機 无线电 电台
+OBJECTS	🎷	saxophone 乐器 吹奏 樂器 演奏 萨克斯管 萨克斯风 薩克斯風 音乐
+OBJECTS	🎺	trumpet 吹奏 喇叭 小号 小號 乐器 音乐
+OBJECTS	🪊	trombone
+OBJECTS	🪗	accordion 六角形风琴 六角手風琴 手風琴 手风琴 风琴
+OBJECTS	🎸	guitar 乐器 吉他 弹奏 樂器 演奏 电吉他 電吉他 音乐
+OBJECTS	🎹	musical keyboard 乐器 弹奏 樂器 演奏 鋼琴 鍵盤樂器 钢琴 電子琴 音乐键盘 音乐
+OBJECTS	🎻	violin 小提琴 提琴 是特拉迪瓦尔 乐器 演奏 音乐
+OBJECTS	🪕	banjo 弦乐器 弦樂器 弹奏 斑鳩琴 班卓琴
+OBJECTS	🥁	drum 打擊樂 鼓 鼓声 鼓棒 鼓槌 音乐
+OBJECTS	🪘	long drum 小鼓 康加舞 康加鼓 康茄鼓 打擊 節奏 节奏 長鼓 长鼓 非洲手鼓 鼓
+OBJECTS	🪇	maracas 恰恰 打击乐器 拨浪鼓 搖動 摇动 敲擊 沙槌 沙球 沙鈴 沙铃 舞蹈 響聲
+OBJECTS	🪈	flute 乐队 木管乐器 木管樂器 横笛 橫笛 直笛 短笛 竖笛 管乐器 管樂器 菲菲笛 豎笛 長笛 长笛 长笛手
+OBJECTS	🪉	harp
+OBJECTS	📱	mobile phone 手提电话 手机 手機 智能手机 移动 移动电话 移动通信 行動電話 通信 电话
+OBJECTS	📲	mobile phone with arrow 手机 手機 接收 接電話 智能手机 来电 移动电话
+OBJECTS	☎️	telephone 固定电话 固话 市話 座机 电话 電話
+OBJECTS	📞	telephone receiver 听筒 固定电话 固话 座机 电话 电话听筒 聽筒 通信 電話
+OBJECTS	📟	pager 传呼机 呼叫器 呼机 寻呼机 通信
+OBJECTS	📠	fax machine 传真 传真号 传真机 傳真機 发传真
+OBJECTS	🔋	battery 正极 电极 电池 电源 蓄电池 负极 電池 电
+OBJECTS	🪫	low battery 低能量 低電力 低電量 电子 电池 电池电量不足 电池电量低 电量不足 耗盡 電池 電量不足
+OBJECTS	🔌	electric plug 插头 插頭 电插头 电源 电源插头 电线 電力
+OBJECTS	💻	laptop 个人电脑 個人電腦 写代码 加班 寫代碼 干活 开会 手提电脑 打工人 搬砖 搬磚 电脑 程序员 笔记本电脑 筆記型電腦 筆電 開會 PC
+OBJECTS	🖥️	desktop computer 个人电脑 台式 台式电脑 显示器 显示屏 桌上型電腦 桌機 计算机 電腦 顯示器 PC 电脑
+OBJECTS	🖨️	printer 列表機 印刷机 印表機 喷墨打印 复印 打印 打印机 扫描 激光打印
+OBJECTS	⌨️	keyboard 写代码 寫代碼 打字 按键 程序员 输入 鍵盤 键盘 電腦 电脑
+OBJECTS	🖱️	computer mouse 有线鼠标 滑鼠 激光鼠标 点击 点按 电脑鼠标 電腦 電腦滑鼠 鼠标 电脑
+OBJECTS	🖲️	trackball 有线鼠标 軌跡球 轨迹球 追踪球 鼠标
+OBJECTS	💽	computer disk 光盘 光碟 电脑 电脑光盘 迷你光盘 迷你光碟 迷你唱片
+OBJECTS	💾	floppy disk 便携 存储 电脑 磁盘 磁碟片 软盘
+OBJECTS	💿	optical disk 专辑 光盘 光碟 存储 影片 硬碟 蓝光 藍光
+OBJECTS	📀	dvd 光盘 光碟 影片 蓝光 藍光
+OBJECTS	🧮	abacus 演算 算盘 算盤 計算 計算機 计算 计算器
+OBJECTS	🎥	movie camera 寶萊塢 录像 摄像机 摄录机 摄影 摄影机 攝影機 电影摄影机 電影攝影機 电影
+OBJECTS	🎞️	film frames 影片 影片帧 电影胶卷 电影胶片 胶卷 胶片 膠卷 電影膠卷
+OBJECTS	📽️	film projector 投影仪 放映机 放映機 电影放映机 视频 電影放映機
+OBJECTS	🎬	clapper board 场记 场记板 場記板 打板 拍电影 电影 開麥拉 電影
+OBJECTS	📺	television 电视 电视机 看电视 节目 视频 電視
+OBJECTS	📷	camera 卡片相机 拍照 摄影 照片 照相机 相机 相機 自拍
+OBJECTS	📸	camera with flash 拍照 旅游 旅遊 相机 開閃光燈 闪光灯 闪光灯打开 开闪光灯的相机 带闪光灯的相机
+OBJECTS	📹	video camera 录像 录像机 录影 拍摄 摄像机 摄影机 攝影機 攝錄影機 视频 錄影
+OBJECTS	📼	videocassette 卡帶 录像带 录影带 磁带 錄影帶
+OBJECTS	🔍	magnifying glass tilted left 向左的放大鏡 左斜的放大镜 搜尋 搜索 放大 放大鏡 放大镜 查找 工具
+OBJECTS	🔎	magnifying glass tilted right 享有的放大鏡 右斜的放大镜 搜尋 搜索 放大 放大鏡 放大镜 查找 工具
+OBJECTS	🕯️	candle 光亮 烛光 烛火 照明 燃烧 蜡烛 蠟燭 光
+OBJECTS	💡	light bulb 主意 想法 灯泡 灵感 点子 燈泡 电灯泡 白炽灯 靈感 电
+OBJECTS	🔦	flashlight 手电 手电筒 手電筒 照明 电筒 光 工具
+OBJECTS	🏮	red paper lantern 喜庆 居酒屋 灯笼 燈籠 紅燈籠 红灯笼 酒馆 光 日本 节日 餐馆
+OBJECTS	🪔	diya lamp 印度油灯 排灯节 油燈 迪亚 陶碗 陶碗油燈
+OBJECTS	📔	notebook with decorative cover 写作 封面 教育 笔记本 筆記本 精装笔记本
+OBJECTS	📕	closed book 书本 书本合起 合上 合上的书本 合起來的書本 書本
+OBJECTS	📖	open book 书本 图书馆 小說 小说 开卷 打开 打开的书本 打開來的書本 書本 知識 知识 讀書 读书 閱讀 阅读 书
+OBJECTS	📗	green book 书本 图书馆 圖書館 教育 綠色的書本 绿皮书 绿色 绿色书本 阅读
+OBJECTS	📘	blue book 图书馆 教育 蓝皮书 蓝色 蓝色书本 藍色的書本 阅读
+OBJECTS	📙	orange book 橘皮书 橘色 橘色的書本 橙色 橙色书本
+OBJECTS	📚	books 书籍 图书 学习 小说 書本 書籍 知识 书 书本 图书馆 学校 教育
+OBJECTS	📓	notebook 日记本 本子 笔记 笔记本 筆記本 记事本 记录
+OBJECTS	📒	ledger 帳本 帳簿 笔记本 筆記本 记事本 记账 账本 账簿
+OBJECTS	📃	page with curl 卷曲 卷边 带卷边的页面 捲起的頁面 文书 文件檔 文書 文档 纸张 页面
+OBJECTS	📜	scroll 卷纸 卷轴 捲軸 文書 画卷 紙張 纸卷 羊皮纸
+OBJECTS	📄	page facing up 文书 文件 文書 文档 文檔 页面向上
+OBJECTS	📰	newspaper 传播 報紙 报纸 报道 新聞 新闻 看报 读报 纸
+OBJECTS	🗞️	rolled-up newspaper 卷起 卷起的报纸 報紙 报纸 报纸卷 捲好的報紙 捲起 新聞 新闻
+OBJECTS	📑	bookmark tabs 书签 书签页标签 分頁標籤 有书签的页面 标签 标签页 標籤 頁籤
+OBJECTS	🔖	bookmark 书签 收藏 書籤 标签 读书 阅读
+OBJECTS	🏷️	label 吊牌 标签 標籤 行李牌 标记
+OBJECTS	🪙	coin 富有 寶藏 欧元 歐元 硬币 硬幣 美元 财富 金属 金屬 金币 金幣 錢幣 金 钱 银
+OBJECTS	💰	money bag 一桶金 付钱 十亿 发财 变现 守财奴 富有 恭喜发财 恭喜發財 暴富 有钱 现金 發財 百万 紅包 红包 美元 赌钱 赢钱 錢袋 钱 钱包 钱袋
+OBJECTS	🪎	treasure chest
+OBJECTS	💴	yen banknote 日元 日币 日幣 现金 纸币 貨幣 货币 鈔票 钞票 钱 银行
+OBJECTS	💵	dollar banknote 纸币 美元 美刀 美金 美钞 貨幣 货币 鈔票 现金 钱 银行
+OBJECTS	💶	euro banknote 一百歐元 欧元 歐元 貨幣 鈔票 钞票 现金 纸币 货币 钱 银行
+OBJECTS	💷	pound banknote 英鎊 英镑 钞票 现金 纸币 货币 钱 银行
+OBJECTS	💸	money with wings 买买买 剁手 沒錢了 纸币 翅膀 花钱 買買買 錢跑了 錢飛了 长翅膀的钱 钱 飞
+OBJECTS	💳	credit card 信用 信用卡 借记卡 刷卡 收钱 现金 现金卡 贷记卡 银行卡 卡 银行
+OBJECTS	🧾	receipt 会计 凭据 发票 收執聯 收据 收據 收条 會計 發票 簿記 簿记 紙本 記帳 證據 證明 记账 证据 证明 账单
+OBJECTS	💹	chart increasing with yen 上扬 上揚 上涨 圖表 市場走向 日元 日元升值 日元汇率 日币 貨幣升值 货币 货币升值图表 走势
+OBJECTS	✉️	envelope 信封 信息 来信 郵件 信件 电子邮件 电邮 邮件
+OBJECTS	📧	e-mail 信件 信封 电子邮件 电邮 郵件 電子郵件 邮件 mail
+OBJECTS	📨	incoming envelope 信封 发送 接收 收信 收到来信 收到邮件 收到郵件 来信 送信 郵件
+OBJECTS	📩	envelope with arrow 发信 发出 发送 发邮件 寄出郵件 收邮件 有箭头的信封 發送 電子郵件
+OBJECTS	📤	outbox tray 信件 发件箱 发信 发送 发邮件 寄件匣 收件箱 电子邮件 电邮 發信匣 轉發 转发 邮件
+OBJECTS	📥	inbox tray 信件 接收 收件匣 收件箱 收信 收信匣 收到邮件 电子邮件 电邮 邮件
+OBJECTS	📦	package 包裹 寄包裹 快递 快遞 指向 盒子 箱子 紙箱 装货 运送
+OBJECTS	📫	closed mailbox with raised flag 信箱 旗标 有待收信件 有待收郵件 有新信件 邮箱 郵箱
+OBJECTS	📪	closed mailbox with lowered flag 信箱 放下 旗标 无待收信件 无新信件 無待收郵件 郵箱
+OBJECTS	📬	open mailbox with raised flag 旗标 有待收信件 有新信件 有新郵件
+OBJECTS	📭	open mailbox with lowered flag 信箱打开 无待收信件 无新信件 沒有新郵件 邮递
+OBJECTS	📮	postbox 信箱 寄信 邮筒 邮箱 郵箱
+OBJECTS	🗳️	ballot box with 投票 投票箱 盒子 票箱 选举 选票
+OBJECTS	✏️	pencil 橡皮 橡皮擦 画画 画笔 绘画 鉛筆 铅笔 笔
+OBJECTS	✒️	black nib 写字 硬笔 笔尖 筆尖 鋼筆 鋼筆頭 钢笔 钢笔尖 黑色笔尖
+OBJECTS	🖋️	fountain pen 写字 硬笔 鋼筆 钢笔
+OBJECTS	🖊️	pen 原子笔 原子筆 圆珠笔 油笔 笔
+OBJECTS	🖌️	paintbrush 毛笔 漆刷 画刷 画笔 畫筆 笔刷
+OBJECTS	🖍️	crayon 油画棒 画棒 蜡笔 蠟筆
+OBJECTS	📝	memo 便条 便条簿 便笺 備忘錄 備註 备忘录 媒體 开会 鉛筆 铅笔 開會
+OBJECTS	🪌	eraser
+OBJECTS	💼	briefcase 上班 公事包 公文包 出差 办公室 打工人 文件 辦公室
+OBJECTS	📁	file folder 文件 文件夹 文件夾 文具 檔案 硬纸夹 資料夾 办公
+OBJECTS	📂	open file folder 打开 打开文件夹 打开的文件夹 打開檔案 打開資料夾 文件夹 文具 檔案 資料夾 办公 文件
+OBJECTS	🗂️	card index dividers 分隔 分隔卡 分隔文件夹 文件夹 索引 索引卡 索引板 索引隔板 隔板
+OBJECTS	📅	calendar 打卡 日历 行事曆 日期
+OBJECTS	📆	tear-off calendar 手撕日历 撕日曆 日历 日曆 行事曆 日期 tear off
+OBJECTS	🗒️	spiral notepad 線圈筆記本 线圈 线圈本 记事本
+OBJECTS	🗓️	spiral calendar 日历 日曆 線圈日曆 线圈 线圈日历
+OBJECTS	📇	card index 卡片 卡片索引 卡牌索引 名片索引 目录 索引 索引卡
+OBJECTS	📈	chart increasing 上升 上涨 上涨图表 上涨趋势线 上漲 向上 图表 圖表 成长 趋势线 趋势向上的图表
+OBJECTS	📉	chart decreasing 下跌 下跌图表 下跌趋势线 下降 向下 图表 趋势线 跌勢 趋势向下的图表
+OBJECTS	📊	bar chart 图形 图表 圖表 条形图 柱形图 橫條圖 直方图 直方圖 资料 长条图
+OBJECTS	📋	clipboard 代辦事項 写字夹板 写字板 剪贴板 剪贴簿 夹子 寫字夾板 待办事项 待办表 筆記 纸张
+OBJECTS	📌	pushpin 固定 图钉 圖釘 大頭釘 拼贴 按钉 置顶 重要
+OBJECTS	📍	round pushpin 位置 固定 图钉 圆图钉 圓圖釘 圓頭大頭針 圖釘 大頭針
+OBJECTS	📎	paperclip 万字夹 回形针 回纹针 曲别针 纸夹 迴紋針
+OBJECTS	🖇️	linked paperclips 万字夹 回形针 回紋針 回纹针 曲别针 相連 相連的回紋針 纸夹 连接 连接的回形针
+OBJECTS	📏	straight ruler 尺子 数学 文具 测量 直尺 长度 尺 量
+OBJECTS	📐	triangular ruler 三角 三角尺 数学 测量 角度 尺 文具 角
+OBJECTS	✂️	scissors 修剪 剪刀 剪切 剪子 剪裁 剪 工具
+OBJECTS	🗃️	card file box 卡片 卡片盒 卡片目錄盒 存档 档案 目錄盒 索引
+OBJECTS	🗄️	file cabinet 存档 归档 收纳 文件柜 档案 檔案櫃 歸檔
+OBJECTS	🗑️	wastebasket 垃圾 垃圾桶 垃圾篓 字紙簍 废纸篓 廢紙簍
+OBJECTS	🔒	locked 上鎖 上锁 保密 合上的锁 私人的 私密 锁住 锁头 锁定 锁
+OBJECTS	🔓	unlocked 取消锁定 开锁 打开 打开的锁 破解 解锁 開鎖 锁
+OBJECTS	🔏	locked with pen 以筆上鎖 墨水笔和锁 笔尖 鋼筆 鋼筆和鎖 钢笔 锁 隐私 隱私
+OBJECTS	🔐	locked with key 安全 脚踏车锁 腳踏車鎖 鎖起來 鑰匙 鑰匙和鎖 钥匙 钥匙和锁 锁 锁上
+OBJECTS	🔑	key 密码 密碼 密钥 开锁 解鎖 解锁 鑰匙 钥匙 锁
+OBJECTS	🗝️	old key 古老的钥匙 旧钥匙 线索 老式钥匙 老鑰匙 鑰匙 钥匙
+OBJECTS	🪍	net with handle
+OBJECTS	🔨	hammer 修理 家居修缮 榔頭 鎚子 锤子 工具
+OBJECTS	🪓	axe 分割 手斧 斧头 斧頭 木头 木頭 短斧
+OBJECTS	⛏️	pick 十字鎬 采矿 铁镐 鹤嘴锄
+OBJECTS	⚒️	hammer and pick 十字鎬 鎚子 鎚子和十字鎬 铁镐 锤子 锤子与镐
+OBJECTS	🛠️	hammer and wrench 工程师 工程師 扳手 榔頭和扳手 鎚子 鎚子和扳手 铁锤 锤子 锤子与扳手 工具
+OBJECTS	🗡️	dagger 剑 匕首 武器 短刀 短剑
+OBJECTS	⚔️	crossed swords 交叉 交叉放置的剑 剑 十字 双剑 战死 武器
+OBJECTS	💣	bomb 危險 地雷 炸弹 炸彈 爆炸 雷區
+OBJECTS	🪃	boomerang 原住民的 反弹 回弹 回旋镖 回飛棒 土著 澳洲 迴力鏢 迴旋 迴旋鏢 飞镖
+OBJECTS	🏹	bow and arrow 人马座 射手 射手座 射箭 弓和箭 弓箭
+OBJECTS	🛡️	shield 盾 盾牌 防御 武器
+OBJECTS	🪚	carpentry saw 修剪 木匠 木工 木工鋸 木工锯 木材 鋸子 锯子
+OBJECTS	🔧	wrench 家居修缮 扳手 螺丝扳手 工具
+OBJECTS	🪛	screwdriver 一字起子 羅賴把 螺丝 螺丝刀 螺絲 螺絲起子
+OBJECTS	🔩	nut and bolt 螺丝 螺帽 螺栓 螺母 螺母与螺栓 螺絲 螺絲與螺帽 螺钉
+OBJECTS	⚙️	gear 传动 工程师 工程師 机械 零件 齒輪 齿轮 工具
+OBJECTS	🗜️	clamp 压缩 壓縮 壓縮機 夹具 夹钳 夾具 机械 紧固 鉗子
+OBJECTS	⚖️	balance scale 公平 公正 司法 天平 天枰座 天秤 天秤座 星座 正义 法律
+OBJECTS	🦯	white cane 導盲手杖 拐杖 盲人 盲杖
+OBJECTS	🔗	link 网址 連接 連結 鏈結 链接 链条 锁链
+OBJECTS	⛓️‍💥	broken chain 手铐 断开 断开的链条 断链 斷掉的鏈條 自由 链条
+OBJECTS	⛓️	chains 鍊子 鍊條 铁链 链条 锁链
+OBJECTS	🪝	hook 卖点 弯钩 彎曲 挂钩 曲线 鉤子 鉤形 钩子 钩状物 鱼钩
+OBJECTS	🧰	toolbox 器具 大箱子 工具箱 机修 機械工 箱子 紅盒子 红盒子
+OBJECTS	🧲	magnet 五金 吸引 吸引力 正負 正负 磁力 磁吸 磁性 磁鐵 磁铁 馬蹄 马蹄铁 U 型
+OBJECTS	🪜	ladder 台阶 梯凳 梯子 梯级 横档 橫木 爬梯 踩 阶梯 階梯
+OBJECTS	🪏	shovel
+OBJECTS	⚗️	alembic 净化 化学 化學 实验 蒸餾 蒸餾器 蒸馏 蒸馏器
+OBJECTS	🧪	test tube 化学 化学家 化學 化學家 实验室 實驗 實驗室 科學 試管 试管
+OBJECTS	🧫	petri dish 培养 培养皿 培養 培養皿 基因 实验室 實驗室 生物 生物学 生物学家 生物學家 細菌 细菌
+OBJECTS	🧬	dna 基因 演化 生命 生物 生物学家 生物學家 进化 遗传学 DNA
+OBJECTS	🔬	microscope 实验 实验室 實驗 實驗室 显微镜 生物 科学 细胞 顯微鏡 工具
+OBJECTS	🔭	telescope 天体 天文 天文学 接触 望远镜 望遠鏡 科学 觀測 观星 外星人 工具
+OBJECTS	📡	satellite antenna 信号接收 卫星 卫星天线 卫星接收天线 卫星碟形天线 天線 天线 接触 衛星天線
+OBJECTS	💉	syringe 医学 打针 接种 治疗 注射器 疫苗 药 針筒 针头 针筒 医生 工具
+OBJECTS	🩸	drop of blood 医疗 受傷 捐血 月经 流血 献血 生理期 经血 血滴 输血
+OBJECTS	💊	pill 吃药 治疗 生病 用药 維他命 维他命 药 药丸 药物 藥丸 医生
+OBJECTS	🩹	adhesive bandage 伤口 创可贴 受伤 繃帶 绷带 胶布 OK绷
+OBJECTS	🩼	crutch 助行 受伤 受傷 手杖 拐杖 残疾 輔助 辅助
+OBJECTS	🩺	stethoscope 医生 医疗 听诊器 心脏 心跳 聽診器 诊断 醫生
+OBJECTS	🩻	x-ray 醫學 骨架 骨頭 骨骼 骷髏
+OBJECTS	🚪	door 出入口 前門 前门 后门 大门 屋门 後門 房门 房间 櫃子 门
+OBJECTS	🛗	elevator 上升 升降机 可达性 方便 电梯 貨梯 電梯
+OBJECTS	🪞	mirror 化妆 化妝 化妝鏡 反射 反射鏡 反射镜 反映 窥镜 鏡子 镜子
+OBJECTS	🪟	window 开窗 新鲜空气 景色 窗口 窗戶 窗户 窗框 觀景 透明
+OBJECTS	🛏️	bed 宾馆 床垫 床铺 睡眠 床 睡 睡觉
+OBJECTS	🛋️	couch and lamp 沙发 沙发和灯 沙發 沙發和立燈 灯 立燈 家 阅读
+OBJECTS	🪑	chair 坐下 座位 座椅 椅子 椅背 坐
+OBJECTS	🚽	toilet 卫生间 厕所 廁所 洗手间 馬桶 马桶
+OBJECTS	🪠	plunger 便便 吸力 吸把 大便 廁所 搋子 水管工 活塞 通厕所 通水器 通馬桶 马桶
+OBJECTS	🚿	shower 喷头 喷水 淋浴 花洒 蓮蓬頭 水 洗澡
+OBJECTS	🛁	bathtub 沐浴 泡沫浴 泡澡 洗澡 浴盆 浴缸 澡盆
+OBJECTS	🪤	mouse trap 奶酪 捕鼠 捕鼠器 捕鼠夾 老鼠夹 誘捕 诱饵 陷进 陷阱
+OBJECTS	🪒	razor 刮刀 剃刀 剃须刀 胡子 鋒利 锋利
+OBJECTS	🧴	lotion bottle 乳液 乳液瓶 保湿乳液 保濕 保濕乳液 护肤霜 洗剂瓶 洗发水 洗发露 洗髮精 防嗮霜 防晒霜 防曬 防曬乳
+OBJECTS	🧷	safety pin 别针 安全別針 安全别针 尿布 扣针 龐克搖滾
+OBJECTS	🧹	broom 女巫 巫婆 打扫 扫地 扫帚 掃地 掃帚 掃把 清洁 清潔 清理
+OBJECTS	🧺	basket 农作 洗衣 种植 種植 篮子 籃子 脏衣篮 農作 野餐 筐
+OBJECTS	🧻	roll of paper 卫生纸 卷纸 手纸 捲筒衛生紙 紙巾 紙捲 纸卷 纸巾 衛生紙
+OBJECTS	🪣	bucket 一桶 大桶 提桶 木桶 桶子 水桶
+OBJECTS	🧼	soap 杀菌 泡沫 洗手 洗澡 清洁 清潔 肥皂 肥皂泡 肥皂盒 肥皂盘 肥皂盤 皂
+OBJECTS	🫧	bubbles 打嗝 摸魚 摸鱼 气泡 水下 水中 泡泡 漂浮 珍珠 珍珠状 肥皂 肥皂泡 清洁
+OBJECTS	🪥	toothbrush 乾淨 刷子 卫生 情节 洗漱 浴室 牙刷 牙科 牙齒 牙齿 衛浴用品
+OBJECTS	🧽	sponge 吸收 吸水 多孔 海綿 海绵 浸泡 清洁 清潔 渗透 透氣
+OBJECTS	🧯	fire extinguisher 压制 撲滅 滅火 滅火器 火灾 灭火 灭火器 熄灭
+OBJECTS	🛒	shopping cart 买买买 剁手 手推车 推車 買買買 購物 購物車 购物 购物车 采购
+OBJECTS	🚬	cigarette 卷烟 吸烟 吸煙 抽烟 抽煙 烟草 香烟 香菸 點煙
+OBJECTS	⚰️	coffin 埋葬 棺木 棺材 死亡 灵柩 葬礼 陵墓
+OBJECTS	🪦	headstone 公墓 坟墓 墓园 墓園 墓地 墓石 墓碑 墳墓 安息 紀念 纪念
+OBJECTS	⚱️	funeral urn 丧礼 葬礼 骨灰 骨灰甕 骨灰缸 骨灰罈 骨灰罐
+OBJECTS	🧿	nazar amulet 小装饰品 恶魔之眼 护身符 珠子 符咒 纳扎尔 纳扎尔护身符 藍眼 藍色 護身符 避邪 邪眼
+OBJECTS	🪬	hamsa 保护 保護 幸運 手掌 护身符 指引 法蒂玛 法蒂玛之手 法蒂瑪 法蒂瑪之手 玛丽 瑪麗 米利暗 米里亚姆 護身符 避邪物
+OBJECTS	🗿	moai 复活岛 复活节岛 复活节岛石像 復活島石像 復活節島 摩埃 摩艾 摩艾石像 毛埃
+OBJECTS	🪧	placard 佈告 公告 告示 告示牌 布告 标志 标牌 标语 标语牌 標示 標語 標語牌 海报 示威 纠察队标语牌 警戒哨
+OBJECTS	🪪	identification card 凭证 執照 憑證 执照 授權 證件 證照 識別證 证件 身份证 身分證 身分證明
+SYMBOLS	🏧	ATM sign 取款机 提款机 提款機 柜员机 标识
+SYMBOLS	🚮	litter in bin sign 倒垃圾 垃圾丢弃处 垃圾入篓 垃圾桶
+SYMBOLS	🚰	potable water 可以喝的 可飲 喝水 接水 水龙头 飲用水 饮用水
+SYMBOLS	♿	wheelchair symbol 残疾 残障 無障礙空間 行動不便者 身障人士 轮椅标识 轮椅符号
+SYMBOLS	🚹	men’s room 卫生间 厕所 洗手间 男厕 男士 男廁
+SYMBOLS	🚺	women’s room 女厕 女士 女廁 洗手间
+SYMBOLS	🚻	restroom 卫生间 洗手間
+SYMBOLS	🚼	baby symbol 嬰兒 宝宝 寶寶 换尿片 母婴室
+SYMBOLS	🚾	water closet 厕所 廁所 盥洗室
+SYMBOLS	🛂	passport control 入出境關卡 安检 护照 护照检查 检查 護照 護照查驗 通行证
+SYMBOLS	🛃	customs 打包 海关 海關 行李打包
+SYMBOLS	🛄	baggage claim 提取 提取行李 行李
+SYMBOLS	🛅	left luggage 储物柜 寄存 寄存行李 寄物 寄物櫃 行李
+SYMBOLS	⚠️	warning 小心 注意 警告
+SYMBOLS	🚸	children crossing 儿童过街 安全 小心兒童 指示牌 當心兒童 行人 行人優先
+SYMBOLS	⛔	no entry 禁止入内 禁止通行 禁止進入 禁行 请勿入内 请勿驶入
+SYMBOLS	🚫	prohibited 不准 不许 严禁 禁入 禁止 禁止通行 禁止進入 禁行 阻止
+SYMBOLS	🚳	no bicycles 禁止自行车 禁止通行 禁行自行車 禁行自行车 非机动车
+SYMBOLS	🚭	no smoking 严禁 吸烟 抽烟 禁止吸烟 禁止吸煙 禁烟 禁煙
+SYMBOLS	🚯	no littering 垃圾 禁丢垃圾 禁止乱扔垃圾 禁止亂丟垃圾 請勿亂丟垃圾
+SYMBOLS	🚱	non-potable water 不得生飲 禁止用水 节约用水 非直饮水 非飲用水 非饮用水
+SYMBOLS	🚷	no pedestrians 禁止行人通行 行人
+SYMBOLS	📵	no mobile phones 禁止使用手机 禁用手機
+SYMBOLS	🔞	no one under eighteen 儿童不宜 未成年人不宜
+SYMBOLS	☢️	radioactive 放射性 標誌 輻射 辐射
+SYMBOLS	☣️	biohazard 危害生物 對生物有害 当心感染 污染 生物危害
+SYMBOLS	⬆️	up arrow 北方 向上箭头 向上箭頭 方位 置顶 上 北 方向 标识 箭头
+SYMBOLS	↗️	up-right arrow 东北 右上 右上箭头 右上箭頭 方位 東北 方向 标识 箭头 up right
+SYMBOLS	➡️	right arrow 向右箭头 向右箭頭 东 右 方向 标识 箭头
+SYMBOLS	↘️	down-right arrow 东南 右下 右下箭头 右下箭頭 方位 東南 方向 标识 箭头 down right
+SYMBOLS	⬇️	down arrow 南方 向下箭头 向下箭頭 正南 南 向下 基本 方位 箭头
+SYMBOLS	↙️	down-left arrow 左下 左下箭头 左下箭頭 西南 方向 标识 箭头 down left
+SYMBOLS	⬅️	left arrow 向左箭头 向左箭頭 西方 左 方向 标识 箭头 西
+SYMBOLS	↖️	up-left arrow 左上 左上箭头 左上箭頭 方向 西北 标识 箭头 up left
+SYMBOLS	↕️	up-down arrow 上下 上下箭头 上下箭頭 箭头 up down
+SYMBOLS	↔️	left-right arrow 左右 左右箭头 左右箭頭 箭头 left right
+SYMBOLS	↩️	right arrow curving left 右轉箭頭 右转弯 右转弯箭头
+SYMBOLS	↪️	left arrow curving right 左轉箭頭 左转弯 左转弯箭头
+SYMBOLS	⤴️	right arrow curving up 右上弯 右上弯箭头 右上旋轉箭頭
+SYMBOLS	⤵️	right arrow curving down 右下弯 右下弯箭头 右下旋轉箭頭
+SYMBOLS	🔃	clockwise vertical arrows 刷新 方向 标识 重新載入 重新载入 順時針 順時針方向 顺时针 顺时针箭头
+SYMBOLS	🔄	counterclockwise arrows button 倒帶 倒转 再一次 再次 刷新 剪頭 轉發 转发 逆时针 逆时针箭头 逆時針 逆时针箭头按钮 箭头
+SYMBOLS	🔙	BACK arrow 回退 返回 返回箭头
+SYMBOLS	🔚	END arrow 結束 终点 结束 结束箭头
+SYMBOLS	🔛	ON! arrow 开始 标识
+SYMBOLS	🔜	SOON arrow 在路上 立刻回来 馬上 马上
+SYMBOLS	🔝	TOP arrow 箭頭向上 置頂
+SYMBOLS	🛐	place of worship 宗教场所 敬神 礼拜 祈禱 祝禱
+SYMBOLS	⚛️	atom symbol 原子 原子符号 无神论 無神論者 物质
+SYMBOLS	🕉️	om 印度教 奥姆 梵文
+SYMBOLS	✡️	star of David 六芒星 六角星 大卫之星 大卫星 大衛之星 犹太 犹太教 猶太教
+SYMBOLS	☸️	wheel of dharma 佛 法輪 法轮 轮盘 达摩
+SYMBOLS	☯️	yin yang 太极 道教 阴阳 陰陽
+SYMBOLS	✝️	latin cross 十字架 基督 基督教 天主教 拉丁十字架
+SYMBOLS	☦️	orthodox cross 东正教 东正教十字架 十字架 基督 東正教十字架 正教会十字 正教會十字
+SYMBOLS	☪️	star and crescent 伊斯兰 伊斯蘭教 伊斯蘭教星月 斋戒月 星月 穆斯林 齋戒月
+SYMBOLS	☮️	peace symbol 和平 和平符号
+SYMBOLS	🕎	menorah 光明节 灯台 烛台 猶太燭台
+SYMBOLS	🔯	dotted six-pointed star 六芒星 六芒星加圆点 六芒星加圓點 六角星 命运 犹太 犹太教 猶太教
+SYMBOLS	🪯	khanda 信仰 卡尔萨 坎达 坎达长剑 堪達 錫克教 锡克 锡克教 锡克教徒
+SYMBOLS	♈	Aries 公羊 星座 牡羊座 白羊座
+SYMBOLS	♉	Taurus 公牛 金牛 金牛座
+SYMBOLS	♊	Gemini 双子 双子座 孪生子 雙子座
+SYMBOLS	♋	Cancer 巨蟹 巨蟹座 螃蟹
+SYMBOLS	♌	Leo 狮子座 獅子座 雄狮
+SYMBOLS	♍	Virgo 处女座 室女座 處女座
+SYMBOLS	♎	Libra 天秤座 平衡 正义
+SYMBOLS	♏	Scorpio 天蝎 天蝎座 天蠍座 蝎子
+SYMBOLS	♐	Sagittarius 人马座 射手 射手座 弓箭手
+SYMBOLS	♑	Capricorn 天宫图 山羊 摩羯 摩羯座
+SYMBOLS	♒	Aquarius 水瓶座
+SYMBOLS	♓	Pisces 双鱼 双鱼座 雙魚座
+SYMBOLS	⛎	Ophiuchus 蛇 蛇夫 蛇夫宮 蛇夫座
+SYMBOLS	🔀	shuffle tracks button 打乱 随机 随机播放 隨機播放 随机播放音轨按钮 交叉
+SYMBOLS	🔁	repeat button 循环 循环播放 重复按钮 重複 重複播放 順時針 顺时针 箭头
+SYMBOLS	🔂	repeat single button 一次 单曲循环 循环 重复一次按钮 重複目前單曲 順時針方向 顺时针
+SYMBOLS	▶️	play button 三角 向右 播放 播放按钮 右 箭头
+SYMBOLS	⏩	fast-forward button 双箭头 向前 向前快轉 快进 快进按钮 快速 按鈕
+SYMBOLS	⏭️	next track button 下一个 下一幕 下一曲 下一首 往后 下一个音轨按钮 三角 箭头
+SYMBOLS	⏯️	play or pause button 向右 播放 播放或暂停 播放或暫停 暂停 暫停
+SYMBOLS	◀️	reverse button 三角 倒轉 倒转 倒退按钮 后退 向左
+SYMBOLS	⏪	fast reverse button 倒回 双箭头 向後快轉 快退 快退按钮 快速倒带 按鈕
+SYMBOLS	⏮️	last track button 上一个 上一曲 上一首 前一幕 最後一首 上一个音轨按钮 三角 箭头
+SYMBOLS	🔼	upwards button 向上 向上按钮 往上
+SYMBOLS	⏫	fast up button 双箭头 向上 向上箭頭 快速上升按钮 快速向上
+SYMBOLS	🔽	downwards button 向下 向下按钮 往下
+SYMBOLS	⏬	fast down button 向下 向下箭頭 快速下降按钮 快速向下
+SYMBOLS	⏸️	pause button 停止 双条形 暂停 暂停按钮 暫停 暫停鈕
+SYMBOLS	⏹️	stop button 停止按钮 停止播放 方塊 终止 停止 方形 正方形
+SYMBOLS	⏺️	record button 制作 录像 录制 录制按钮 录音 錄製
+SYMBOLS	⏏️	eject button 向上三角 弹出 推出按钮 退出
+SYMBOLS	🎦	cinema 剧院 场所 戲院 摄影机 攝影機 电影院 電影院
+SYMBOLS	🔅	dim button 亮度 低亮度 低亮度按钮 微亮 昏暗
+SYMBOLS	🔆	bright button 亮度 明亮 高亮度 高亮度按钮
+SYMBOLS	📶	antenna bars 信号 信号强度条 信號 天线 强度 訊號強弱 訊號格數
+SYMBOLS	🛜	wireless 互联网 宽带 无线 智能手机 热点 無線 網路 網際網路 网络 计算机 连接
+SYMBOLS	📳	vibration mode 振动 振动模式 震动 震動 震動模式
+SYMBOLS	📴	mobile phone off 关机 关闭 关闭手机 手机关机 手機關機 關閉
+SYMBOLS	♀️	female sign 女性符号 雌性
+SYMBOLS	♂️	male sign 男性符号 雄性
+SYMBOLS	⚧️	transgender symbol 變性 變性符號 跨性别 跨性别符号
+SYMBOLS	✖️	multiply 乘号 乘法 乘法號 乘號 取消 打叉 相乘 乘 x 符号
+SYMBOLS	➕	plus 加号 加號 十字 数学 數學 相加 符號 加 符号
+SYMBOLS	➖	minus 减号 數學 横线 減號 符號 减 数学 符号
+SYMBOLS	➗	divide 數學 相除 符號 除号 除法 除號 除 数学 符号
+SYMBOLS	🟰	heavy equals sign 回答 平等 相等 相等於 等于 等号 等式 等於 答案 粗等号 粗體等號
+SYMBOLS	♾️	infinity 全體 宇宙 无尽 无穷大 极大 永遠 無限 無限大
+SYMBOLS	‼️	double exclamation mark 两个 双叹号 双感叹号 雙驚嘆號 ！ ！！ 叹号 吃惊 标点符号
+SYMBOLS	⁉️	exclamation question mark 叹号加问号 感叹疑问号 疑问惊叹号 驚嘆號加問號 ！ ！？ ？ 叹号 吃惊 标点符号 问号
+SYMBOLS	❓	red question mark 为什么 問號 标点 标点符号 標點 疑惑 疑问 紅色問號 红色问号 问号
+SYMBOLS	❔	white question mark 为什么 标点符号 標點 白色問號 白色问号 空心 空心问号
+SYMBOLS	❕	white exclamation mark 叹号 標點 白色叹号 白色感叹号 白色驚嘆號 空心 空心叹号 驚嘆號
+SYMBOLS	❗	red exclamation mark 叹号 感叹 感叹号 提醒 注意 紅色驚嘆號 红色感叹号 重要 驚嘆號 ！ 吃惊 惊讶 标点符号
+SYMBOLS	〰️	wavy dash 波浪型破折号 波浪形 波浪線 波浪线 浪花 象声号
+SYMBOLS	💱	currency exchange 兑换 外汇 换汇 換匯 汇率 流通 貨幣兌換 货币兑换
+SYMBOLS	💲	heavy dollar sign 粗美元符号 美元符号 美刀 貨幣符號 金钱 现金 美元 货币
+SYMBOLS	⚕️	medical symbol 医学 医疗 医疗标志 蛇杖 醫學 醫療 醫療符號 醫藥
+SYMBOLS	♻️	recycling symbol 再利用 再生 可回收資源 回收 回收标志 循环
+SYMBOLS	⚜️	fleur-de-lis 百合花 百合花饰 鳶尾花 鸢尾花
+SYMBOLS	🔱	trident emblem 三叉戟 三叉戟徽章 波塞冬
+SYMBOLS	📛	name badge 名牌 姓名牌 徽章 胸牌 证章
+SYMBOLS	🔰	Japanese symbol for beginner 人字形图记 军警 叶状 实习 新手 日本初學者 箭尾
+SYMBOLS	⭕	hollow red circle 圆圈 圓圈 大圆圈 红色空心圆圈 0 O形 大 红 零
+SYMBOLS	✅	check mark button 上線 上线 勾号 勾号按钮 勾號 发布 同意 完成 成交 打勾 打卡 搞定 收到 沒問題 没问题 發布 白色勾勾 绿色打勾 勾 按钮
+SYMBOLS	☑️	check box with 做好 勾号 勾號 勾选 勾选框 勾選 复选框 带勾方格 打勾 选票 搞定
+SYMBOLS	✔️	check mark 勾号 勾號 对勾 打勾 正确 符号
+SYMBOLS	❌	cross mark 不行 不要 交叉 叉号 取消 相乘 x 乘 符号
+SYMBOLS	❎	cross mark button 乘号 叉叉 叉号按钮 取消 方形
+SYMBOLS	➰	curly loop 单环 卷曲环 單環 日本单环标志 日本單環標誌 标志
+SYMBOLS	➿	double curly loop 免費電話 免费电话 双卷曲环 双环
+SYMBOLS	〽️	part alternation mark 庵点 开始歌唱 歌唱 歌記號 歌记号
+SYMBOLS	✳️	eight-spoked asterisk 八芒星 八轮辐星号 星号 星號
+SYMBOLS	✴️	eight-pointed star 八角星
+SYMBOLS	❇️	sparkle 火花 烟火 闪光 闪耀
+SYMBOLS	©️	copyright 版权 版權
+SYMBOLS	®️	registered 注册 注册标记 註冊
+SYMBOLS	™️	trade mark 产品 商标 商標 标志
+SYMBOLS	🫟	splatter
+SYMBOLS	#️⃣	keycap: #
+SYMBOLS	*️⃣	keycap: *
+SYMBOLS	0️⃣	keycap: 0
+SYMBOLS	1️⃣	keycap: 1
+SYMBOLS	2️⃣	keycap: 2
+SYMBOLS	3️⃣	keycap: 3
+SYMBOLS	4️⃣	keycap: 4
+SYMBOLS	5️⃣	keycap: 5
+SYMBOLS	6️⃣	keycap: 6
+SYMBOLS	7️⃣	keycap: 7
+SYMBOLS	8️⃣	keycap: 8
+SYMBOLS	9️⃣	keycap: 9
+SYMBOLS	🔟	keycap: 10
+SYMBOLS	🔠	input latin uppercase 大写字母 大写字母键 大寫 大寫字母鍵 打字 拉丁文 輸入 输入法
+SYMBOLS	🔡	input latin lowercase 小写字母 小写字母键 小寫 小寫字母鍵 打字 拉丁文 輸入 输入小写字母 输入法
+SYMBOLS	🔢	input numbers 數字 數字鍵 输入数字
+SYMBOLS	🔣	input symbols 字符 符號鍵 輸入符號 输入符号
+SYMBOLS	🔤	input latin letters 拉丁字母 拉丁字母鍵 拉丁字母键 拉丁文 输入字母 输入拉丁字母
+SYMBOLS	🅰️	A button (blood type) 血型 血液
+SYMBOLS	🆎	AB button (blood type) 血型 血液
+SYMBOLS	🅱️	B button (blood type) 血型 血液
+SYMBOLS	🆑	CL button 清理 清除
+SYMBOLS	🆒	COOL button 按键 cool按钮 cool 酷
+SYMBOLS	🆓	FREE button 不收费 免費 免费 免费按钮 自由 free 按钮
+SYMBOLS	ℹ️	information 信息 信息中心 查询 詢問處 資訊 资料
+SYMBOLS	🆔	ID button 按键 识别 身份 身分
+SYMBOLS	Ⓜ️	circled M
+SYMBOLS	🆕	NEW button 新的 new按钮 按键 新 new
+SYMBOLS	🆖	NG button 花絮 重來
+SYMBOLS	🅾️	O button (blood type)
+SYMBOLS	🆗	OK button OK按钮 ok按钮 同意 按键 ok
+SYMBOLS	🅿️	P button 停車 停车 停车按钮 泊车
+SYMBOLS	🆘	SOS button 救命 求救 求救钮 SOS按钮 sos 按键
+SYMBOLS	🆙	UP! button up按钮 up 向上 按键
+SYMBOLS	🆚	VS button 对决 對戰
+SYMBOLS	🈁	Japanese “here” button 日文 日語 日语 此处 片假名 这里 這裡
+SYMBOLS	🈂️	Japanese “service charge” button 收费 日文服務區 日語 服务 服务费 服務費 片假名
+SYMBOLS	🈷️	Japanese “monthly amount” button 月度 月金额 统计
+SYMBOLS	🈶	Japanese “not free of charge” button 有料 要收费 费用 需付費 非免費
+SYMBOLS	🈯	Japanese “reserved” button 保留 日文 表意文字 預約保留 预定 预订
+SYMBOLS	🉐	Japanese “bargain” button 讨价还价
+SYMBOLS	🈹	Japanese “discount” button 打折 折扣
+SYMBOLS	🈚	Japanese “free of charge” button 免費 免费 免钱 日文 表意文字
+SYMBOLS	🈲	Japanese “prohibited” button 严禁 表意文字
+SYMBOLS	🉑	Japanese “acceptable” button 可接受 许可
+SYMBOLS	🈸	Japanese “application” button 日语 申請 申请 申请书 申请表
+SYMBOLS	🈴	Japanese “passing grade” button 及格 过关 通过 過關
+SYMBOLS	🈳	Japanese “vacancy” button 日语 有空位 空位 空的 空闲
+SYMBOLS	㊗️	Japanese “congratulations” button 庆贺 祝福
+SYMBOLS	㊙️	Japanese “secret” button
+SYMBOLS	🈺	Japanese “open for business” button 开门 營業中 营业 营业中
+SYMBOLS	🈵	Japanese “no vacancy” button 座位
+SYMBOLS	🔴	red circle 圓形 大紅色圓形 紅丸 红圈 红色 红色圆 几何 圆 圈 红
+SYMBOLS	🟠	orange circle 圆圈 橘色 橘色圓形 橙色圆 圆 圈 橙
+SYMBOLS	🟡	yellow circle 黃色 黃色圓形 黄色 黄色圆 黄色圆圈 圆 圈 黄
+SYMBOLS	🟢	green circle 圆圈 綠色 綠色圓形 绿色圆 圆 圈 绿
+SYMBOLS	🔵	blue circle 大藍色圓形 蓝圈 蓝色圆 藍丸 圆 圈 蓝
+SYMBOLS	🟣	purple circle 紫色 紫色圆 紫色圆圈 紫色圓形 圆 圆圈 圈 紫
+SYMBOLS	🟤	brown circle 咖啡色 咖啡色方形 棕色圆 褐色 褐色圓形 圆 圆圈 圈 棕
+SYMBOLS	⚫	black circle 圓形 黑丸 黑色圆 黑色圓形 圆 圈 黑
+SYMBOLS	⚪	white circle 圓形 白丸 白圈 白色圆 白色圓形 圆 圈 白
+SYMBOLS	🟥	red square 方框 紅色 紅色方形 红色方块
+SYMBOLS	🟧	orange square 方框 橘色方形 橙色 橙色方块
+SYMBOLS	🟨	yellow square 黃色 黃色方形 黄色 黄色方块
+SYMBOLS	🟩	green square 綠色 綠色方形 绿色 绿色方块
+SYMBOLS	🟦	blue square 方框 蓝色方块 藍色 藍色方形
+SYMBOLS	🟪	purple square 紫色 紫色方块 紫色方形
+SYMBOLS	🟫	brown square 咖啡色方形 棕色 棕色方块 褐色 褐色方形
+SYMBOLS	⬛	black large square 正方形 黑线大方框 黑色大方塊 黑色大方形
+SYMBOLS	⬜	white large square 正方形 白线大方框 白色大方塊 白色方块
+SYMBOLS	◼️	black medium square 中等 黑色中方块 黑色中方塊
+SYMBOLS	◻️	white medium square 中等 白色中方块 白色中方塊 白色方塊
+SYMBOLS	◾	black medium-small square 中小 方形 正方形 黑方塊 黑色 黑色中小方块
+SYMBOLS	◽	white medium-small square 方塊 方形 白色中小方块 白色小方塊
+SYMBOLS	▪️	black small square 几何图形 黑色小方块 黑色小方塊 黑色方塊
+SYMBOLS	▫️	white small square 白色小方块 白色小方塊
+SYMBOLS	🔶	large orange diamond 大橘色鑽石 大橙色菱形 方块 方片 橘色方块 橘黄色 橙色大菱形 橙色方块 菱形 钻石 大
+SYMBOLS	🔷	large blue diamond 大藍色菱形 大藍色鑽石 方片 菱形 蓝色大菱形 钻石 大 方块 蓝色
+SYMBOLS	🔸	small orange diamond 小橘色鑽石 小橙色菱形 橘色方块 橘黄色 橙色小菱形
+SYMBOLS	🔹	small blue diamond 小藍色菱形 蓝色小菱形 蓝色方块
+SYMBOLS	🔺	red triangle pointed up 三角形 向上紅色三角 正三角 红色 红色正三角 向上
+SYMBOLS	🔻	red triangle pointed down 三角形 倒三角 向下紅色三角 红色 红色倒三角 下 向下
+SYMBOLS	💠	diamond with a dot 中心 内部 带圆点的菱形 方块 方块内有点 梅花形 菱形 菱形加圓點
+SYMBOLS	🔘	radio button 单独 单选按钮 单选钮 圆心 圓鈕 幾何 按鈕 选中
+SYMBOLS	🔳	white square button 白线方形按钮 白色按鈕 白色方形按钮 白色方按鈕
+SYMBOLS	🔲	black square button 几何图形 方形按鈕 黑线方形按钮 黑色方形按钮 黑色方按鈕
+FLAGS	🏁	chequered flag 方格 格子旗 竞赛 終點旗 终点 终点旗 賽車 黑白方格 黑白方格旗
+FLAGS	🚩	triangular flag 三角旗 升旗 旗杆上的旗帜 红色旗帜 高尔夫 旗 旗杆上的三角旗
+FLAGS	🎌	crossed flags 交叉旗 半程 对叉 盟友 紀念日
+FLAGS	🏴	black flag 举黑旗 揮黑旗 摇黑棋 黑旗 黑色旗 黑色旗子 黑色旗帜
+FLAGS	🏳️	white flag 举白旗 搖白旗 摇白旗 白旗 白色旗子 白色旗帜 豎白旗
+FLAGS	🏳️‍🌈	rainbow flag 双性 同志 同性 多色 彩虹旗 跨性別 跨性别 雙性
+FLAGS	🏳️‍⚧️	transgender flag 旗子 浅蓝色 粉红色 變性 跨性別旗 跨性别旗
+FLAGS	🏴‍☠️	pirate flag 寶藏 掠夺 掠奪 海上 海盗旗 海盜 海盜旗 财宝 骷髅 骷髏旗
+FLAGS	🇦🇨	flag: Ascension Island 阿森松岛
+FLAGS	🇦🇩	flag: Andorra 安道尔
+FLAGS	🇦🇪	flag: United Arab Emirates
+FLAGS	🇦🇫	flag: Afghanistan 阿富汗
+FLAGS	🇦🇬	flag: Antigua & Barbuda
+FLAGS	🇦🇮	flag: Anguilla 安圭拉
+FLAGS	🇦🇱	flag: Albania 阿尔巴尼亚
+FLAGS	🇦🇲	flag: Armenia 亚美尼亚
+FLAGS	🇦🇴	flag: Angola 安哥拉
+FLAGS	🇦🇶	flag: Antarctica 南极洲
+FLAGS	🇦🇷	flag: Argentina 阿根廷
+FLAGS	🇦🇸	flag: American Samoa 美属萨摩亚
+FLAGS	🇦🇹	flag: Austria 奥地利
+FLAGS	🇦🇺	flag: Australia 澳大利亚 旗 flag australia
+FLAGS	🇦🇼	flag: Aruba 阿鲁巴
+FLAGS	🇦🇽	flag: Åland Islands 奥兰群岛
+FLAGS	🇦🇿	flag: Azerbaijan 阿塞拜疆
+FLAGS	🇧🇦	flag: Bosnia & Herzegovina
+FLAGS	🇧🇧	flag: Barbados 巴巴多斯
+FLAGS	🇧🇩	flag: Bangladesh 孟加拉国
+FLAGS	🇧🇪	flag: Belgium 比利时
+FLAGS	🇧🇫	flag: Burkina Faso 布基纳法索
+FLAGS	🇧🇬	flag: Bulgaria 保加利亚
+FLAGS	🇧🇭	flag: Bahrain 巴林
+FLAGS	🇧🇮	flag: Burundi 布隆迪
+FLAGS	🇧🇯	flag: Benin 贝宁
+FLAGS	🇧🇱	flag: St. Barthélemy 圣巴泰勒米
+FLAGS	🇧🇲	flag: Bermuda 百慕大
+FLAGS	🇧🇳	flag: Brunei 文莱
+FLAGS	🇧🇴	flag: Bolivia 玻利维亚
+FLAGS	🇧🇶	flag: Caribbean Netherlands 荷属加勒比区
+FLAGS	🇧🇷	flag: Brazil 巴西
+FLAGS	🇧🇸	flag: Bahamas 巴哈马
+FLAGS	🇧🇹	flag: Bhutan 不丹
+FLAGS	🇧🇻	flag: Bouvet Island 布韦岛
+FLAGS	🇧🇼	flag: Botswana 博茨瓦纳
+FLAGS	🇧🇾	flag: Belarus 白俄罗斯
+FLAGS	🇧🇿	flag: Belize 伯利兹
+FLAGS	🇨🇦	flag: Canada 加拿大 旗 flag canada
+FLAGS	🇨🇨	flag: Cocos (Keeling) Islands
+FLAGS	🇨🇩	flag: Congo - Kinshasa
+FLAGS	🇨🇫	flag: Central African Republic 中非共和国
+FLAGS	🇨🇬	flag: Congo - Brazzaville
+FLAGS	🇨🇭	flag: Switzerland 瑞士
+FLAGS	🇨🇮	flag: Côte d’Ivoire 科特迪瓦
+FLAGS	🇨🇰	flag: Cook Islands 库克群岛
+FLAGS	🇨🇱	flag: Chile 智利
+FLAGS	🇨🇲	flag: Cameroon 喀麦隆
+FLAGS	🇨🇳	flag: China 中国 中國 旗 flag china
+FLAGS	🇨🇴	flag: Colombia 哥伦比亚
+FLAGS	🇨🇵	flag: Clipperton Island 克利珀顿岛
+FLAGS	🇨🇶	flag: Sark
+FLAGS	🇨🇷	flag: Costa Rica 哥斯达黎加
+FLAGS	🇨🇺	flag: Cuba 古巴
+FLAGS	🇨🇻	flag: Cape Verde 佛得角
+FLAGS	🇨🇼	flag: Curaçao 库拉索
+FLAGS	🇨🇽	flag: Christmas Island 圣诞岛
+FLAGS	🇨🇾	flag: Cyprus 塞浦路斯
+FLAGS	🇨🇿	flag: Czechia 捷克
+FLAGS	🇩🇪	flag: Germany 德国 德國 旗 flag germany
+FLAGS	🇩🇬	flag: Diego Garcia 迪戈加西亚岛
+FLAGS	🇩🇯	flag: Djibouti 吉布提
+FLAGS	🇩🇰	flag: Denmark 丹麦
+FLAGS	🇩🇲	flag: Dominica 多米尼克
+FLAGS	🇩🇴	flag: Dominican Republic
+FLAGS	🇩🇿	flag: Algeria 阿尔及利亚
+FLAGS	🇪🇦	flag: Ceuta & Melilla
+FLAGS	🇪🇨	flag: Ecuador 厄瓜多尔
+FLAGS	🇪🇪	flag: Estonia 爱沙尼亚
+FLAGS	🇪🇬	flag: Egypt 埃及
+FLAGS	🇪🇭	flag: Western Sahara 西撒哈拉
+FLAGS	🇪🇷	flag: Eritrea 厄立特里亚
+FLAGS	🇪🇸	flag: Spain 西班牙
+FLAGS	🇪🇹	flag: Ethiopia 埃塞俄比亚
+FLAGS	🇪🇺	flag: European Union 欧盟 旗 flag european union
+FLAGS	🇫🇮	flag: Finland 芬兰
+FLAGS	🇫🇯	flag: Fiji 斐济
+FLAGS	🇫🇰	flag: Falkland Islands 福克兰群岛
+FLAGS	🇫🇲	flag: Micronesia 密克罗尼西亚
+FLAGS	🇫🇴	flag: Faroe Islands 法罗群岛
+FLAGS	🇫🇷	flag: France 法国 法國 旗 flag france
+FLAGS	🇬🇦	flag: Gabon 加蓬
+FLAGS	🇬🇧	flag: United Kingdom 英国 英國 旗 flag united kingdom
+FLAGS	🇬🇩	flag: Grenada 格林纳达
+FLAGS	🇬🇪	flag: Georgia 格鲁吉亚
+FLAGS	🇬🇫	flag: French Guiana 法属圭亚那
+FLAGS	🇬🇬	flag: Guernsey 根西岛
+FLAGS	🇬🇭	flag: Ghana 加纳
+FLAGS	🇬🇮	flag: Gibraltar 直布罗陀
+FLAGS	🇬🇱	flag: Greenland 格陵兰
+FLAGS	🇬🇲	flag: Gambia 冈比亚
+FLAGS	🇬🇳	flag: Guinea 几内亚
+FLAGS	🇬🇵	flag: Guadeloupe 瓜德罗普
+FLAGS	🇬🇶	flag: Equatorial Guinea 赤道几内亚
+FLAGS	🇬🇷	flag: Greece 希腊
+FLAGS	🇬🇸	flag: South Georgia & Sandwich Islands
+FLAGS	🇬🇹	flag: Guatemala 危地马拉
+FLAGS	🇬🇺	flag: Guam 关岛
+FLAGS	🇬🇼	flag: Guinea-Bissau 几内亚比绍
+FLAGS	🇬🇾	flag: Guyana 圭亚那
+FLAGS	🇭🇰	flag: Hong Kong SAR China 香港 中国香港特别行政区 旗 flag hong kong sar china
+FLAGS	🇭🇲	flag: Heard Island & McDonald Islands
+FLAGS	🇭🇳	flag: Honduras 洪都拉斯
+FLAGS	🇭🇷	flag: Croatia 克罗地亚
+FLAGS	🇭🇹	flag: Haiti 海地
+FLAGS	🇭🇺	flag: Hungary 匈牙利
+FLAGS	🇮🇨	flag: Canary Islands 加纳利群岛
+FLAGS	🇮🇩	flag: Indonesia 印度尼西亚
+FLAGS	🇮🇪	flag: Ireland 爱尔兰
+FLAGS	🇮🇱	flag: Israel 以色列
+FLAGS	🇮🇲	flag: Isle of Man 马恩岛
+FLAGS	🇮🇳	flag: India 印度
+FLAGS	🇮🇴	flag: British Indian Ocean Territory
+FLAGS	🇮🇶	flag: Iraq 伊拉克
+FLAGS	🇮🇷	flag: Iran 伊朗
+FLAGS	🇮🇸	flag: Iceland 冰岛
+FLAGS	🇮🇹	flag: Italy 意大利
+FLAGS	🇯🇪	flag: Jersey 泽西岛
+FLAGS	🇯🇲	flag: Jamaica 牙买加
+FLAGS	🇯🇴	flag: Jordan 约旦
+FLAGS	🇯🇵	flag: Japan 日本 旗 flag japan
+FLAGS	🇰🇪	flag: Kenya 肯尼亚
+FLAGS	🇰🇬	flag: Kyrgyzstan 吉尔吉斯斯坦
+FLAGS	🇰🇭	flag: Cambodia 柬埔寨
+FLAGS	🇰🇮	flag: Kiribati 基里巴斯
+FLAGS	🇰🇲	flag: Comoros 科摩罗
+FLAGS	🇰🇳	flag: St. Kitts & Nevis
+FLAGS	🇰🇵	flag: North Korea 朝鲜
+FLAGS	🇰🇷	flag: South Korea 韓國 韩国 旗 flag south korea
+FLAGS	🇰🇼	flag: Kuwait 科威特
+FLAGS	🇰🇾	flag: Cayman Islands 开曼群岛
+FLAGS	🇰🇿	flag: Kazakhstan 哈萨克斯坦
+FLAGS	🇱🇦	flag: Laos 老挝
+FLAGS	🇱🇧	flag: Lebanon 黎巴嫩
+FLAGS	🇱🇨	flag: St. Lucia 圣卢西亚
+FLAGS	🇱🇮	flag: Liechtenstein 列支敦士登
+FLAGS	🇱🇰	flag: Sri Lanka 斯里兰卡
+FLAGS	🇱🇷	flag: Liberia 利比里亚
+FLAGS	🇱🇸	flag: Lesotho 莱索托
+FLAGS	🇱🇹	flag: Lithuania 立陶宛
+FLAGS	🇱🇺	flag: Luxembourg 卢森堡
+FLAGS	🇱🇻	flag: Latvia 拉脱维亚
+FLAGS	🇱🇾	flag: Libya 利比亚
+FLAGS	🇲🇦	flag: Morocco 摩洛哥
+FLAGS	🇲🇨	flag: Monaco 摩纳哥
+FLAGS	🇲🇩	flag: Moldova 摩尔多瓦
+FLAGS	🇲🇪	flag: Montenegro 黑山
+FLAGS	🇲🇫	flag: St. Martin 法属圣马丁
+FLAGS	🇲🇬	flag: Madagascar 马达加斯加
+FLAGS	🇲🇭	flag: Marshall Islands 马绍尔群岛
+FLAGS	🇲🇰	flag: North Macedonia 北马其顿
+FLAGS	🇲🇱	flag: Mali 马里
+FLAGS	🇲🇲	flag: Myanmar (Burma) 缅甸
+FLAGS	🇲🇳	flag: Mongolia 蒙古
+FLAGS	🇲🇴	flag: Macao SAR China 澳門 澳门 中国澳门特别行政区 旗 flag macao sar china
+FLAGS	🇲🇵	flag: Northern Mariana Islands
+FLAGS	🇲🇶	flag: Martinique 马提尼克
+FLAGS	🇲🇷	flag: Mauritania 毛里塔尼亚
+FLAGS	🇲🇸	flag: Montserrat 蒙特塞拉特
+FLAGS	🇲🇹	flag: Malta 马耳他
+FLAGS	🇲🇺	flag: Mauritius 毛里求斯
+FLAGS	🇲🇻	flag: Maldives 马尔代夫
+FLAGS	🇲🇼	flag: Malawi 马拉维
+FLAGS	🇲🇽	flag: Mexico 墨西哥
+FLAGS	🇲🇾	flag: Malaysia 马来西亚
+FLAGS	🇲🇿	flag: Mozambique 莫桑比克
+FLAGS	🇳🇦	flag: Namibia 纳米比亚
+FLAGS	🇳🇨	flag: New Caledonia 新喀里多尼亚
+FLAGS	🇳🇪	flag: Niger 尼日尔
+FLAGS	🇳🇫	flag: Norfolk Island 诺福克岛
+FLAGS	🇳🇬	flag: Nigeria 尼日利亚
+FLAGS	🇳🇮	flag: Nicaragua 尼加拉瓜
+FLAGS	🇳🇱	flag: Netherlands 荷兰
+FLAGS	🇳🇴	flag: Norway 挪威
+FLAGS	🇳🇵	flag: Nepal 尼泊尔
+FLAGS	🇳🇷	flag: Nauru 瑙鲁
+FLAGS	🇳🇺	flag: Niue 纽埃
+FLAGS	🇳🇿	flag: New Zealand 新西兰
+FLAGS	🇴🇲	flag: Oman 阿曼
+FLAGS	🇵🇦	flag: Panama 巴拿马
+FLAGS	🇵🇪	flag: Peru 秘鲁
+FLAGS	🇵🇫	flag: French Polynesia
+FLAGS	🇵🇬	flag: Papua New Guinea
+FLAGS	🇵🇭	flag: Philippines 菲律宾
+FLAGS	🇵🇰	flag: Pakistan 巴基斯坦
+FLAGS	🇵🇱	flag: Poland 波兰
+FLAGS	🇵🇲	flag: St. Pierre & Miquelon
+FLAGS	🇵🇳	flag: Pitcairn Islands 皮特凯恩群岛
+FLAGS	🇵🇷	flag: Puerto Rico 波多黎各
+FLAGS	🇵🇸	flag: Palestinian Territories 巴勒斯坦领土
+FLAGS	🇵🇹	flag: Portugal 葡萄牙
+FLAGS	🇵🇼	flag: Palau 帕劳
+FLAGS	🇵🇾	flag: Paraguay 巴拉圭
+FLAGS	🇶🇦	flag: Qatar 卡塔尔
+FLAGS	🇷🇪	flag: Réunion 留尼汪
+FLAGS	🇷🇴	flag: Romania 罗马尼亚
+FLAGS	🇷🇸	flag: Serbia 塞尔维亚
+FLAGS	🇷🇺	flag: Russia 俄罗斯
+FLAGS	🇷🇼	flag: Rwanda 卢旺达
+FLAGS	🇸🇦	flag: Saudi Arabia 沙特阿拉伯
+FLAGS	🇸🇧	flag: Solomon Islands 所罗门群岛
+FLAGS	🇸🇨	flag: Seychelles 塞舌尔
+FLAGS	🇸🇩	flag: Sudan 苏丹
+FLAGS	🇸🇪	flag: Sweden 瑞典
+FLAGS	🇸🇬	flag: Singapore 新加坡 旗 flag singapore
+FLAGS	🇸🇭	flag: St. Helena, Ascension & Tristan da Cunha 圣赫勒拿
+FLAGS	🇸🇮	flag: Slovenia 斯洛文尼亚
+FLAGS	🇸🇯	flag: Svalbard & Jan Mayen
+FLAGS	🇸🇰	flag: Slovakia 斯洛伐克
+FLAGS	🇸🇱	flag: Sierra Leone 塞拉利昂
+FLAGS	🇸🇲	flag: San Marino 圣马力诺
+FLAGS	🇸🇳	flag: Senegal 塞内加尔
+FLAGS	🇸🇴	flag: Somalia 索马里
+FLAGS	🇸🇷	flag: Suriname 苏里南
+FLAGS	🇸🇸	flag: South Sudan 南苏丹
+FLAGS	🇸🇹	flag: São Tomé & Príncipe
+FLAGS	🇸🇻	flag: El Salvador 萨尔瓦多
+FLAGS	🇸🇽	flag: Sint Maarten 荷属圣马丁
+FLAGS	🇸🇾	flag: Syria 叙利亚
+FLAGS	🇸🇿	flag: Eswatini 斯威士兰
+FLAGS	🇹🇦	flag: Tristan da Cunha
+FLAGS	🇹🇨	flag: Turks & Caicos Islands
+FLAGS	🇹🇩	flag: Chad 乍得
+FLAGS	🇹🇫	flag: French Southern and Antarctic Lands 法属南部领地
+FLAGS	🇹🇬	flag: Togo 多哥
+FLAGS	🇹🇭	flag: Thailand 泰国
+FLAGS	🇹🇯	flag: Tajikistan 塔吉克斯坦
+FLAGS	🇹🇰	flag: Tokelau 托克劳
+FLAGS	🇹🇱	flag: Timor-Leste 东帝汶
+FLAGS	🇹🇲	flag: Turkmenistan 土库曼斯坦
+FLAGS	🇹🇳	flag: Tunisia 突尼斯
+FLAGS	🇹🇴	flag: Tonga 汤加
+FLAGS	🇹🇷	flag: Türkiye 土耳其
+FLAGS	🇹🇹	flag: Trinidad & Tobago
+FLAGS	🇹🇻	flag: Tuvalu 图瓦卢
+FLAGS	🇹🇼	flag: Taiwan 台湾 台灣 臺灣 旗 flag taiwan
+FLAGS	🇹🇿	flag: Tanzania 坦桑尼亚
+FLAGS	🇺🇦	flag: Ukraine 乌克兰
+FLAGS	🇺🇬	flag: Uganda 乌干达
+FLAGS	🇺🇲	flag: U.S. Outlying Islands
+FLAGS	🇺🇳	flag: United Nations 联合国
+FLAGS	🇺🇸	flag: United States 美国 美國 旗 flag united states
+FLAGS	🇺🇾	flag: Uruguay 乌拉圭
+FLAGS	🇺🇿	flag: Uzbekistan 乌兹别克斯坦
+FLAGS	🇻🇦	flag: Vatican City 梵蒂冈
+FLAGS	🇻🇨	flag: St. Vincent & Grenadines
+FLAGS	🇻🇪	flag: Venezuela 委内瑞拉
+FLAGS	🇻🇬	flag: British Virgin Islands
+FLAGS	🇻🇮	flag: U.S. Virgin Islands
+FLAGS	🇻🇳	flag: Vietnam 越南
+FLAGS	🇻🇺	flag: Vanuatu 瓦努阿图
+FLAGS	🇼🇫	flag: Wallis & Futuna
+FLAGS	🇼🇸	flag: Samoa 萨摩亚
+FLAGS	🇽🇰	flag: Kosovo 科索沃
+FLAGS	🇾🇪	flag: Yemen 也门
+FLAGS	🇾🇹	flag: Mayotte 马约特
+FLAGS	🇿🇦	flag: South Africa 南非
+FLAGS	🇿🇲	flag: Zambia 赞比亚
+FLAGS	🇿🇼	flag: Zimbabwe 津巴布韦
+FLAGS	🏴󠁧󠁢󠁥󠁮󠁧󠁿	flag: England 英格兰
+FLAGS	🏴󠁧󠁢󠁳󠁣󠁴󠁿	flag: Scotland 苏格兰
+FLAGS	🏴󠁧󠁢󠁷󠁬󠁳󠁿	flag: Wales 威尔士

@@ -191,24 +191,16 @@ fun KeyboardScreen(
         label = "topDividerColor"
     )
 
-    Column(
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        // Transparent 28.dp Floating Preedit Overhang above the 1.dp keyboard top divider
-        // (`onComputeInsets` offsets `contentTopInsets` by 28.dp so host app keeps full 252.dp viewport)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(KeyboardMetrics.FLOATING_PREEDIT_OVERHANG_DP.dp)
-                .padding(start = 12.dp, end = 12.dp, bottom = 2.dp),
-            contentAlignment = androidx.compose.ui.Alignment.BottomStart
-        ) {
-            if (isActiveQwertyGrid && uiState.isFlypyComposing) {
-                FloatingPreeditCapsule(
-                    composingCode = uiState.flypyComposingCode,
-                    preeditDisplay = uiState.preeditDisplay,
-                    inputScheme = uiState.activeInputScheme
-                )
+    val systemBottomInsetDp = KeyboardMetrics.resolveImeSystemBottomInsetDp(uiState.systemBottomInsetPx, uiState.reservedSystemBottomInsetPx) { com.typefree.ime.diagnostics.ImeDiagnosticLogger.updateRuntimeStateEntry("imeInsetComposePx", it.toString()) }
+    KeyboardInlineResizeStageHost(uiState, settings, metrics, systemBottomInsetDp, onAction) { inlineResizeStageActive ->
+        if (!inlineResizeStageActive) {
+            Box(
+                modifier = Modifier.fillMaxWidth().height(KeyboardMetrics.FLOATING_PREEDIT_OVERHANG_DP.dp).padding(start = 12.dp, end = 12.dp, bottom = 2.dp),
+                contentAlignment = Alignment.BottomStart
+            ) {
+                if (isActiveQwertyGrid && uiState.isFlypyComposing && !uiState.isInlinePreeditActiveInHost) {
+                    FloatingPreeditCapsule(uiState.flypyComposingCode, uiState.preeditDisplay, uiState.activeInputScheme)
+                }
             }
         }
 
@@ -216,7 +208,7 @@ fun KeyboardScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(palette.keyboardCanvas)
-                .padding(bottom = KeyboardMetrics.resolveImeSystemBottomInsetDp(uiState.systemBottomInsetPx, uiState.reservedSystemBottomInsetPx) { com.typefree.ime.diagnostics.ImeDiagnosticLogger.updateRuntimeStateEntry("imeInsetComposePx", it.toString()) })
+                .then(if (inlineResizeStageActive) Modifier else Modifier.padding(bottom = systemBottomInsetDp))
                 .height(metrics.frameHeight)
         ) {
         // Subtle 1.dp top divider (fixed across all height levels)
@@ -363,7 +355,8 @@ fun KeyboardScreen(
                                     onDismissInlineAutofill = { onAction(ImeUiAction.DismissInlineAutofill) },
                                     isNumberLayerActive = uiState.isNumberLayerActive && uiState.tabMode == KeyboardTabMode.QWERTY,
                                     isNineGridNumberPad = uiState.isNineGridNumberPadActive,
-                                    onSelectNineGridNumberPad = { onAction(ImeUiAction.SelectTopBarNineGrid(it)) }
+                                    onSelectNineGridNumberPad = { onAction(ImeUiAction.SelectTopBarNineGrid(it)) },
+                                    onAction = onAction
                                 )
                             }
                         }
@@ -471,6 +464,7 @@ fun KeyboardScreen(
                                         onClearComposing = onClearFlypyComposing,
                                         onFlushComposingBeforeLayerSwitch = onFlushFlypyComposing,
                                         onBackspace = onBackspace,
+                                        onBackspaceRepeat = { tick -> onAction(ImeUiAction.BackspaceRepeat(tick)) },
                                         onSwipeUpBackspaceUndo = onPerformUndo,
                                         backspaceSwipeUpClearEnabled = settings.backspaceSwipeUpClearEnabled,
                                         onSwipeUpBackspaceClear = { onAction(ImeUiAction.ClearInputBox) },
@@ -501,7 +495,8 @@ fun KeyboardScreen(
                                         autoPopNineGridNumberPad = autoPopNineGrid,
                                         onPreferredNineGridChanged = { onAction(ImeUiAction.SelectPreferredNineGrid(it)) },
                                         onNumberLayerStateChanged = { isNum, isNine -> onAction(ImeUiAction.UpdateNumberLayerState(isNum, isNine)) },
-                                        externalNineGridOverride = uiState.externalNineGridOverride
+                                        externalNineGridOverride = uiState.externalNineGridOverride,
+                                        spaceLeftSymbol = settings.resolvedSpaceLeftSymbol(uiState.isFlypyChineseMode), spaceRightSymbol = settings.resolvedSpaceRightSymbol(uiState.isFlypyChineseMode)
                                     )
 
                                     if (
@@ -521,6 +516,7 @@ fun KeyboardScreen(
                                                 onBackspace = onBackspace,
                                                 onCollapse = onToggleFlypyCandidateSheet,
                                                 onRequestMoreCandidates = onRequestMoreCandidates,
+                                                composingCode = uiState.flypyComposingCode,
                                                 codetableEnhancerActive = uiState.codetableEnhancerActive,
                                                 pinnedWordsForCurrentCode = uiState.pinnedWordsForCurrentCode,
                                                 onPinCandidate = { onAction(ImeUiAction.PinCandidate(it)) },

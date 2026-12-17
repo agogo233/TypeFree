@@ -128,6 +128,24 @@ class V391RimeMirrorAndT9ResilienceTest {
                 dm.isReady
             )
             assertTrue(fakeBridge.isDeployed)
+
+            // Verify rolling Wanxiang LTS metadata & binary Rime::Grammar/ header guard
+            val wanxiang = RimeDataManager.GRAMMAR_MODEL_PRESETS.first { it.id == "wanxiang-lts-zh-hans" }
+            assertTrue("Rolling LTS release must not hardcode stale exact bytes", wanxiang.expectedBytes <= 0L)
+            assertTrue("Rolling LTS release must enforce minimum byte threshold", wanxiang.minExpectedBytes >= 100_000_000L)
+
+            var rejectedHtml = false
+            try {
+                dm.installGrammarModelFromStreamSync(
+                    modelId = "zh-hans-t-essay-bgc-compact",
+                    inputStream = ByteArrayInputStream("<!DOCTYPE html><html>404</html>".toByteArray()),
+                    expectedBytes = -1L,
+                    requireGrammarHeader = true
+                )
+            } catch (_: IllegalStateException) {
+                rejectedHtml = true
+            }
+            assertTrue("Non-gram HTML error payload must be rejected when requireGrammarHeader=true", rejectedHtml)
         } finally {
             tempRoot.deleteRecursively()
         }

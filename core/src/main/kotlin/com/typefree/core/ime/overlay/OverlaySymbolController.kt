@@ -51,9 +51,9 @@ class OverlaySymbolController(
         reset()
     }
 
-    fun currentCandidates(lastCommittedPreview: String = ""): List<EnhancedCandidate> {
+    fun currentCandidates(lastCommittedPreview: String = "", asciiPunct: Boolean = false): List<EnhancedCandidate> {
         if (!isActive) return emptyList()
-        return trie.collectCandidates(buffer, lastCommittedPreview)
+        return trie.collectCandidates(buffer, lastCommittedPreview, asciiPunct = asciiPunct)
     }
 
     fun onChar(ch: Char, asciiPunct: Boolean = false, lastCommittedPreview: String = ""): OverlayStepResult {
@@ -112,9 +112,9 @@ class OverlaySymbolController(
         }
     }
 
-    fun onSpace(lastCommittedPreview: String = ""): OverlayStepResult {
+    fun onSpace(lastCommittedPreview: String = "", asciiPunct: Boolean = false): OverlayStepResult {
         if (!isActive) return OverlayStepResult.CancelledAndExit
-        val top = currentCandidates(lastCommittedPreview).firstOrNull()
+        val top = currentCandidates(lastCommittedPreview, asciiPunct = asciiPunct).firstOrNull()
         reset()
         return if (top != null) {
             OverlayStepResult.CommitAndExit(top.action)
@@ -123,9 +123,9 @@ class OverlaySymbolController(
         }
     }
 
-    fun onSelectCandidate(index: Int, lastCommittedPreview: String = ""): OverlayStepResult {
+    fun onSelectCandidate(index: Int, lastCommittedPreview: String = "", asciiPunct: Boolean = false): OverlayStepResult {
         if (!isActive) return OverlayStepResult.CancelledAndExit
-        val picked = currentCandidates(lastCommittedPreview).getOrNull(index)
+        val picked = currentCandidates(lastCommittedPreview, asciiPunct = asciiPunct).getOrNull(index)
             ?: return OverlayStepResult.StayInOverlay
         reset()
         return OverlayStepResult.CommitAndExit(picked.action)

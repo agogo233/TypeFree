@@ -47,6 +47,10 @@ import com.typefree.ime.ui.screens.HomeSetupScreen
 import com.typefree.ime.ui.screens.KeyboardStudioScreen
 import com.typefree.ime.ui.screens.OnboardingFlowScreen
 import com.typefree.ime.ui.screens.VoiceAiStudioScreen
+import com.typefree.ime.ui.search.LocalSettingsSearchController
+import com.typefree.ime.ui.search.SettingsSearchOverlay
+import com.typefree.ime.ui.search.SettingsSearchOverlayHost
+import com.typefree.ime.ui.search.rememberSettingsSearchController
 import com.typefree.ime.ui.theme.TypeFreeTheme
 import com.typefree.ime.ui.theme.resolveDarkTheme
 
@@ -135,6 +139,10 @@ class MainActivity : ComponentActivity() {
                                     AppDestinations.TAB_HOME,
                                     AppDestinations.TAB_GENERAL
                                 )
+                            },
+                            onOpenClipboardManager = {
+                                openClipboardManagerState.value = true
+                                selectedTabState.intValue = AppDestinations.TAB_GENERAL
                             },
                             onConsumeOpenClipboardManager = {
                                 openClipboardManagerState.value = false
@@ -279,6 +287,7 @@ private fun TypeFreeMainScaffold(
     onConsumeOpenOfflineModels: () -> Unit,
     onOpenInsights: () -> Unit = {},
     onConsumeOpenInsights: () -> Unit = {},
+    onOpenClipboardManager: () -> Unit = {},
     onConsumeOpenClipboardManager: () -> Unit = {},
     onConsumeEditPhraseId: () -> Unit = {},
     onKeyboardSubTabChanged: (Int) -> Unit,
@@ -307,6 +316,23 @@ private fun TypeFreeMainScaffold(
         )
     )
 
+    val searchController = rememberSettingsSearchController(
+        onRouteTarget = { target ->
+            when (target.openOverlay) {
+                SettingsSearchOverlay.CLIPBOARD -> onOpenClipboardManager()
+                SettingsSearchOverlay.OFFLINE_MODELS -> onOpenOfflineModels()
+                SettingsSearchOverlay.INSIGHTS -> onOpenInsights()
+                null -> {
+                    target.keyboardSubTab?.let { onKeyboardSubTabChanged(it) }
+                    target.voiceAiSubTab?.let { onVoiceAiSubTabChanged(it) }
+                    onSelectTab(target.tab)
+                }
+            }
+        }
+    )
+
+    CompositionLocalProvider(LocalSettingsSearchController provides searchController) {
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -401,5 +427,11 @@ private fun TypeFreeMainScaffold(
                 )
             }
         }
+    }
+    SettingsSearchOverlayHost(
+        repository = repository,
+        controller = searchController
+    )
+    }
     }
 }

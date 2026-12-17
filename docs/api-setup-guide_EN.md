@@ -1,175 +1,109 @@
-English | [简体中文](domestic-api-setup-guide.md)
+# TypeFree BYOK API Setup Guide (Global & Mainland China)
 
-# TypeFree BYOK & API Setup Guide (Global, On-Device Hybrid & China-Direct Providers)
+TypeFree runs on a **Local-First + Bring Your Own Key (BYOK)** architecture across Android, macOS, and Windows. You can run **100% offline with zero API keys** using the bundled `sherpa-onnx` speech engines and free `Qwen 0.8B` text polisher — or enter your own API key so audio and text connect **directly over encrypted `HTTPS` / `WSS` to the provider you choose**, with zero middleman servers and zero monthly markup.
 
-TypeFree follows a **Local-First + BYOK (Bring Your Own Key)** architecture with zero central servers and zero subscriptions. You can run voice dictation and text cleanup **100% offline with zero API keys**, connect **one single cloud API key** (such as Google Gemini or DeepSeek), connect **self-hosted LAN Ollama**, or mix a fast streaming **Speech Engine (Stage 1)** with your favorite **Text & Writing LLM (Stage 2)**.
+- Keyboard, offline models & Android features: **[Complete User Guide](features-guide_EN.md)**
+- macOS & Windows installation, hotkeys & phone synergy: **[Desktop User Guide](https://typefree.xuezhao.space/docs/desktop/en/)**
 
 ---
 
-## 1. How TypeFree's Voice & AI Pipeline Works
+## 1. Understanding TypeFree's Two-Stage AI Pipeline
 
-In **`Voice & AI → Models → 2. Workflow & Multi-Provider Mix`**, selecting **`⚡ Live / Dual-Stage`** splits voice and writing into two modular slots so you can either use one provider for everything or combine the fastest ASR with the sharpest LLM:
+In **Voice & AI → Models & API** (Desktop: **Models & API** sidebar tab), TypeFree supports both **Single-Pass Native Multimodal Live Streaming** and a modular **Two-Stage (`Ear + Brain`)** pipeline:
 
 ```text
-🎙️ Your Voice (16 kHz PCM / WAV)
+🎙️ Your Speech (16kHz PCM / WAV)
    │
-   ▼  [Stage 1: 👂 Speech Engine (STT)]
-   │   • On-Device Offline: sherpa-onnx (SenseVoiceSmall / Paraformer — zero network)
-   │   • Live WebSocket:    Google Gemini Live (~0.5s) / Alibaba Bailian / Volcengine Doubao
-   │   • Fast HTTP Batch:   Groq Whisper / OpenAI / DeepSeek (/v1/tools/asr) / SiliconFlow / LAN whisper.cpp
+   ├──► [Option A: Single-Pass Multimodal Live WebSocket]
+   │      • Google Gemini Live (gemini-3.5-transcribe-live) — real-time streaming with 1 key
    │
-   ▼  Raw or Live-Cleaned Transcript
-   │
-   ▼  [Stage 2: 🧠 Stage-2 Polish, Writing & Translation LLM]
-       • On-Device Offline: llama.cpp (Qwen 0.8B local cleanup & basic rewrite)
-       • Cloud / LAN BYOK:  gemini-3.5-flash-lite / gpt-4o-mini / llama-3.3-70b-versatile /
-                            deepseek-chat / qwen-turbo-latest / doubao-seed-2-1-lite / LAN Ollama
-       • Powers spoken cleanup (optional toggle) + ✍️ Help Me Write + 🔍 Ask AI + 🪄 Edit + 🌐 Translate
+   └──► [Option B: Two-Stage Modular Pipeline (Mix & Match Any Provider)]
+          │
+          ▼  Stage 1 · 👂 Speech-to-Text Ear (STT)
+          │   • On-Device Offline ASR: SenseVoiceSmall / Paraformer (sherpa-onnx, $0 cost, 0 upload)
+          │   • Cloud WebSocket Streaming: Alibaba Bailian / Volcengine SeedASR 2.0 (live words)
+          │   • Cloud HTTP Fast Upload: Groq Whisper / OpenAI Audio / DeepSeek ASR / Local whisper.cpp
+          │
+          ▼  Raw Transcript
+          │
+          ▼  Stage 2 · 🧠 Text Brain (Polishing · ✍️ Help Write · 🔍 Ask AI · ✦ Reply Assist)
+              • Cloud LLMs: Gemini Flash-Lite / OpenAI GPT-4o-mini / Groq / DeepSeek / Qwen / Doubao
+              • Local LAN LLMs: Ollama (e.g., qwen3:8b, llama3.2) over home/office Wi-Fi
 ```
 
-> 💡 **Single-Hop Multimodal Alternative**: You can also switch the mode pill to **`🎙️ Multimodal Direct`** to send compressed `.m4a` audio straight to `gemini-3.5-flash-lite` or `gpt-4o-mini-audio-preview` in a single request. For everyday dictation, **`⚡ Live / Dual-Stage`** with WebSocket streaming or Hybrid local ASR offers faster visual feedback.
+- **v4.0.9 Clean Home + Collapsible Advanced Drawers**: On Android `v4.0.9`, the top of **Voice & AI → Models & API** shows two simple cards (**On-Device Offline Engine** and **Cloud Single-Key Quick Setup**). Expand the two drawers at the bottom whenever you want 4-slot mix-and-match routing, encrypted `.json` backup, custom Base URLs, thinking-mode controls, or **⚡ `1-Token` Live Latency Waterfall** speed tests.
+- **Configure Once on Phone, Sync to Desktop**: With Official Full Edition, scanning your Mac or Windows QR code under **Phone Synergy** (or enabling E2EE WebDAV `.tfsync`) transfers your encrypted provider vault and slot routing to your desktop automatically — no manual re-typing required.
 
 ---
 
-## 2. Recommended Configurations at a Glance
+## 2. Recommended Setup Matrix (Global & Mainland China)
 
-All provider keys are encrypted independently inside **`1. Quick Setup: On-Device & Cloud Keys` (Provider Vault)** via Android Keystore (`EncryptedSharedPreferences`) — switching presets never erases your saved keys.
-
-| Preset | Combination | Keys | Live Stream? | Stage-1 Speech (STT) | Stage-2 Polish / Write / Ask AI | Best For |
+| Preset | Provider Combination | Keys Needed | Live Word-by-Word | Stage 1 STT (Ear) | Stage 2 LLM (Brain) | Best For |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- |
-| **O1** | **100% On-Device Offline** | 0 | Local | `SenseVoiceSmall` / `Paraformer` (`sherpa-onnx`) | `Qwen 0.8B` (`llama.cpp`) | Airplane mode, $0 API cost, zero audio/text egress |
-| **G1** | **Google Gemini Single-Key** | 1 | **Yes (~0.5s)** | `gemini-3.5-transcribe-live` (Live WS) | `gemini-3.5-flash-lite` | **Top Global Pick**: 1 key covers live dictation + writing + Ask AI |
-| **G2** | **Groq Whisper + Llama** | 1 | Batch (~1s) | `whisper-large-v3-turbo` | `llama-3.3-70b-versatile` | Ultra-fast batch multilingual ASR + open-weights LLM |
-| **G3** | **OpenAI Single-Key** | 1 | Batch (~1.2s) | `gpt-4o-mini-transcribe` / `whisper-1` | `gpt-4o-mini` | Simple single-key OpenAI setup |
-| **H1** | **Hybrid: Local ASR + Cloud LLM** | 1 | Local (~0.4s) | On-device `SenseVoiceSmall` (`sherpa-onnx`) | `gemini-3.5-flash-lite` / `gpt-4o-mini` / `deepseek-chat` | **Privacy + Power**: raw audio stays on phone; cloud polishes & writes |
-| **L1** | **Self-Hosted LAN Ollama** | 0 | Local / LAN | On-device `SenseVoiceSmall` or LAN `whisper.cpp` | LAN `Ollama` (`qwen3:8b` / `qwen2.5:7b`) | Home/office Wi-Fi, zero external cloud traffic |
-| **C0** | **DeepSeek Single-Key** | 1 | Batch (~1.5s) | `deepseek-asr` (`/v1/tools/asr`) | `deepseek-chat` | **Simplest CN/Bilingual 1-Key**: WAV ASR + writing + Ask AI |
-| **C1** | **Alibaba Bailian Single-Key** | 1 | **Yes** | `paraformer-realtime-v2` (WS) | `qwen-turbo-latest` / `qwen-plus-latest` | 1 DashScope `sk-` key for both live streaming ASR & Qwen |
-| **C2** | **Volcengine Doubao Streaming** | 1–2 | **Yes** | `bigmodel` (SeedASR 2.0 WS) | `doubao-seed-2-1-lite-260915` | Ultra-accurate Chinese & dialect live dictation |
-| **C3** | **SiliconFlow Single-Key** | 1 | Batch (~0.8s) | `FunAudioLLM/SenseVoiceSmall` | `Qwen/Qwen2.5-7B-Instruct` / `deepseek-ai/DeepSeek-V3` | Free high-speed cloud SenseVoice ASR |
-| **M1** | **CN Streaming + DeepSeek Brain** | 2 | **Yes** | Bailian `paraformer-realtime-v2` or Doubao `bigmodel` | `deepseek-chat` | **Best CN Mix**: live word-by-word ASR + DeepSeek writing |
+| **G0** | **100% On-Device Offline** | 0 Keys | Local Instant | Local `SenseVoiceSmall` / `Paraformer` | Local `Qwen 0.8B` (free) / `2B` / `4B` | $0 API bill, airplane-mode ready, audio never leaves device |
+| **G1** | **Google Gemini All-in-One** | 1 Key | **Yes (WebSocket)** | `gemini-3.5-transcribe-live` | `gemini-3.5-flash-lite` / `gemini-3.8-flash` | Simplest global single-key live streaming + multimodal Reply Assist |
+| **G2** | **Groq Whisper + OpenAI / Gemini** | 1–2 Keys | Fast Batch (~0.6s) | Groq `whisper-large-v3-turbo` | `gpt-4o-mini` / `gemini-3.5-flash-lite` / `llama-3.3-70b` | Ultra-fast Whisper transcription paired with your favorite LLM |
+| **G3** | **OpenAI Single-Key** | 1 Key | Fast Batch (~0.9s) | `gpt-4o-mini-transcribe` / `whisper-1` | `gpt-4o-mini` / `gpt-4.1-mini` | Straightforward single OpenAI key workflow |
+| **G4** | **Hybrid Local ASR + Cloud LLM** | 1 Key | Local Instant | On-device `SenseVoiceSmall` ($0) | Any Cloud LLM (Gemini / OpenAI / DeepSeek) | **Zero audio upload**; $0 STT + flagship cloud writing |
+| **G5** | **100% Self-Hosted LAN** | 0 Cloud Keys | Local LAN | `whisper.cpp` / Faster-Whisper HTTP | `Ollama` (`qwen3:8b` / `gemma3`) | Complete home/office LAN sovereignty & $0 cloud bill |
+| **CN1** | **DeepSeek Single-Key** | 1 Key | Batch (~1.5s) | DeepSeek `/v1/tools/asr` | `deepseek-chat` | 1 key covering multilingual ASR + top-tier bilingual writing |
+| **CN2** | **Volcengine SeedASR 2.0 + DeepSeek** | 2 Keys | **Yes (WebSocket)** | Doubao `bigmodel` (SeedASR 2.0) | `deepseek-chat` / `doubao-seed-2-1-pro` | Lowest-latency Mainland China live streaming without a proxy |
+| **CN3** | **Alibaba Bailian Single-Key** | 1 Key | **Yes (WebSocket)** | `paraformer-realtime-v2` | `qwen-turbo-latest` / `qwen-plus-latest` | Single `sk-` key unlocking WebSocket live STT + Qwen LLMs |
 
 ---
 
-## 3. Global, Hybrid & Local LAN Setups (Step-by-Step)
+## 3. Global Provider Setup Walkthroughs
 
-### 3.1 Google Gemini — Single Key for ~0.5s Live Streaming + `gemini-3.5-flash-lite`
+### 3.1 Google Gemini — Single-Key Live Streaming + Multimodal (Preset G1)
 
 1. Create an API key (`AIza...`) in [Google AI Studio](https://aistudio.google.com/apikey).
-2. Open TypeFree → **`Voice & AI → Models → Quick Setup: On-Device & Cloud Keys`**, and tap the **`Google Gemini`** tile.
-3. Paste your API key and tap **`🚀 Set as Primary Provider`**:
-   - **Stage-1 Speech Engine**: Automatically configures **`gemini-3.5-transcribe-live`** over `GEMINI_LIVE_WS` (`https://generativelanguage.googleapis.com/v1beta`), streaming partial words in ~0.5s while stripping fillers and merging self-corrections on the fly (with automatic HTTP `.m4a` fallback via `gemini-3.5-flash-lite` if WebSockets are blocked by a corporate proxy).
-   - **Stage-2 Writing & Ask AI**: Pre-binds **`gemini-3.5-flash-lite`** (with Thinking disabled for snappy response). Because Gemini Live already cleans spoken fillers during streaming, Stage-2 post-dictation polish is left **OFF** by default for instant ~0.5s release, while **`✍️ Help Me Write`**, **`🔍 Ask AI`**, **`🪄 Speak-to-Edit`**, and **`🌐 Live Translate`** automatically invoke `gemini-3.5-flash-lite` on the same key. (Turn the Stage-2 toggle **ON** anytime if you want custom per-app writing tones applied after dictation.)
+2. Open **Voice & AI → Models & API**, pick **Google Gemini**, paste your `AIza...` key, and activate:
+   - **Live Voice**: Uses `Gemini Live WebSocket` (`gemini-3.5-transcribe-live`) for low-latency streaming dictation.
+   - **Stage 2 Polishing & Tools**: Uses `gemini-3.5-flash-lite` (Thinking `OFF` for crisp sub-second cleanup).
+   - **✦ Reply Assist**: Supports `gemini-3.8-flash` (or your selected Gemini model) with optional redacted screenshot vision.
+3. Expand the bottom gateway drawer and tap **⚡ Speed Test** to verify connectivity and inspect live `ms` latency.
+
+### 3.2 Groq & OpenAI — High-Speed OpenAI-Compatible Setup (Presets G2 & G3)
+
+TypeFree natively supports OpenAI and any OpenAI-compatible `/v1/audio/transcriptions` + `/v1/chat/completions` provider:
+
+- **OpenAI Single-Key**:
+  1. Generate an `sk-...` key at [OpenAI Platform](https://platform.openai.com/api-keys).
+  2. Select **OpenAI / Compatible**, keep Base URL `https://api.openai.com/v1`, and paste your key.
+  3. Set Stage 1 STT to `gpt-4o-mini-transcribe` (or `whisper-1`) and Stage 2 LLM to `gpt-4o-mini`.
+- **Groq Ultra-Fast Whisper (`whisper-large-v3-turbo`)**:
+  1. Create a `gsk_...` key at [GroqCloud Console](https://console.groq.com/keys).
+  2. In **OpenAI / Compatible**, set Base URL to `https://api.groq.com/openai/v1` and paste your `gsk_...` key.
+  3. Pick `whisper-large-v3-turbo` for Stage 1 STT (~`0.4–0.7s`). For Stage 2 LLM, stay on Groq (`llama-3.3-70b-versatile`) or mix with Gemini / OpenAI / DeepSeek in your Provider Vault.
+
+### 3.3 Hybrid Privacy & Cost Saver: Local SenseVoice + Cloud LLM (Preset G4)
+
+1. Open **Models & API → On-Device Offline Engine** and download **`SenseVoiceSmall`** (or streaming `Paraformer`) once.
+2. Save any cloud LLM key in your Provider Vault.
+3. Expand **Multi-Slot Mix & Match**, set **Stage 1 STT** to **On-Device Offline ASR (`sherpa-onnx`)**, and set **Stage 2 LLM** to your cloud model. Raw audio stays 100% on-device while only the transcript is polished in the cloud.
+
+### 3.4 100% Self-Hosted LAN Setup: Ollama + Local Whisper Server (Preset G5)
+
+1. Start Ollama on your LAN host with `OLLAMA_HOST=0.0.0.0:11434 ollama serve` and pull a fast model such as `ollama pull qwen3:8b` or `ollama pull llama3.2:3b`.
+2. Optional local STT: run `whisper.cpp` server or `faster-whisper-server` (or simply use TypeFree's built-in on-device `sherpa-onnx` ASR so no LAN STT server is needed).
+3. In **OpenAI / Compatible**, point Base URL to `http://<YOUR_LAN_IP>:11434/v1` (leave API Key as `ollama`), run **⚡ Speed Test** to auto-fetch installed Ollama models, and assign Stage 2.
 
 ---
 
-### 3.2 Groq — Ultra-Fast `whisper-large-v3-turbo` + `llama-3.3-70b-versatile`
+## 4. Mainland China Direct Providers (Zero Proxy Required)
 
-1. Create an API key (`gsk_...`) in [Groq Console](https://console.groq.com/keys).
-2. In **`Quick Setup: On-Device & Cloud Keys`**, tap **`Custom / Gateway`**.
-3. Set **Base URL** to `https://api.groq.com/openai/v1` and paste your `gsk_...` key.
-4. Tap **`🚀 Set as Primary Provider`**, then in **`2. Workflow & Multi-Provider Mix`**:
-   - Under **`👂 Speech Engine`**, select or type **`whisper-large-v3-turbo`**.
-   - Under **`🧠 Stage-2 Polish, Writing & Translation LLM`**, select or type **`llama-3.3-70b-versatile`**.
+- **DeepSeek Official API (Preset CN1 / CN2)**: Paste your `sk-...` key from [DeepSeek Platform](https://platform.deepseek.com/) to run a single-key loop (`POST /v1/tools/asr` + `deepseek-chat`), or pair Alibaba Bailian / Volcengine SeedASR 2.0 as your real-time WebSocket Stage 1 ear while keeping `deepseek-chat` as your Stage 2 brain.
+- **Alibaba Cloud Bailian (Preset CN3)**: A single `sk-...` key from [Alibaba Cloud Bailian Console](https://bailian.console.aliyun.com/) unlocks real-time WebSocket `paraformer-realtime-v2` (or multilingual `gummy-realtime-v1`) plus `qwen-turbo-latest` / `qwen-plus-latest` / `qwen-vl-max-latest`.
+- **Volcengine Doubao**: Enter your Speech Console `Access Token` + `AppID` (or single `X-Api-Key` for `volc.seedasr.sauc.duration`) for live WebSocket `bigmodel` dictation, plus your Ark API key for `doubao-seed-2-1-lite-260915` / `doubao-seed-2-1-pro-260915` (multimodal vision supported).
 
 ---
 
-### 3.3 OpenAI — Single Key (`gpt-4o-mini-transcribe` + `gpt-4o-mini`)
+## 5. Latency Tuning & Troubleshooting
 
-1. Create an API key (`sk-...`) in [OpenAI Platform](https://platform.openai.com/api-keys).
-2. In **`Quick Setup: On-Device & Cloud Keys`**, tap **`Custom / Gateway`**.
-3. Keep **Base URL** as `https://api.openai.com/v1`, paste your `sk-...` key, and tap **`🚀 Set as Primary Provider`**.
-4. Pick **`gpt-4o-mini-transcribe`** (or `whisper-1`) for **`👂 Speech Engine`** and **`gpt-4o-mini`** for **`🧠 Stage-2 LLM`**.
-
----
-
-### 3.4 Local LAN Ollama (+ On-Device ASR or `whisper.cpp`)
-
-Run LLMs on your desktop/home server over local Wi-Fi with $0 API cost and zero external cloud traffic:
-
-1. Start Ollama on your computer exposed to your local network:
-   ```bash
-   OLLAMA_HOST=0.0.0.0:11434 ollama serve
-   ollama pull qwen2.5:7b   # or qwen3:8b / llama3.2
-   ```
-2. For **Stage-1 Speech**, install **`SenseVoiceSmall`** inside TypeFree's **`📱 On-Device Offline`** (`Model Hub`) — or run an OpenAI-compatible `whisper.cpp` / `faster-whisper-server` endpoint on your LAN.
-3. In **`Quick Setup: On-Device & Cloud Keys`**, tap **`Custom / Gateway`**:
-   - **Base URL**: `http://192.168.x.x:11434/v1` (replace with your computer's LAN IP)
-   - **API Key**: `ollama` (any non-empty placeholder token)
-4. In **`2. Workflow & Multi-Provider Mix`**, tap **⚡ Fetch & Speed Test** on the Stage-2 LLM slot to load your installed Ollama models (`qwen2.5:7b`, `qwen3:8b`, etc.) and select one.
-
----
-
-### 3.5 Hybrid Mode: On-Device `SenseVoiceSmall` + Cloud LLM
-
-Hybrid routing gives you **100% local audio privacy** (voice recordings never leave your phone) paired with **frontier cloud LLM quality** for cleanup, `✍️ Help Me Write`, and `🔍 Ask AI`:
-
-1. In **`Quick Setup: On-Device & Cloud Keys`**, tap **`📱 On-Device Offline`** → open **`Model Hub`** and download **`SenseVoiceSmall`** (or streaming `Paraformer`), keeping the local **ASR slot enabled** in Hybrid mode (do **not** lock Pure Offline mode).
-2. Save your preferred cloud key (**Google Gemini**, **OpenAI**, **Groq**, or **DeepSeek**) in its Provider Vault tile and select it under **`🧠 Stage-2 Polish, Writing & Translation LLM`**.
-3. When you dictate, `sherpa-onnx` transcribes speech locally in `:local_ai`, and only the resulting text transcript (or your writing prompt) is sent to your chosen cloud LLM.
-
----
-
-## 4. China-Direct Providers & DeepSeek Mix-and-Match
-
-For users on Mainland China direct connections (without proxies) or users who prefer Chinese-optimized speech and writing models:
-
-### 4.1 DeepSeek Official — 1 Key for ASR + Polish + Help Write + Ask AI
-
-1. Create an API key (`sk-...`) on [DeepSeek Platform](https://platform.deepseek.com/).
-2. In **`Quick Setup: On-Device & Cloud Keys`**, select **`DeepSeek`**, paste your `sk-...` key, and tap **`🚀 Set as Primary Provider`**:
-   - **Stage-1 STT**: Connects directly to `POST https://api.deepseek.com/v1/tools/asr` (uploads 16 kHz mono WAV; auto-detects Mandarin, Cantonese, English, Japanese, and Korean).
-   - **Stage-2 LLM**: Configures `deepseek-chat` with Thinking disabled for low-latency polish, `✍️ Help Me Write`, and `🔍 Ask AI`.
-
-### 4.2 Alibaba Bailian (DashScope) — 1 `sk-` Key for WebSocket Live ASR + Qwen
-
-1. Create a DashScope API key (`sk-...`) in the [Alibaba Bailian Console](https://bailian.console.aliyun.com/).
-2. Select **`Alibaba Bailian`** in the Provider Vault, paste your `sk-...` key, and tap **`🚀 Set as Primary Provider`**:
-   - **Stage-1 STT**: Enables live WebSocket streaming with `paraformer-realtime-v2` (alternatives: `fun-asr-realtime` or multilingual `gummy-realtime-v1`).
-   - **Stage-2 LLM**: Uses `qwen-turbo-latest` (non-thinking fast mode; switchable to `qwen-plus-latest`).
-
-### 4.3 Volcengine Doubao — SeedASR 2.0 Live WebSocket + Ark Seed-2.1
-
-Volcengine separates **Doubao Speech (streaming ASR)** and **Volcengine Ark (text LLMs)** into two console sections, and TypeFree provides dedicated fields for both:
-
-1. **Doubao Speech Credentials (Stage-1 `bigmodel` SeedASR 2.0)**:
-   - Open [Volcengine Speech Console](https://console.volcengine.com/speech/app), create an app, and activate **Streaming ASR BigModel** (default Resource ID `volc.seedasr.sauc.duration` is pre-filled; if your account uses legacy 1.0 `volc.bigasr.sauc.duration`, override `Volcengine Resource ID` in Layer 3 Advanced Overrides).
-   - If given **`App ID` + `Access Token`**, fill field 2 (`Speech Access Token`) and field 3 (`Speech AppID`). If given a unified **`X-Api-Key`**, fill field 2 only and leave `AppID` blank.
-2. **Volcengine Ark Credentials (Stage-2 LLM)**:
-   - Open [Volcengine Ark Console](https://console.volcengine.com/ark), create an API key for field 1 (`Ark API Key`), and enable `doubao-seed-2-1-lite-260915` (or enter a custom endpoint `ep-xxx`).
-3. Tap **`🚀 Set as Primary Provider`**.
-
-### 4.4 SiliconFlow — Free High-Speed `SenseVoiceSmall` + Qwen / DeepSeek
-
-1. Create an `sk-...` key in [SiliconFlow Console](https://cloud.siliconflow.cn/).
-2. Select **`SiliconFlow`**, paste your key, and tap **`🚀 Set as Primary Provider`** to pair free `FunAudioLLM/SenseVoiceSmall` HTTP transcription with `Qwen/Qwen2.5-7B-Instruct` (or `deepseek-ai/DeepSeek-V3`).
-
-### 4.5 Two-Step Mix: Live Streaming ASR + DeepSeek Text Brain
-
-To combine **word-by-word live streaming ASR** (Alibaba Bailian or Volcengine Doubao — or free SiliconFlow ASR) with **official `deepseek-chat`**:
-
-1. **Step 1 (Set the Ears)**: Select **Alibaba Bailian**, **Volcengine Doubao**, or **SiliconFlow** in the Provider Vault, enter its key, and tap **`🚀 Set as Primary Provider`**.
-2. **Step 2 (Swap the Brain to DeepSeek)**: Select **`DeepSeek`**, enter your `sk-...` key, and tap **`🧠 Keep Current ASR & Use DeepSeek for Text Brain Only`**.
-   - TypeFree preserves your Stage-1 streaming ASR configuration while routing Stage-2 spoken cleanup, `✍️ Help Me Write`, `🔍 Ask AI`, and `🌐 Live Translate` to `deepseek-chat`.
-
----
-
-## 5. Latency Tuning & Troubleshooting (FAQ)
-
-### ⚡ Speed Tip: Instant Streaming Commit vs. Stage-2 LLM Polish
-
-At the top-right corner of the **`🧠 Stage-2 Polish, Writing & Translation LLM`** card sits an enable switch:
-- **Switch ON (Default for non-Gemini presets)**: Every dictation runs a quick non-thinking LLM pass (~0.4–0.8s) to strip fillers, fix mid-sentence self-corrections, and adapt tone to the current app.
-- **Switch OFF (~0.3s Instant Release)**: If your Stage-1 streaming engine (`Gemini Live`, `Doubao SeedASR 2.0`, or `Bailian Paraformer`) is already accurate enough, turn this switch **OFF** for immediate commit on mic release — **`✍️ Help Me Write`**, **`🔍 Ask AI`**, and **`🪄 Speak-to-Edit`** still use your configured Stage-2 LLM automatically!
-
-### Common Issues
-
-1. **"Speech Engine (Stage-1 STT) has no API key configured…"**
-   - Your active Stage-1 provider slot does not have a saved key yet (and no local offline ASR model is active). Pick a ready provider tile in Layer 1 (`Google Gemini`, `DeepSeek`, `Bailian`, `Custom / Gateway`, or `📱 On-Device Offline`) and tap **`🚀 Set as Primary Provider`**.
-2. **HTTP 404 / Model Not Found on SiliconFlow, Groq, or OpenAI**
-   - Verify you did not accidentally enter a text LLM ID (`deepseek-chat`, `gpt-4o-mini`) inside **`👂 Speech Engine`** or an audio model (`whisper-large-v3-turbo`, `FunAudioLLM/SenseVoiceSmall`) inside **`🧠 Stage-2 LLM`**.
-3. **Volcengine Doubao `401` / Handshake Error**
-   - Make sure field 2 contains your **Doubao Speech** `Access Token` / `X-Api-Key` (not just an Ark text key) and that free/paid quota for **`volc.seedasr.sauc.duration`** is activated in the Volcengine Speech console.
-4. **How do I benchmark real latency or diagnose a slow stage?**
-   - Tap **⚡ Fetch & Speed Test** next to any model input to measure live `1-Token` latency (`ms`) across models.
-   - After dictating, expand **Raw & Latency** on any item in **`Home → Recent Voice & Edit History`** to view the **Full-Chain Voice Latency Waterfall** (`Mic Init → First Partial → Audio Flush → Stage-1 ASR → Stage-2 TTFT & Stream → Editor Commit`).
+- **0.3s Instant Commit vs. Stage 2 Polishing**: Inside the multi-slot routing drawer, toggling automatic post-dictation LLM polishing **OFF** commits live streaming transcripts in ~`0.3s` while keeping **Help Write**, **Ask AI**, **Voice Rewrite**, and **Reply Assist** connected to your Stage 2 LLM.
+- **Keep Thinking OFF for Dictation**: Reasoning tokens add `1–3s` before the first character streams; keep Thinking `OFF` for dictation polishing and `AUTO` for Reply Assist.
+- **Common Errors**:
+  - *"Stage 1 Speech-to-Text API Key is not configured"*: Enable an on-device `sherpa-onnx` model or configure a Stage 1 cloud STT provider.
+  - *`HTTP 404` / Model not found*: Verify you did not assign a chat LLM name to Stage 1 STT or an audio model name to Stage 2 LLM.
+  - *`HTTP 401 / 403`*: Check for stray whitespace in keys and confirm quota/resource packs are enabled (for Volcengine Speech, ensure `volc.seedasr.sauc.duration` is active).
+  - *Verify speed*: Run **⚡ Speed Test** in the gateway drawer — green millisecond badges confirm live authentication and real network latency.

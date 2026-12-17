@@ -1,327 +1,177 @@
-English | [简体中文](features-guide.md)
+# TypeFree Complete User Guide (v4.0.9)
 
-# TypeFree Complete Feature Guide (v3.9.0)
+This guide covers **TypeFree v4.0.9** (`Android 8.0+` / Target SDK 36), reflecting the redesigned settings layout, instant Settings Search, inline dual-edge keyboard resizing, redesigned `123` / Symbol / Emoji / Text-Edit panels, desktop-aligned direct commands, on-device offline AI (`sherpa-onnx` + `llama.cpp`), BYOK streaming voice, and cross-device synergy.
 
-This guide covers **TypeFree v3.9.0** (Android 8.0+ / Target SDK 35), organized by the actual in-app navigation structure and everyday workflows — including Smart English QWERTY, native `librime 1.17.0` Chinese schemas, on-device offline speech & `Qwen 0.8B` cleanup models, BYOK streaming voice & AI tools, the History Voice Latency Waterfall, 26-key gesture tables, and privacy boundaries.
-
----
-
-## Table of Contents
-
-1. [App Navigation Structure](#1-app-navigation-structure)
-2. [4-Step Onboarding & Offline / BYOK API Setup](#2-4-step-onboarding--offline--byok-api-setup)
-3. [AI Voice Input & Global Floating Voice Bubble](#3-ai-voice-input--global-floating-voice-bubble)
-4. [AI Writing, Selected-Text Ask AI, Insights & Latency Waterfall](#4-ai-writing-selected-text-ask-ai-insights--latency-waterfall)
-5. [Native librime Keyboard & Multi-Schema Codetable System](#5-native-librime-keyboard--multi-schema-codetable-system)
-6. [26-Key 3-Way Gestures, Keycap Badges & Coded Snippets](#6-26-key-3-way-gestures-keycap-badges--coded-snippets)
-7. [Typing Productivity Helpers & Smart Clipboard 2.0](#7-typing-productivity-helpers--smart-clipboard-20)
-8. [Appearance, Ergonomics & System Font-Scale Protection](#8-appearance-ergonomics--system-font-scale-protection)
-9. [Privacy Guardrails, Lossless Backup & FAQ](#9-privacy-guardrails-lossless-backup--faq)
+- Cloud & LAN BYOK API walkthroughs: **[BYOK API Setup Guide](api-setup-guide_EN.md)**
+- Custom themes, mechanical switches, 2D layouts & `.scel` dict conversion: **[Customization & AI Examples](https://typefree.xuezhao.space/docs/custom/en/)**
+- Using TypeFree on macOS or Windows (setup, permissions, hotkeys, phone synergy & troubleshooting): **[macOS & Windows Desktop Guide](https://typefree.xuezhao.space/docs/desktop/en/)**
 
 ---
 
-## 1. App Navigation Structure
+## 1. Quick Start & App Navigation (v4.0.9 Layout)
 
-The TypeFree companion app uses 4 bottom navigation tabs with scenario-oriented sub-tabs:
+### 1.1 4-Step Auto-Return Onboarding
 
-| Bottom Tab | Sub-Tabs / Core Features |
+You can revisit first-launch setup anytime under `General → About → Replay Welcome Guide`:
+
+1. **Enable & Select TypeFree**: Opens Android Input Method settings and returns automatically as soon as TypeFree is enabled and selected.
+2. **Choose Primary Layout & Optional Lexicons**: Pick Smart English QWERTY, 26-key Full Pinyin, Native 9-Key T9, any of the 6 Shuangpin layouts, or open-source codetables. Pinyin users can queue extended dictionaries (`Full Rime Ice`, `Tencent Vectors`, `41448 Big Charset`) and a 3-tier grammar model (`Baguwen Lite`, `Baguwen Standard`, or `Wanxiang LTS`) in the background without blocking onboarding.
+3. **Choose Offline AI or BYOK Cloud Streaming**:
+   - **Zero-Key On-Device Offline AI**: Download open-source `sherpa-onnx` speech models + the free fine-tuned `Qwen 0.8B` text polisher. Runs 100% offline at $0 API cost.
+   - **Bring Your Own Key (BYOK)**: Connect Google Gemini Live, OpenAI, Groq, DeepSeek, local LAN Ollama, or Mainland China streaming providers for ~`0.3s` live dictation.
+4. **Live Typing & Dictation Sandbox**: Test real keyboard gestures and voice polishing before leaving setup.
+
+### 1.2 Four Main Tabs & Instant Settings Search
+
+TypeFree `v4.0.9` includes an **instant Settings Search bar** at the top of the app — search by English keywords, Chinese terms, or Pinyin initials to jump straight to any toggle.
+
+| Bottom Tab | Sub-Sections & Core Controls |
 | :--- | :--- |
-| **Home** (`首页`) | Setup status & 1-tap repair, **Expression Insights & Custom Poster** (voice × keyboard dual-track metrics, keystrokes saved, voice duration, cloud token usage), **Recent Voice & Edit History** (with collapsible **Voice Latency Waterfall**), Quick Playground |
-| **Keyboard** (`键盘`) | **Layouts** (`方案与布局`: schema switcher, Smart English settings, codetable options, height & keycap badges, typing toggles) · **Gestures** (`手势与短语`: 26-key swipe-up / long-press editor, `/` coded snippets & voice triggers) · **Dictionaries** (`词库管理`: Rime Ice lexicon download, 1-tap open-source presets, custom Rime `.zip` import & multi-schema manager, personal dictionary & word learning) |
-| **Voice & AI** (`语音与 AI`) | **Voice** (`语音与词典`: live streaming composer, global floating voice bubble, Myers-diff typo hotword auto-learning, whisper sensitivity & media ducking) · **AI Assist** (`AI 助手`: ✍️ Help Me Write, 🔍 Ask AI, custom tones & per-app tone binding) · **Models** (`模型与 API`: on-device offline ASR & `Qwen 0.8B` SLM hub, Provider Vault, 1-tap presets, `1-Token` live latency test) |
-| **General** (`通用`) | UI Language (`简体中文` / `English` / `繁體中文`), Theme (Light Monochrome / Dark Obsidian / Follow System), Keypress Sound & Haptics, Smart Clipboard settings, Incognito Mode, Config Backup & Restore, Replay Onboarding |
+| **Home** | Top brand/Pro badge & model readiness pill; self-healing setup alert bar (hidden automatically when healthy); **7-Day Input Overview** (dual typing + voice chart, `Voice History`, `Expression Insights`); `2×2` quick tiles (Active Scheme, Keyboard Theme, Desktop Synergy, Phrases & Clipboard); Floating Voice Capsule toggle + inline typing sandbox |
+| **Keyboard** | Four segments — **`Scheme \| Gestures \| Lexicon \| Appearance`**: `Scheme` (layout grid, 6 Shuangpin layouts & codetables, sizing & candidate font size, habits & 11-group fuzzy Pinyin, collapsed Advanced Tuning); `Gestures` (visual 26-key/T9 3-way gestures + semicolon `;` quick symbols); `Lexicon` (engine status & UserDB pruning, 3 Pinyin extension packs, 3-tier grammar models, custom dicts & codetable management); `Appearance` (live keyboard preview, Theme Bazaar, 2D Layouts, My Themes, Studio & 5 synthesized switch sounds) |
+| **Voice & AI** | Three segments — **`Voice & Hotwords \| AI Assistant \| Models & API`**: `Voice & Hotwords` (live streaming, auto-pause media, Whisper mic boost, cursor context, personal & domain hotwords, auto-learned corrections); `AI Assistant` (top-bar Ask AI, AI sentence completion, ✦ Reply Assist + local memory, custom tones & per-app rules, quick translate); `Models & API` (clean 2-card home: **On-Device Offline Engine** + **Cloud Single-Key Quick Setup**, Token usage entry, plus two collapsible drawers for multi-slot mix-and-match / JSON backup and gateway / 1-Token latency speed test) |
+| **General** | Top cross-device & asset group (**Desktop LAN/BLE Synergy**, **WebDAV E2EE Cloud Sync & Snapshots**, **Clipboard, Phrases & Direct Commands**); Appearance (`Light / Dark / System`), haptics with 3-tier tactile tester, key sounds, panel memory, Trilingual UI (`English / 简体中文 / 繁體中文`); Pro seat activation & management, local numeric stats controls, and About (updates, privacy policy, zero-PII diagnostic snapshot export) |
 
 ---
 
-## 2. 4-Step Onboarding & Offline / BYOK API Setup
+## 2. Dual-Engine Typing: Smart English, Pinyin, T9, Shuangpin & Rime Codetables
 
-### 2.1 4-Step Full-Screen Setup Wizard (Replayable anytime in `General → Replay Onboarding`)
+TypeFree combines an offline **Smart English QWERTY** engine with natively compiled **C++ `librime 1.17.0`** (`librime-lua`, `librime-predict`, optional `librime-octagram`).
 
-1. **Enable & Switch IME**: Deep-links directly to system settings to enable and select `TypeFree`, then automatically returns to the app as soon as selection is detected.
-2. **Choose Your Typing Layout**: Pick Smart English QWERTY, 26-Key Full Pinyin, Native T9 9-Key Pinyin, Double Pinyin (Flypy), or a shape/phonetic-shape codetable in one tap.
-3. **Choose Your Voice & AI Mode**: Side-by-side comparison between **100% On-Device Offline (Zero Key)** (8 open-source local ASR engines + fine-tuned `Qwen 0.8B` local cleanup SLM, works in airplane mode) and **BYOK Cloud Streaming** (~0.3–0.5s live dictation plus full `✍️ Help Me Write` & `🔍 Ask AI`).
-4. **Live Playground**: Try typing and voice dictation immediately inside an interactive test card.
+### 2.1 Built-In & One-Tap Input Schemes
 
-### 2.2 3-Layer Unified Model Studio (`Voice & AI → Models`)
+- **Smart English QWERTY**: 100% offline swipe-to-type, auto-correct, bigram next-word predictions, auto-capitalization, double-space period, and clean switching with CJK schemes (`melt_eng` mixed English also works inside Pinyin).
+- **26-Key Full Pinyin (`rime_ice`)**: Full-sentence Pinyin with dynamic frequency tuning and **28 individually toggleable safe Pinyin typo-correction rules** (`Keyboard → Scheme → Advanced Tuning`).
+- **Native 9-Key T9 (`t9`)**: Shares the Rime Ice lexicon with zero bloat, features a dynamic left syllable-locking column, **28-digit reversible sliding-window clause anchoring**, and **3-tier progressive Backspace acceleration** (`1 → 3 → 8` chars/tick while composing) for smooth 60+ key long sentences.
+- **6 Built-In Shuangpin Layouts**: Xiaohe, Ziranma, Microsoft, Sogou, Intelligent ABC, and Ziguang Shuangpin — layouts requiring `;` automatically add a 27th `;` key on row 2 in Chinese mode.
+- **Open-Source Codetables & Custom `.zip` Schemas**: Install Wubi 86, Tiger Code, XKJD6, Yi, Cangjie 5, or Quick 5 from the Bazaar in one tap, or import any standard `.zip` Rime schema (plain `.schema.yaml` + `.dict.yaml`/`.tsv` or precompiled `build/*.table.bin`) with self-healing dependency recovery and automatic archetype isolation.
 
-TypeFree follows a strict **Local-First + BYOK (Bring Your Own Key)** design — zero central servers, zero subscriptions:
+### 2.2 Ergonomics, Panels & Precision Controls
 
-- **Layer 1 · Quick Setup: On-Device & Cloud Keys (Provider Vault)**
-  - Supports **📱 On-Device Offline**, **Google Gemini**, **DeepSeek**, **Alibaba Bailian (DashScope)**, **Volcengine Doubao**, **SiliconFlow**, and **Custom / Gateway** (OpenAI, Groq, OpenRouter, OneAPI/NewAPI, local LAN Ollama).
-  - Each provider's API key is encrypted independently on-device via Android Keystore (`SecretVault` / `EncryptedSharedPreferences`). Switching providers never overwrites saved keys.
-- **Layer 2 · Workflow & Multi-Provider Mix**
-  - Switch between **`⚡ Live / Dual-Stage`** and **`🎙️ Multimodal Direct`**, or mix any **👂 Speech Engine (STT)** with any **🧠 Stage-2 Polish, Writing & Translation LLM** (including **Hybrid Mode**: local `sherpa-onnx` ASR + cloud LLM).
-  - Step-by-step global, hybrid, local LAN, and China-direct recipes are documented in the [BYOK & API Setup Guide](api-setup-guide_EN.md).
-- **Layer 3 · Advanced Overrides & `1-Token` Live Speed Test**
-  - Tap **⚡ Fetch & Speed Test** on any model slot to measure real time-to-first-token (`ms`) concurrently across models on your current network and sort fastest first.
-  - Configure per-model **Thinking Mode**: keep Thinking disabled for everyday dictation and live translation to minimize latency, and enable it only when needed for complex writing.
+- **Inline Dual-Edge Keyboard Resizing (v4.0.9)**: Tap `⊞ → Resize` from the keyboard toolbar to drag the top and bottom edges directly over the live keyboard — continuously adjusting key height (`85%–125%`, default `108%`) and bottom lift (`0–64dp`, default `36dp`) inside a jitter-free fixed stage.
+- **1,200-Candidate Deep Pagination**: Expanding the candidate grid loads 80 candidates immediately and pages smoothly up to 1,200 items so lower-frequency homophones remain reachable; collapsing restores the compact window automatically. Long-press any candidate to pin or delete/block.
+- **Inline Preedit**: Optional in-editor composing text (`Keyboard → Scheme → Advanced Tuning`) with async-editor guards (QQ compatible).
+- **Redesigned `123`, Emoji, Symbol & Text-Edit Panels**:
+  - Horizontal and 9-grid `123` number panels with dedicated split **Emoji** (Unicode Emoji 18.0 + Kaomoji, skin-tone long-press picker) and categorized **Symbol** drawers (circled numbers, units, Greek, math, auto-centering paired brackets).
+  - Official **WeChat-Style Split Symbol/Emoji** layout (`wechat-split-symbol-emoji`) in Theme Bazaar plus customizable spacebar side symbols.
+  - Dedicated **Text-Edit** tool panel with directional cursor movement, selection toggle, Select All, Cut, Copy, and Paste.
+- **Passive Inline Calculator**: Typing valid arithmetic expressions like `125*8=` or `(35+15)*2` surfaces a one-tap computed result chip in the suggestion bar.
 
-### 2.3 Single-Key Cloud Setups (Google Gemini & DeepSeek)
+### 2.3 Extended Lexicons & 3-Tier Grammar Models (`Keyboard → Lexicon`)
 
-- **Google Gemini Single-Key Live**: One Gemini API key drives **`gemini-3.5-transcribe-live`** over WebSocket (~0.5s live filler removal and mid-sentence self-correction) while **`gemini-3.5-flash-lite`** handles `✍️ Help Me Write`, `🔍 Ask AI`, `🪄 Speak-to-Edit`, and `🌐 Live Translate`.
-- **DeepSeek Single-Key All-in-One**: One official DeepSeek API key connects Stage-1 ASR directly to `POST https://api.deepseek.com/v1/tools/asr` (16 kHz mono WAV, multilingual ZH/Yue/EN/JA/KO) and Stage-2 polish, writing, and Ask AI to `deepseek-chat` — or pairs `deepseek-chat` with a live WebSocket ASR engine.
-
-### 2.4 On-Device Offline Speech & Cleanup SLM (Zero Keys, Zero Network)
-
-Inside `Voice & AI → Models → 📱 On-Device Offline` (`Model Hub`), you can run voice and cleanup completely offline inside an isolated `:local_ai` process:
-
-- **8 Open-Source Offline ASR Models (`sherpa-onnx`)**: Includes `SenseVoiceSmall` (fast multilingual ZH/EN/Yue/JA/KO), streaming & offline `Paraformer` (ZH-EN), `FireRedASR`, `Moonshine`, `Whisper`, and compact Zipformer variants.
-- **Fine-Tuned Local Cleanup SLM (`llama.cpp`)**: Quantized `Qwen 0.8B` local model tuned specifically to strip spoken fillers, resolve mid-sentence self-corrections, restore punctuation, and perform basic rewrites without network access.
+- **Three On-Demand Pinyin Packs**: `Full Rime Ice` (~580k entries, SHA-256 verified), `Tencent Word Vectors`, and **`41448 Big Charset`** (~0.4 MB, 46,000+ rare CJK characters appended at low priority so everyday ranking stays clean; independently uninstallable).
+- **3-Tier Context Grammar Models**: Choose between `Baguwen Lite` (~10 MB), `Baguwen Standard` (~39 MB), and `Wanxiang LTS Flagship` (~366 MB) with isolated download/deploy progress bars.
+- **UserDB Pruning & Codetable Tools**: Scan and clean stale low-frequency UserDB entries while protecting custom/rare words; manage `ext/` sub-dictionaries (`initial_quality: -1`), `_top` pinned words, `_user` custom words, blocked words, PangIME context dark dicts, and `ocul` dual lookup.
 
 ---
 
-## 3. AI Voice Input & Global Floating Voice Bubble
+## 3. Gestures, Semicolon Quick Symbols & Desktop-Aligned Direct Commands
 
-### 3.1 Core Voice Panel Controls
+### 3.1 26-Key 3-Way Gestures & Keycap Badges
 
-- **Tap Microphone**: Start hands-free recording; tap again to finish, polish, and insert text.
-- **Hold Microphone**: Push-to-talk — hold while speaking and release to finalize immediately.
-- **Cancel (`✕`)**: Tap `✕` on the left during recording to discard the session without inserting anything.
-- **Automatic Spoken Cleanup**: Removes spoken fillers ("um", "uh", "like", "嗯", "那个"), resolves mid-sentence self-corrections ("let's meet at 3 — wait no, 4 PM" → "Let's meet at 4 PM"), and formats punctuation naturally.
-- **Seamless >60s Long Dictation**: Recordings exceeding 60 seconds automatically rotate sessions on natural silence boundaries and polish segments concurrently without dropping words.
+Every letter key decouples **Tap**, **Flick-Up** (punctuation, paired auto-centering brackets, Undo `i`, Repeat `f`), and **Long-Press** (digits `1–0`, symbols, Select All `a`, Cut `x`, Copy `c`, Paste `v`). Customize or reset every key visually under `Keyboard → Gestures`, and choose between `Flick-Up Badges`, `Long-Press Badges`, or `Hidden Badges`. Flicking up on Backspace undoes the last commit; flicking up on Period triggers `/` commands.
 
-### 3.2 Live Streaming Dictation (`Live Stream into Input Field`)
+### 3.2 Semicolon (`;`) Quick Symbols
 
-- Location: `Voice & AI → Voice → Live Stream into Input Field` (or top-left quick menu `⊞ → Live Write`).
-- How it works: Partial speech transcripts stream directly into the host editor as underlined composing text while you speak, then atomically swap to the polished text upon release with a top-bar **↶ Undo** button.
-- Editor conflict guard: Built-in idempotent deduplication handles editors with asynchronous selection callbacks (such as QQ). If you manually move the cursor mid-recording, composing updates freeze automatically so existing text is never overwritten.
+From an empty buffer, typing `;` followed by a letter or 2–4 key sequence inserts symbols, auto-centering paired brackets, or editor actions (`;;` semicolon, `;i` undo, `;f` repeat, `;j/k/o/y` paired brackets). Edit visually under `Keyboard → Gestures` and sync seamlessly with macOS and Windows.
 
-### 3.3 Audio & Context Enhancements
+### 3.3 Single-Tap `/` Menu, Dynamic Phrases & Direct Commands
 
-- **Whisper Sensitivity Mode**: Applies soft-limited 16-bit PCM gain amplification when speaking quietly at night or in libraries (toggleable right from the voice panel).
-- **Auto-Pause Media Playback**: Automatically pauses active music/video playback when recording starts and resumes when finished.
-- **Cursor Context Awareness**: Reads up to 80 characters before the cursor locally as context hints for accurate punctuation continuation and pronoun disambiguation.
-- **Myers-Diff Typo Hotword Auto-Learning**: If you manually fix a proper noun within 60 seconds after voice insertion, TypeFree computes an on-device diff and promotes the corrected spelling into your personal hotword dictionary for future recognition.
+Typing `/` alone (or flicking up on Period) opens the discovery menu for built-in commands and personal phrases (also reachable in T9 via numeric codes like `/77` for `/rq`):
 
-### 3.4 Global Floating Voice Bubble (Dictate Without Switching Keyboards)
+| Built-In `/` Command | T9 Code | Action |
+| :--- | :---: | :--- |
+| `/rq` | `/77` | Date & weekday candidates (with day offsets) |
+| `/sj` | `/75` | Current time & full timestamp |
+| `/nl` | `/65` | Chinese lunar & sexagenary calendar date |
+| `/xq` | `/97` | Day of week |
+| `/fi` | — | Reverse-lookup code of last committed or clipboard characters |
+| `/dz` | — | Toggle single-character filter mode |
+| `/ai` | `/24` | Open top-bar Ask AI card |
 
-- Location: `Voice & AI → Voice → Enable Floating Voice Bubble` (requires Android Accessibility Service).
-- Appears unobtrusively whenever any text field gains focus across apps. Supports tap-to-record, push-to-talk, and voice-guided editing of selected text, using clean native cursor insertion on Android 13+.
-- Automatically hides in password fields, banking apps, and payment screens.
+- **Dynamic Phrase Templates & 4-Format Batch Import/Export**: Phrases support `{{date}}`, `{{time}}`, `{{lunar}}`, `{{clipboard}}`, and `{{cursor}}` placeholders plus optional voice trigger phrases (`0ms` local expansion). Batch import/export auto-detects **TSV, Rime phrase tables, JSON, and CSV** under `General → Clipboard & Phrases`.
+- **Desktop-Aligned Direct Commands (v4.0.9)**: Mobile now shares the desktop direct-command registry supporting multiline `$cmd(...)` templates, `$ddcmd(...)` editor/clipboard action sequences, and safe URL actions while preserving multiple commands bound to the same code.
 
 ---
 
-## 4. AI Writing, Selected-Text Ask AI, Insights & Latency Waterfall
+## 4. On-Device Offline AI, BYOK Streaming Voice & Floating Voice Capsule 2.0
 
-### 4.1 ✍️ Help Me Write (Zero-Screen-Read Studio)
+### 4.1 100% On-Device Offline AI (`sherpa-onnx` + `llama.cpp`)
 
-Triggered from the top bar **✍️ Write** pill — **zero screen-reading and zero screenshots**:
+Under `Voice & AI → Models & API → On-Device Offline Engine`:
 
-- **On an Empty Field**: Displays quick genre chips (Social Post, Product Review, Weekly Report, Leave Note, Follow-Up, Thank-You Note, Free Draft). Tap a chip and dictate key points or generate directly.
-- **With Existing Draft Notes**: No manual select-all needed — tap quick actions (`Polish`, `Concise`, `Expand`, `Bullet Points`, `Social Style`) or speak custom instructions to transform your draft in place.
+- **8 Free Open-Source Speech Engines (`sherpa-onnx`)**: Includes SenseVoiceSmall (multilingual), Paraformer & Zipformer (streaming bilingual), FireRedASR, Moonshine, and Whisper variants running inside an isolated `:local_ai` process.
+- **Fine-Tuned On-Device SLMs (`llama.cpp`)**: Strip spoken fillers (*"um", "uh", "actually wait"*), resolve mid-sentence revisions, and restore clean punctuation offline. **`Qwen 0.8B`** is free forever; **`Qwen 2B` and `Qwen 4B`** unlock with TypeFree Pro (manual `.gguf` import is also supported).
+- **Strict Offline Lock**: Blocks business network requests at the app layer so audio and text never leave your device.
 
-### 4.2 🔍 Top-Bar `Ask AI` In-Keyboard Card (Selected-Text Aware)
+### 4.2 BYOK Streaming Dictation & Audio Enhancements
 
-- Location: `Voice & AI → AI Assist → Top-Bar "Ask AI" Pill`.
-- Type `≥2` characters in a normal input field — or **select any span of text** — to illuminate the **🔍 Ask AI** pill on the keyboard top bar (smoothly adapting via measured icon-collapse on narrow screens).
-- Answers stream safely inside an **in-keyboard answer card** without sending anything to your chat window:
-  - Tap **Done (Clear Input)** to dismiss cleanly (with 1-tap undo to restore the original query), **Copy**, or **Insert** to paste the answer into the editor.
+Connect your own API key (Google Gemini Live, OpenAI, Groq, DeepSeek, Alibaba Bailian, Volcengine SeedASR 2.0, SiliconFlow, or LAN `Ollama` / `whisper.cpp`) from the single-key home card, or expand the bottom drawers for 4-slot mix-and-match routing and concurrent **⚡ 1-Token Latency Waterfall** tests. See the **[BYOK API Setup Guide](api-setup-guide_EN.md)**.
 
-### 4.3 🪄 Speak-to-Edit Selection & 🌐 Live Translate
+- **Tap or Hold Mic**: Tap for hands-free toggle, hold to push-to-talk, tap `✕` to cancel; dictations over 60 seconds roll seamlessly across silence boundaries.
+- **Live Composing Write**: Partial transcripts stream directly into the active text box and swap in-place to the polished final text with one-tap **↶ Undo** and cursor-move protection.
+- **Audio & Learning Tools**: Whisper soft-gain boost, auto-pause/resume background media, 80-char cursor context awareness, and Myers-Diff auto-learned hotwords when you manually correct proper nouns within 60 seconds.
 
-- **Speak-to-Edit**: Select text in any editor to surface **AI Edit** in the top bar; tap a preset rewrite chip or hold the mic to speak custom edit instructions, with 1-tap undo.
-- **Live Translate**: Translate inline from the keyboard translation panel, or hold the voice mic and slide up onto the radial language wheel to dictate directly into your target language.
+### 4.3 Floating Voice Capsule 2.0
 
-### 4.4 Custom Tones & Per-App Tone Auto-Binding
+Enable from **Home** or `Voice & AI → Voice & Hotwords` (optional Overlay + Accessibility permissions) to dictate over any keyboard:
 
-- In `Voice & AI → AI Assist`, define custom writing tones and bind specific host apps (e.g., Slack, Email, WeChat, Feishu, Terminal/IDE) to switch tones automatically whenever you focus that app.
-
-### 4.5 Expression Insights & Custom Shareable Posters (`Home → Expression Insights`)
-
-Aggregated 100% locally on your device (daily numeric rollups only — zero text persisted, automatically skipped in passwords and Incognito mode):
-
-- **Voice × Keyboard Dual-Track Ledger**: Tracks committed character counts, equivalent keystrokes saved, cloud vs. offline voice duration, and cloud API token consumption (including prompt-cache hit rate).
-- **Multi-Range Trends & Heatmaps**: 7-day, monthly, yearly, and all-time views with a 56-day activity heatmap and 24-hour rhythm chart.
-- **Custom Expression Posters**: Export Obsidian Dark, Paper White, or Emerald Night summary cards to your gallery.
-
-### 4.6 Full-Chain Voice Latency Waterfall (`Home → Recent Voice & Edit History`)
-
-Every non-incognito voice or rewrite card in History includes a collapsible **Raw & Latency** (`VoiceLatencyWaterfallSubCard`) diagnostic profiler measured with a monotonic clock:
-
-- **Per-Stage Obsidian × Emerald Waterfall Bar**: Breaks down exact milliseconds across `Mic Init → Recording / First Partial → Audio Flush → Stage-1 ASR → Stage-2 LLM (TTFT & Stream) → Editor Commit`.
-- **Zero-PII Diagnostic Export**: Tap **Copy Trace Log** to copy a sanitized timing trace (zero transcript text or API keys included), or inspect live in terminal via `adb logcat -s TypeFreePerf`.
+- **1:1 Finger-Locked Dragging & Idle Edge Dock**: Smooth decelerating edge snap, 4-second idle half-dock ear, automatic avoidance above third-party keyboards, and drag-to-bottom temporary hide (restorable from notification).
+- **Unified Tap & Hold Gestures**: Tap to toggle or hold (`≥280ms`) to talk (slide inward/upward to cancel).
+- **Live 2-Line Subtitles & Mode Pills**: Tap `Dictate / Translate / Write / Edit` directly on the capsule (tap active `Translate` again to cycle target languages), with one-tap Undo, failed-audio Retry, and clipboard fallback Re-insert. Auto-hides on password, banking, and payment screens.
 
 ---
 
-## 5. Native librime Keyboard & Multi-Schema Codetable System
+## 5. In-Keyboard AI Workbench, Smart Clipboard 2.0 & Expression Insights
 
-TypeFree embeds native C++ **`librime 1.17.0`** (with `librime-lua`, `librime-octagram`, and `librime-predict`) alongside an offline **Smart English QWERTY** engine.
-
-### 5.1 Built-In Engines, 1-Tap Presets & Custom Schema Import
-
-| Category | Schema / Engine | Highlights |
-| :--- | :--- | :--- |
-| Built-in Ready | **Smart English QWERTY** | 100% offline frequency dictionary, swipe-to-type gesture trail, touch-zone & apostrophe auto-correction, next-word bigram prediction, auto-cap, double-space period |
-| Built-in Ready | **Full Pinyin (`rime_ice`)** | 26-key full-sentence Pinyin, abbreviated Pinyin, dynamic frequency learning, 1-tap SHA-256 verified full 580k lexicon download |
-| Built-in Ready | **9-Key Pinyin (`t9`)** | Native T9 9-grid full-sentence Pinyin sharing the open-source `rime_ice` lexicon, left-hand live syllable filter strip, and 3×4 large-key number pad |
-| Built-in Double Pinyin | **Double Pinyin (`double_pinyin_flypy`)** | Community Flypy double-pinyin keymap paired with the open-source `rime_ice` sentence dictionary (zero proprietary tables) |
-| 1-Tap Open Preset | **Xingkong Jiandao 6 (`xkjd6`, GPL-3.0)** | Open-source phonetic-shape top-up schema powered by native `librime-lua` `topup_processor` |
-| 1-Tap Open Preset | **Wubi 86 (`wubi86`, LGPL-3.0)** | Classic fixed 4-code pure shape table; 5th key auto-commits primary candidate |
-| 1-Tap Open Preset | **Tiger Code (`tigress` / `tiger`)** | Official open-source phrase (`tigress`) and single-character (`tiger`) 4-code auto-commit presets |
-| Custom Multi-Format Import | **Full Rime `.zip` Bundles & Extension Dicts** | Dual-track importer supporting both plain-text bundles (`.schema.yaml` + `.dict.yaml` / `.yaml` / `.tsv` / `.txt` + optional `.lua` / `opencc/`) and precompiled bundles (`build/*.table.bin` / `.prism.bin` / `.reverse.bin`), plus standalone extension dictionaries |
-
-> **Automatic Schema Archetype Detection & Isolation**: When importing custom schemas, `SchemaInspector` identifies the schema archetype (fixed-length phonetic-shape, top-up codetable, pure shape, or full-sentence Pinyin) and isolates schema-specific shortcuts — e.g., Flypy `o*` commands never intercept keystrokes in non-Flypy schemas.
-
-### 5.1.1 Native T9 9-Key Pinyin
-
-- **Zero-Bloat Shared Lexicon**: Shares the built-in `rime_ice` dictionary for full-sentence input with a floating readable Pinyin segmentation preview (`ni hao`).
-- **Smart Left Vertical Rail**: Shows scrollable common punctuation when idle, and switches automatically into a **valid Pinyin syllable filter strip** while composing so you can lock syllables with one tap.
-- **3-State Natural Backspace**: Smoothly steps through `undo partial word selection → unlock previous syllable → delete digit`, alongside a dedicated **3×4 phone-style number pad** (`123`) and bilingual symbol pages.
-
-### 5.2 Zero-Interference Codetable Enhancements (`Keyboard → Layouts`)
-
-- **Pure 4-Code Auto-Commit & Raw English Commit**: Preserves authentic codetable ordering without mangling valid 4-character codes; pressing `Enter` while composing commits the raw ASCII letters cleanly without inserting a newline.
-- **Single-Character Mode (`odz` or Quick Toggle)**: Strictly filters candidates to single characters (full UTF-8 4-byte CJK Extension B–I codepoint counting) for names and classical text.
-- **`,` / `.` Candidate Selection**: When candidates are visible, bottom-row `,` selects the 2nd candidate and `.` selects the 3rd candidate.
-- **2D Expandable Candidate Grid & Long-Press Actions**: Expand the candidate bar into a multi-column grid; long-press any candidate to **Pin to Top** or **Delete Custom Word**.
-- **Brief-Code Continuation (`BriefPrefixIndex v3`) & Reverse Fallback**: Non-intrusive continuation hints and empty-code reverse segmentation toggles.
-- **L1 + L2 Local Word Learning**:
-  - **L1 Explicit Entry**: Add custom phrases manually in `Keyboard → Dictionaries` with automatic code inference and manual override.
-  - **L2 Repeated-Phrase Chip**: When you type the same new phrase repeatedly, a non-intrusive 1-tap **Add** chip appears in the suggestion rail (`0ms` activation, or `✕` to dismiss permanently).
-
-### 5.3 Flypy `o*` Quick Commands Reference (Active Only on Imported Flypy Codetable)
-
-Toggleable in `Keyboard → Layouts → Xiaohe o* Quick Commands`:
-
-| Code | Function | Description |
-| :--- | :--- | :--- |
-| `orq` | Date & Weekday | Outputs current date/weekday in multiple formats (supports day offsets) |
-| `ouj` | Current Time | Outputs current `HH:mm` or full timestamp |
-| `ofi` | Reverse Code Lookup | Looks up component breakdown codes for the last committed or copied character |
-| `oqm` | Full-Code Hint Toggle | Toggles full-code hint display |
-| `odz` | Single-Char Mode Toggle | Toggles single-character candidate filtering on/off |
-| `ovy` | Voice / Helper Trigger | Triggers quick built-in voice/helper action |
-| `ojf` | Simplified / Traditional Toggle | Switches Simplified / Traditional Chinese output instantly |
-| `oai` | Punctuation Mode Toggle | Switches between Chinese full-width and English ASCII punctuation |
+- **✍️ Help Write (Zero Screen Reading)**: Draft from quick genre chips or polish/shorten/expand existing rough notes without reading any screen content.
+- **🔍 Top-Bar Ask AI**: Appears automatically after 2+ characters (or `/ai`); answers stream inside an in-keyboard card so you never accidentally send queries to a chat — dismiss cleanly or insert in one tap.
+- **🪄 Voice Rewrite & 🌐 Quick Translate**: Select text to rewrite by voice or preset; swipe up on the mic key for an arc language wheel.
+- **✦ Reply Assist (On-Demand + Local Redaction)**: Strictly off until tapped. Reads visible chat context (plus optional redacted screenshot if enabled), masks phone numbers, IDs, bank cards, and emails locally via `LocalPiiRedactor` before calling your chosen LLM, and offers multiple draft cards that never auto-send.
+- **📋 Smart Clipboard 2.0 (200 Items) & Big-Bang Splitter**: Stores text and images (up to 200 unpinned + unlimited pinned items); surfaces dual top-bar pills for OTP codes/parcel pickup codes vs. full text; includes horizontal drag-selection Big-Bang word splitting, password-manager filtering, and Android 11+ inline password autofill.
+- **📊 Expression Insights (`Home → Insights`)**: 100% local numeric-only metrics (typed vs. dictated characters, keystrokes saved, voice duration, token usage) with shareable poster themes and bidirectional 365-day aggregation across paired desktop devices.
 
 ---
 
-## 6. 26-Key 3-Way Gestures, Keycap Badges & Coded Snippets
+## 6. Themes, Switch Audio & 2D Layouts (`Keyboard → Appearance`)
 
-### 6.1 Independent Tap / Swipe-Up / Long-Press per Key
-
-Every letter key decouples **Tap** (letter), **Swipe-Up** (fast punctuation & editing actions), and **Long-Press** (digits, secondary symbols & clipboard shortcuts). Every slot can be customized, disabled, or reset to defaults in `Keyboard → Gestures → 26-Key Swipe-Up / Long-Press`.
-
-#### Default 26-Key Swipe-Up & Long-Press Reference Table
-
-| Key | Default Swipe-Up | Compact Badge | Default Long-Press (ZH / EN) |
-| :---: | :--- | :---: | :--- |
-| `q` | `：“` | `:“` | `1` |
-| `w` | `？` | `？` | `2` |
-| `e` | `（` | `（` | `3` |
-| `r` | `）` | `）` | `4` |
-| `t` | `Tab` (`\t`) | `⇥` | `5` |
-| `y` | `《》` (paired, cursor inside) | `《》` | `6` |
-| `u` | `『` | `『` | `7` |
-| `i` | Undo last commit | `↩` | `8` |
-| `o` | `「」` (paired, cursor inside) | `「」` | `9` |
-| `p` | `『』` (paired, cursor inside) | `『』` | `0` |
-| `a` | `！` | `！` | Select All (`SELECT_ALL`) |
-| `s` | `……` | `…` | `@` |
-| `d` | `、` | `、` | `#` |
-| `f` | Repeat last commit | `↻` | `¥` / `$` |
-| `g` | `·` | `·` | `~` |
-| `h` | `[]` (paired, cursor inside) | `[]` | `-` |
-| `j` | `“”` (paired, cursor inside) | `“”` | `“”` / `""` |
-| `k` | `（）` (paired, cursor inside) | `（）` | `（）` / `()` |
-| `l` | `〔〕` (paired, cursor inside) | `〔〕` | `：` / `:` |
-| `z` | `”` | `”` | `` ` `` |
-| `x` | `→` | `→` | Cut (`CUT`) |
-| `c` | `’` | `’` | Copy (`COPY`) |
-| `v` | `——` | `—` | Paste (`PASTE`) |
-| `b` | Full-width space (`\u3000`) | `␣` | `、` / `/` |
-| `n` | `=` | `=` | `！` / `!` |
-| `m` | `@` | `@` | `？` / `?` |
-
-- **Auto-Centered Paired Brackets**: Inserting `《》`, `「」`, `“”`, `（）`, or `[]` automatically places the cursor between the brackets.
-- **Backspace Swipe-Up**: Reverts the last committed text (or optionally clears the input field if enabled in settings).
-
-### 6.2 3 Keycap Badge Display Modes
-
-Location: `Keyboard → Layouts → Keycap Badge Display` (or `Keyboard → Gestures`):
-
-- **Swipe-Up Badges (Default)**: Displays compact top-centered glyphs for swipe-up actions with zero collision against tall ascenders (`t/i/f/b/h/k/l`).
-- **Long-Press Badges**: Displays top-row digits `1–0` and long-press symbols while keeping swipe-up gestures active (popup preview reflects the actual gesture triggered).
-- **Hidden (Minimal)**: Clean letter-only keycaps vertically centered at `0dp` offset, with all swipe-up and long-press gestures still active.
-
-### 6.3 Period Swipe-Up `/` Coded Snippets & Voice Triggers
-
-- Location: `Keyboard → Gestures`.
-- **Keyboard Trigger**: Swipe up on the bottom-row period key (`.` / `。`) to emit `/` and type a short alias (e.g., `/addr`, `/mail`, `/sig`) for `0ms` candidate expansion.
-- **Voice Trigger**: Bind a spoken trigger phrase to the same snippet so saying that phrase in voice mode inserts the exact snippet locally in `0ms` without calling an LLM.
-
-### 6.4 4-Code 5-Key Bottom Row
-
-- Location: `Keyboard → Layouts → 4-Code 5-Key Bottom Row (Wide 2nd-Candidate Comma)`.
-- Streamlines the bottom row into **`123 · , (wide 2nd-choice) · Space (hold to switch ZH/EN) · . (3rd-choice) · Enter`**, enlarging the comma hit target and reducing accidental period taps.
+Browse **24 official Bazaar themes, 7 layouts, and 6 open-source schemas** with a live top preview, add third-party Git repositories, load `.tfpack` 32-key pop-out packs, enable dynamic weekday (`todayColor`) or per-app themes, switch among 5 synthesized `44.1kHz` mechanical switches, and share themes/layouts via lossless offline `TF2:` / `TFL2:` QR codes. See **[Customization & AI Examples](https://typefree.xuezhao.space/docs/custom/en/)** for full specs and copy-paste AI prompts.
 
 ---
 
-## 7. Typing Productivity Helpers & Smart Clipboard 2.0
+## 7. Cross-Device Synergy & Tombstone Cloud Sync (Official Full Edition)
 
-### 7.1 Inline Expression Calculator (Passive Math Chip)
+### 7.1 Zero-Server Phone ↔ Windows / macOS Synergy (`General → Desktop Synergy`)
 
-- Location: `Keyboard → Layouts → Inline Math Suggestions`.
-- Type any arithmetic expression (`125*8=`, `(35+15)*2`, `(12×3)÷4=`) in any app to surface an instant result chip in the candidate bar.
-- Respects whitespace boundaries (`123*8=984 1*1` evaluates only `1*1`) and ignores non-math identifiers like `a=50` or `v1+2`.
+Scan the desktop QR code for mutual-TLS (`mTLS`) encrypted LAN pairing (binding physical Wi-Fi to bypass VPN TUN proxies), with automatic **Bluetooth BLE L2CAP** multiplexed fallback on AP-isolated or offline networks:
 
-### 7.2 Smart English QWERTY (Offline Dictionary / Swipe / Auto-Correct / Bigram)
+- **1-Tap Lossless Device Migration**: Transfer saved API credentials, schemes, phrases, semicolon quick symbols, personal dicts, Rime pinned/custom rules, and custom themes from phone to PC/Mac right after pairing.
+- **Wireless Phone Mic & Snap-to-Desktop OCR**: Speak into your phone to type directly at your desktop cursor, or snap/pick a photo on your phone to OCR text straight into the active desktop window.
+- **Bidirectional Text/Image Clipboard, Office Inbound-Only Lock & Desktop AI Borrow**: Sync clipboard seamlessly, lock direction to phone-to-PC only in sensitive office environments, or borrow desktop local LLM compute over LAN.
 
-- Location: `Keyboard → Layouts → Smart English Input`.
-- Works 100% offline in English mode with **dynamic touch-zone typo correction**, **apostrophe/contraction auto-fix** (`dont` → `don't`, `im` → `I'm`), **swipe-to-type gesture trail**, **next-word bigram prediction**, **sentence auto-capitalization**, and **double-space period** (with 1-tap revert on backspace).
-- Automatically disables auto-correction and auto-capitalization inside password, email, URL, and search fields.
+### 7.2 E2EE WebDAV Sync (`.tfsync`) with Tombstone Ledger (`General → WebDAV Sync`)
 
-### 7.3 Smart Clipboard 2.0 (Up to 200 Items) & Big Bang Word Splitter
-
-- Location: `General → Clipboard Settings` and keyboard top bar clipboard icon / `⊞ → Clipboard`.
-- **Dual-Capsule OTP / Pickup-Code Bar**: Copying an SMS with a verification or parcel pickup code surfaces two top-bar pills side-by-side — **Extracted Code Only** on the left and **Full Text** on the right.
-- **Multi-Entity Extraction**: Recognizes OTPs, parcel locker codes, tracking numbers, phone numbers, URLs, emails, and street addresses, offering separate 1-tap chips when multiple entities appear in one copied message.
-- **💥 Big Bang Word Splitter**: Tap **Split** on any clipboard item to tokenize long text into selectable word chips right inside the keyboard for multi-select, punctuation stripping, and custom reassembly.
-- **Automatic Privacy Filtering**: Skips clipboard entries originating from password managers and retains up to 200 unpinned items (pinned items never expire).
-
-### 7.4 `⊞` 4×2 Quick Tool Panel & Measured Adaptive Top Bar
-
-- **Measured Adaptive Icon-Collapse Top Bar**: Dynamically measures viewport width and localized label widths (`简体中文` / `English` / `繁體中文`) so `[🔍 Ask AI]`, `[✍️ Write/Edit]`, and `[🎙 Voice]` smoothly collapse into `28dp` icon buttons on narrow split-screen windows without clipping.
-- **`⊞` 4×2 Quick Grid**: Tap `⊞` at the far left of the top bar to toggle 8 in-place tools without leaving your current app:
-  - Row 1: **Clipboard** · **Keyboard Height** · **Input Schema** · **Writing Tone**
-  - Row 2: **AI Completion** · **Live Write** · **Dictionaries** · **Settings**
+- Encrypts your entire bundle client-side with your passphrase before uploading to any standard WebDAV server.
+- **Field-Level LWW + Clock-Skew-Safe Tombstone Ledger**: Deleting a phrase, hotword, or Rime rule stays deleted across all devices without stale-peer resurrection.
+- **Local & Cloud Rolling Snapshots**: Restore any previous snapshot in one tap from the split `Local / Cloud` snapshot tabs, plus automatic UserDB size warnings and full local `.json` backup/restore under `Voice & AI → Models & API`.
 
 ---
 
-## 8. Appearance, Ergonomics & System Font-Scale Protection
+## 8. Privacy Controls & Troubleshooting FAQ
 
-- **Dual-Mode Height Adjustment**:
-  - **Proportional Scale (`STRETCH`)**: 5 overall keyboard height steps to free up chat viewport space or enlarge keys.
-  - **Bottom Chin Padding (`LIFT`)**: Preserves standard keycap proportions while adding `0dp / 8dp / 16dp / 24dp / 32dp` bottom ergonomics padding above gesture navigation bars.
-- **Optional Dedicated Number Row & Keypress Popup Preview**: Independently toggleable in `Keyboard → Layouts`.
-- **System Large-Font Distortion Guard**:
-  - Locks the IME keyboard root to `fontScale = 1.0f` so extreme system font sizes never clip keycaps, badges, or top-bar pills.
-  - Clamps companion app UI between `0.85x` and `1.15x` (`1.0x` on mini keyboard previews) for readable, unbroken layouts.
-- **3 Theme Modes**: Light Monochrome, Dark Obsidian, and Follow System.
+### 8.1 Privacy & Security Guarantees
 
----
+- **Zero Central Keystroke Servers & Zero Telemetry**: No ads, no analytics SDKs, no cloud relay. API keys stay encrypted locally in Android Keystore / `EncryptedSharedPreferences`.
+- **Automatic Shield & Incognito Mode**: Password fields, payment/banking apps, and manual Incognito Mode immediately suspend word learning, clipboard capture, stats, floating overlays, and context reading.
+- **Zero-PII Diagnostic Snapshot**: Under `General → About`, copy or export a diagnostic snapshot containing only app/engine/OS metadata — zero typed text, clipboard content, or secrets.
 
-## 9. Privacy Guardrails, Lossless Backup & FAQ
+### 8.2 Quick FAQ
 
-### 9.1 Privacy & Security Architecture
-
-1. **Zero Central Servers**: No vendor cloud relay, no analytics SDKs, no crash telemetry, and no ads.
-2. **Local `:local_ai` Isolation & Direct BYOK Egress**: Offline speech and SLM inference run strictly inside the local `:local_ai` process. Cloud requests connect directly from your device to the provider URL you configure.
-3. **Incognito Mode**: Automatically activates in password fields, `IME_FLAG_NO_PERSONALIZED_LEARNING` private editors, or when toggled manually — pausing word-frequency learning, Rime user-dict writes, clipboard capture, history archiving, and numeric stats.
-4. **Sensitive-App Circuit Breakers & `LocalPiiRedactor`**: Banking apps, payment sheets, and password fields forcibly disable floating bubbles and AI completion. `LocalPiiRedactor` provides on-device ID-card (GB 11643-1999), Luhn bank-card, API-key, password, and OTP redaction primitives.
-
-### 9.2 Lossless v2 Configuration Backup & Migration
-
-- Export a complete v2 JSON backup in `General → Backup & Restore` covering schemas, 26-key custom gestures, keycap badge modes, `/` snippets, custom tones, model routing, and numeric Expression Insights (API keys are redacted by default unless you explicitly opt in).
-- Restoring merges whitelisted fields safely with full forward compatibility from older backup versions.
-
-### 9.3 Importing Official Third-Party Rime Schema Packages (`.zip`)
-
-To respect third-party codetable copyrights and EULAs, public TypeFree releases bundle **only open-source lexicons** (`rime_ice`, community double-pinyin keymaps, `xkjd6`, `wubi86`, `tigress`/`tiger`, and the open-source English dictionary) and **no proprietary shape tables**.
-
-To import Xiaohe Flypy (phonetic-shape) or any other custom Rime schema:
-
-1. Obtain a legitimate **Rime `.zip` bundle** from the schema author's official channel (both plain-text `.schema.yaml` + `.dict.yaml` archives and precompiled `build/*.table.bin` bundles are supported without unzipping).
-2. Open TypeFree → **`Keyboard → Dictionaries`** → tap **`Import Rime Schema Package (.zip)`** and select the `.zip` file.
-3. Switch to the imported schema in **`Keyboard → Layouts`**. TypeFree automatically detects the schema archetype and enables matching enhancements (such as 4-code auto-commit, wide 2nd-candidate comma, and `o*` commands).
-4. Optional personal word lists (`.dict.yaml`, `.yaml`, `.tsv`, `.txt`) can also be attached separately in **`Keyboard → Dictionaries`**.
+1. **Where did a specific setting move after the `v4.0.9` overhaul?**
+   - Tap the **Settings Search bar** at the top of the app and search by English keyword, Chinese term, or Pinyin initials.
+2. **How do I import a custom Rime `.zip` schema or add incremental codetable words?**
+   - Import legal `.zip` bundles under `Keyboard → Lexicon → Import Rime Schema (.zip)`. To add extra wordlists without touching precompiled `.table.bin` tables, use `Codetable Advanced Management → Sub-Dictionaries (ext/)` for Tab-separated `.dict.yaml` / `.tsv` files (up to `64 MB`) or `_top / _user` for individual pinned/custom entries, then tap **Redeploy**.
+3. **Why does upgrading from `v3.8.3` or earlier show a signature conflict?**
+   - `v3.9.0+` unified onto the official release signing key. Export a full `.json` backup inside the old build, uninstall it, install `v4.0.9`, and import your backup. All `v3.9.0+` releases upgrade in place smoothly.
+4. **Dictation says "Stage 1 STT API Key not configured"?**
+   - Either download a free on-device `sherpa-onnx` ASR model under `Voice & AI → Models & API → On-Device Offline Engine`, or configure a cloud STT key following the **[BYOK API Setup Guide](api-setup-guide_EN.md)** and verify with **⚡ 1-Token Speed Test**.

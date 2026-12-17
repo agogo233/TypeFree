@@ -4,7 +4,7 @@
 schema:
   schema_id: t9
   name: 九键拼音
-  version: "1.0.0"
+  version: "1.1.0"
   author:
     - Dvel (rime-ice)
     - TypeFree
@@ -61,12 +61,12 @@ translator:
   dictionary: rime_ice
   prism: t9
   enable_user_dict: true
-  enable_word_completion: true
-  enable_completion: true
+  enable_word_completion: false
+  enable_completion: false
   enable_sentence: true
   max_sentences: 1
   initial_quality: 1.2
-  spelling_hints: 8
+  spelling_hints: 64
   preedit_format:
     - xform/([jqxy])v/$1u/
     - xform/([nl])v/$1v/

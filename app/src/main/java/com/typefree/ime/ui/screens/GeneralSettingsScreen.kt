@@ -11,17 +11,13 @@ import androidx.core.content.FileProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,22 +29,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
@@ -79,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.typefree.core.offline.OfflineMode
 import com.typefree.ime.BuildConfig
+import com.typefree.ime.TypeFreeApp
 import com.typefree.ime.bubble.TypeFreeBubbleController
 import com.typefree.ime.data.AppRepository
 import com.typefree.ime.data.AppSettings
@@ -96,8 +87,19 @@ import com.typefree.ime.ime.KeyFeedbackController
 import com.typefree.ime.ime.KeySoundType
 import com.typefree.ime.network.AppUpdateChecker
 import com.typefree.ime.network.UpdateCheckInfo
+import com.typefree.ime.ui.components.AlignedOptionTile
+import com.typefree.ime.ui.components.AlignedSelectionGrid
 import com.typefree.ime.ui.components.ContinuousRoundedCornerShape
+import com.typefree.ime.ui.components.MochiGroupedCard
+import com.typefree.ime.ui.components.SpringSegmentedControl
 import com.typefree.ime.ui.components.TypeFreeIcons
+import com.typefree.ime.ui.components.TypeFreeSwitch
+import com.typefree.ime.ui.search.LocalSettingsSearchController
+import com.typefree.ime.ui.search.SettingAnchorId
+import com.typefree.ime.ui.search.SettingsExpandSectionIds
+import com.typefree.ime.ui.search.SettingsSearchIconButton
+import com.typefree.ime.ui.search.settingSearchAnchor
+import com.typefree.ime.ui.theme.TypeFreeAmber
 import com.typefree.ime.ui.theme.TypeFreeEmerald
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -314,7 +316,6 @@ internal object HapticSettingsUiHelper {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GeneralSettingsScreen(
     repository: AppRepository,
@@ -326,6 +327,7 @@ fun GeneralSettingsScreen(
     val context = LocalContext.current
     val appLang = LocalAppLanguage.current
     val coroutineScope = rememberCoroutineScope()
+    val searchController = LocalSettingsSearchController.current
     val settings by repository.settings.collectAsState()
     val clipboardItems by repository.clipboardItems.collectAsState()
     val statsRev by repository.dailyStatsRevision.collectAsState()
@@ -401,60 +403,66 @@ fun GeneralSettingsScreen(
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.ExtraBold
                 )
-                Surface(
-                    onClick = {
-                        val cached = availableUpdate
-                        if (cached != null && cached.hasUpdate) {
-                            updateDialogState = SharedUpdateDialogState.UpdateAvailable(cached)
-                        } else {
-                            openExternalBrowserUrl(context, AppUpdateChecker.GITHUB_RELEASES_PAGE_URL)
-                        }
-                    },
-                    enabled = !isCheckingUpdate,
-                    shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(
-                        1.dp,
-                        if (availableUpdate?.hasUpdate == true) {
-                            TypeFreeEmerald.copy(alpha = 0.60f)
-                        } else {
-                            MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                        }
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        if (isCheckingUpdate) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(11.dp),
-                                strokeWidth = 1.6.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        } else if (availableUpdate?.hasUpdate == true) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(TypeFreeEmerald)
-                            )
-                        }
-                        Text(
-                            text = when {
-                                isCheckingUpdate -> tr("检查更新中…", "Checking…", "檢查更新中…")
-                                availableUpdate?.hasUpdate == true -> tr("有更新 v${availableUpdate!!.latestVersion}", "Update v${availableUpdate!!.latestVersion}", "有更新 v${availableUpdate!!.latestVersion}")
-                                else -> "v${BuildConfig.VERSION_NAME} · BYOK"
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                            color = if (availableUpdate?.hasUpdate == true) {
-                                TypeFreeEmerald
+                    Surface(
+                        onClick = {
+                            val cached = availableUpdate
+                            if (cached != null && cached.hasUpdate) {
+                                updateDialogState = SharedUpdateDialogState.UpdateAvailable(cached)
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                openExternalBrowserUrl(context, AppUpdateChecker.GITHUB_RELEASES_PAGE_URL)
+                            }
+                        },
+                        enabled = !isCheckingUpdate,
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        border = BorderStroke(
+                            1.dp,
+                            if (availableUpdate?.hasUpdate == true) {
+                                TypeFreeEmerald.copy(alpha = 0.60f)
+                            } else {
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                             }
                         )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            if (isCheckingUpdate) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(11.dp),
+                                    strokeWidth = 1.6.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else if (availableUpdate?.hasUpdate == true) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(TypeFreeEmerald)
+                                )
+                            }
+                            Text(
+                                text = when {
+                                    isCheckingUpdate -> tr("检查更新中…", "Checking…", "檢查更新中…")
+                                    availableUpdate?.hasUpdate == true -> tr("有更新 v${availableUpdate!!.latestVersion}", "Update v${availableUpdate!!.latestVersion}", "有更新 v${availableUpdate!!.latestVersion}")
+                                    else -> "v${BuildConfig.VERSION_NAME}"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                color = if (availableUpdate?.hasUpdate == true) {
+                                    TypeFreeEmerald
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
                     }
+                    SettingsSearchIconButton()
                 }
             }
         }
@@ -465,7 +473,7 @@ fun GeneralSettingsScreen(
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             AnimatedVisibility(visible = bannerUpdate != null) {
                 bannerUpdate?.let { info ->
@@ -481,1046 +489,1031 @@ fun GeneralSettingsScreen(
                 }
             }
 
-            // 1. 界面语言与外观主题
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-            ) {
-                Column(
+            // =====================================================================
+            // Group 1: 数据与快捷效率
+            // =====================================================================
+            MochiGroupedCard {
+                GeneralGroupHeader(
+                    title = tr("数据与快捷效率", "Clipboard & Quick Phrases", "資料與快捷效率")
+                )
+
+                // Row 3: 剪贴板与常用语
+                val phraseCount = settings.snippets.size
+                val clipRetentionText = AppStrings.historyRetentionLabel(settings.clipboardRetention, appLang)
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .clip(ContinuousRoundedCornerShape(10.dp))
+                        .clickable { showClipboardManagerPage = true }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = tr("界面语言 · Language", "Language / 界面语言", "介面語言 · Language"),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = tr(
-                                "即时切换应用、内置键盘与 AI 提示词语言（非中文系统默认展示英文）",
-                                "Switch app, keyboard chrome, and AI prompt language live",
-                                "即時切換應用、內建鍵盤與 AI 提示詞語言（非中文系統預設顯示英文）"
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    val normalizedCurrentLang = AppStrings.normalizeAppLanguage(settings.appLanguage)
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        AppStrings.LANGUAGE_OPTIONS.forEach { option ->
-                            val isSelected = normalizedCurrentLang == option
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    repository.updateSettings { it.copy(appLanguage = option) }
-                                },
-                                label = {
-                                    Text(
-                                        text = AppStrings.languageOptionLabel(option, appLang),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        Text(
+                            text = tr("剪贴板与常用语", "Clipboard & Common Phrases", "剪貼簿與常用語"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (settings.clipboardEnabled) {
+                                tr(
+                                    "常用语 $phraseCount 条 · 历史 ${clipboardItems.size} 条 · $clipRetentionText",
+                                    "$phraseCount phrases · ${clipboardItems.size} clips · $clipRetentionText",
+                                    "常用語 $phraseCount 筆 · 歷史 ${clipboardItems.size} 筆 · $clipRetentionText"
                                 )
-                            )
-                        }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = tr("外观主题", "Appearance", "外觀主題"),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = tr(
-                                "切换宿主应用、内置语音键盘与悬浮语音胶囊的视觉配色",
-                                "Choose color theme across the app, keyboard, and floating voice bubble",
-                                "切換宿主應用、內建語音鍵盤與懸浮語音膠囊的視覺配色"
-                            ),
+                            } else {
+                                tr(
+                                    "常用语 $phraseCount 条 · 剪贴板自动记录已暂停",
+                                    "$phraseCount phrases · History paused",
+                                    "常用語 $phraseCount 筆 · 剪貼簿自動紀錄已暫停"
+                                )
+                            },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        GeneralThemeOptionCard(
-                            title = tr("浅色单色", "Light", "淺色單色"),
-                            subtitle = tr("TypeFree 经典", "Classic Mono", "TypeFree 經典"),
-                            preference = ThemePreference.LIGHT,
-                            selected = settings.themePreference == ThemePreference.LIGHT,
-                            onClick = {
-                                repository.updateSettings { it.copy(themePreference = ThemePreference.LIGHT) }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        GeneralThemeOptionCard(
-                            title = tr("深色曜石", "Obsidian", "深色曜石"),
-                            subtitle = tr("沉浸暗色", "Pure Dark", "沉浸暗色"),
-                            preference = ThemePreference.DARK,
-                            selected = settings.themePreference == ThemePreference.DARK,
-                            onClick = {
-                                repository.updateSettings { it.copy(themePreference = ThemePreference.DARK) }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        GeneralThemeOptionCard(
-                            title = tr("跟随系统", "System", "跟隨系統"),
-                            subtitle = tr("日夜自适应", "Auto Day/Night", "日夜自適應"),
-                            preference = ThemePreference.SYSTEM,
-                            selected = settings.themePreference == ThemePreference.SYSTEM,
-                            onClick = {
-                                repository.updateSettings { it.copy(themePreference = ThemePreference.SYSTEM) }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    Text(
+                        text = tr("管理 ›", "Manage ›", "管理 ›"),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
 
-            // 2. 面板记忆、音效与触觉振动
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-            ) {
-                Column(
+            // =====================================================================
+            // Group 2: 界面、手感与语言
+            // =====================================================================
+            MochiGroupedCard {
+                GeneralGroupHeader(
+                    title = tr("界面、手感与语言", "Interface, Feel & Language", "介面、手感與語言")
+                )
+
+                // Row 1: App 界面深浅色（紧凑单行三选胶囊）
+                val themeOptions = listOf(
+                    ThemePreference.LIGHT to tr("浅色", "Light", "淺色"),
+                    ThemePreference.DARK to tr("深色", "Dark", "深色"),
+                    ThemePreference.SYSTEM to tr("系统", "Auto", "系統")
+                )
+                val selectedThemeIdx = themeOptions.indexOfFirst { it.first == settings.themePreference }
+                    .let { if (it < 0) 2 else it }
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .settingSearchAnchor(SettingAnchorId.GENERAL_APPEARANCE, cornerRadius = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = tr("App 界面深浅色", "App Appearance", "App 介面深淺色"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = tr(
+                                "切换应用、键盘与悬浮语音球配色",
+                                "App, keyboard & voice bubble theme",
+                                "切換應用、鍵盤與懸浮語音球配色"
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    SpringSegmentedControl(
+                        options = themeOptions.map { it.second },
+                        selectedIndex = selectedThemeIdx,
+                        onSelect = { idx ->
+                            val picked = themeOptions.getOrNull(idx)?.first ?: ThemePreference.SYSTEM
+                            repository.updateSettings { it.copy(themePreference = picked) }
+                        },
+                        modifier = Modifier.width(136.dp),
+                        compact = true
+                    )
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+
+                // Row 2: 记忆上一次键盘模式
+                PreferenceSwitchRow(
+                    title = tr("记忆上一次键盘模式", "Remember Last Keyboard Mode", "記憶上一次鍵盤模式"),
+                    subtitle = tr(
+                        "切换应用后自动恢复上次面板与中英文态",
+                        "Restore your last active panel across apps",
+                        "切換應用後自動恢復上次面板與中英文態"
+                    ),
+                    checked = settings.rememberLastKeyboardMode,
+                    onCheckedChange = { enabled ->
+                        repository.updateSettings { it.copy(rememberLastKeyboardMode = enabled) }
+                    }
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+
+                // Row 3: 按键与录音提示音
+                PreferenceSwitchRow(
+                    title = tr("按键与录音提示音", "Key & Mic Sounds", "按鍵與錄音提示音"),
+                    subtitle = tr(
+                        "点击按键及启停录音时播放轻提示音",
+                        "Subtle audio cues for key taps and mic",
+                        "點擊按鍵及啟停錄音時播放輕提示音"
+                    ),
+                    checked = settings.interactionSounds,
+                    onCheckedChange = { enabled ->
+                        repository.updateSettings { it.copy(interactionSounds = enabled) }
+                    }
+                )
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+
+                // Row 4: 触觉振动反馈 + 默认折叠的震感与音效精细调节
+                val effectiveHapticPreset = HapticFeedbackPlanner.resolveEffectivePreset(settings)
+                PreferenceSwitchRow(
+                    title = tr("触觉振动反馈", "Haptic Feedback", "觸覺震動回饋"),
+                    subtitle = tr(
+                        "按键瞬间触觉响应，区分字母与功能键手感",
+                        "Instant touch-down haptics per key tier",
+                        "按鍵瞬間觸覺回應，區分字母與功能鍵手感"
+                    ),
+                    checked = effectiveHapticPreset != HapticPreset.OFF,
+                    onCheckedChange = { enabled ->
+                        repository.updateSettings { prev ->
+                            prev.copy(
+                                hapticFeedback = enabled,
+                                hapticPreset = when {
+                                    !enabled -> HapticPreset.OFF
+                                    prev.hapticPreset == HapticPreset.OFF -> HapticPreset.SYSTEM
+                                    else -> prev.hapticPreset
+                                }
+                            )
+                        }
+                    },
+                    modifier = Modifier.settingSearchAnchor(SettingAnchorId.GENERAL_HAPTICS_AND_SOUND)
+                )
+
+                var showHapticTuning by rememberSaveable {
+                    mutableStateOf(HapticSettingsUiHelper.DEFAULT_EXPANDED)
+                }
+                LaunchedEffect(searchController?.expandRequestToken) {
+                    if (searchController?.isExpandRequestActive(SettingsExpandSectionIds.GENERAL_HAPTIC_TUNING) == true) {
+                        showHapticTuning = true
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(ContinuousRoundedCornerShape(8.dp))
+                        .clickable { showHapticTuning = !showHapticTuning }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = tr("面板记忆与声音振动", "Keyboard Memory, Sound & Haptics", "面板記憶與聲音震動"),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                        text = HapticSettingsUiHelper.sectionHeaderLabel(appLang),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-
-                    PreferenceSwitchRow(
-                        title = tr("记忆上一次使用的键盘模式", "Remember Last Keyboard Mode", "記憶上一次使用的鍵盤模式"),
-                        subtitle = tr(
-                            "收起键盘或切换应用后自动恢复上次面板；密码框临时切英文后自动还原",
-                            "Restore your last active panel across apps; auto-restores after password fields",
-                            "收起鍵盤或切換應用後自動恢復上次面板；密碼框臨時切英文後自動還原"
-                        ),
-                        checked = settings.rememberLastKeyboardMode,
-                        onCheckedChange = { enabled ->
-                            repository.updateSettings { it.copy(rememberLastKeyboardMode = enabled) }
-                        }
-                    )
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-
-                    PreferenceSwitchRow(
-                        title = tr("按键与录音提示音", "Key Click & Mic Sounds", "按鍵與錄音提示音"),
-                        subtitle = tr(
-                            "点击麦克风开始聆听、结束录音及按键反馈轻音效",
-                            "Subtle audio cues when starting/stopping dictation and tapping keys",
-                            "點擊麥克風開始聆聽、結束錄音及按鍵回饋輕音效"
-                        ),
-                        checked = settings.interactionSounds,
-                        onCheckedChange = { enabled ->
-                            repository.updateSettings { it.copy(interactionSounds = enabled) }
-                        }
-                    )
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-
-                    val effectiveHapticPreset = HapticFeedbackPlanner.resolveEffectivePreset(settings)
-                    PreferenceSwitchRow(
-                        title = tr("触觉振动反馈", "Haptic Feedback", "觸覺震動回饋"),
-                        subtitle = tr(
-                            "按下瞬间 0ms 触觉响应，区分字母键、功能键与上滑确认手感",
-                            "Instant 0ms touch-down vibration tuned per key tier and swipe gesture",
-                            "按下瞬間 0ms 觸覺回應，區分字母鍵、功能鍵與上滑確認手感"
-                        ),
-                        checked = effectiveHapticPreset != HapticPreset.OFF,
-                        onCheckedChange = { enabled ->
-                            repository.updateSettings { prev ->
-                                prev.copy(
-                                    hapticFeedback = enabled,
-                                    hapticPreset = when {
-                                        !enabled -> HapticPreset.OFF
-                                        prev.hapticPreset == HapticPreset.OFF -> HapticPreset.SYSTEM
-                                        else -> prev.hapticPreset
-                                    }
-                                )
-                            }
-                        }
-                    )
-
-                    // 默认折叠的震感与音效精细调节区
-                    var showHapticTuning by rememberSaveable {
-                        mutableStateOf(HapticSettingsUiHelper.DEFAULT_EXPANDED)
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { showHapticTuning = !showHapticTuning }
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = HapticSettingsUiHelper.sectionHeaderLabel(appLang),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = HapticSettingsUiHelper.formatCollapsedSummary(settings, appLang),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
-                            )
-                            Text(
-                                text = if (showHapticTuning) "▾" else "▸",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    AnimatedVisibility(visible = showHapticTuning) {
-                        val hostView = LocalView.current
-                        val previewController = remember(context) {
-                            KeyFeedbackController(context) { repository.settings.value }
-                        }
-                        var strengthSliderValue by remember(settings.hapticStrength) {
-                            mutableFloatStateOf(settings.hapticStrength.coerceIn(10, 100).toFloat())
-                        }
-                        var lastPreviewStrength by remember {
-                            mutableIntStateOf(settings.hapticStrength.coerceIn(10, 100))
-                        }
-                        var soundSliderValue by remember(settings.keySoundVolume) {
-                            mutableFloatStateOf(settings.keySoundVolume.coerceIn(0, 100).toFloat())
-                        }
-
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = tr("震感档位（点击立即试震）", "Haptic Profile (Tap to Preview)", "震感檔位（點擊立即試震）"),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-
-                                FlowRow(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    HapticSettingsUiHelper.SELECTABLE_PRESETS.forEach { preset ->
-                                        val selected = effectiveHapticPreset == preset
-                                        FilterChip(
-                                            selected = selected,
-                                            onClick = {
-                                                val nextStrength = if (preset.defaultStrength > 0) {
-                                                    preset.defaultStrength
-                                                } else {
-                                                    settings.hapticStrength
-                                                }
-                                                strengthSliderValue = nextStrength.coerceIn(10, 100).toFloat()
-                                                lastPreviewStrength = nextStrength.coerceIn(10, 100)
-                                                repository.updateSettings { prev ->
-                                                    prev.copy(
-                                                        hapticFeedback = preset != HapticPreset.OFF,
-                                                        hapticPreset = preset,
-                                                        hapticStrength = if (preset.defaultStrength > 0) preset.defaultStrength else prev.hapticStrength
-                                                    )
-                                                }
-                                                if (preset != HapticPreset.OFF) {
-                                                    previewController.previewInSettings(
-                                                        preset = preset,
-                                                        strengthPercent = nextStrength,
-                                                        tier = HapticTier.ALPHA_KEY,
-                                                        view = hostView
-                                                    )
-                                                }
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = HapticSettingsUiHelper.presetLabel(preset, appLang),
-                                                    fontSize = 12.sp,
-                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                                )
-                                            },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                            )
-                                        )
-                                    }
-                                }
-
-                                // Strength slider (available whenever haptics is not OFF; dragging switches to CUSTOM)
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = tr("震动强度", "Vibration Strength", "震動強度"),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = when (effectiveHapticPreset) {
-                                                HapticPreset.OFF -> tr("已关闭", "Off", "已關閉")
-                                                HapticPreset.SYSTEM -> tr("系统默认（拖动自定义）", "System (drag to customize)", "系統預設（拖動自訂）")
-                                                else -> "${strengthSliderValue.roundToInt()}%"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Slider(
-                                        value = strengthSliderValue,
-                                        onValueChange = { raw ->
-                                            val snapped = raw.roundToInt().coerceIn(10, 100)
-                                            strengthSliderValue = snapped.toFloat()
-                                            if (abs(snapped - lastPreviewStrength) >= 6) {
-                                                lastPreviewStrength = snapped
-                                                previewController.previewInSettings(
-                                                    preset = HapticPreset.CUSTOM,
-                                                    strengthPercent = snapped,
-                                                    tier = HapticTier.ALPHA_KEY,
-                                                    view = hostView
-                                                )
-                                            }
-                                        },
-                                        onValueChangeFinished = {
-                                            val finalVal = strengthSliderValue.roundToInt().coerceIn(10, 100)
-                                            lastPreviewStrength = finalVal
-                                            repository.updateSettings { prev ->
-                                                prev.copy(
-                                                    hapticFeedback = true,
-                                                    hapticPreset = HapticPreset.CUSTOM,
-                                                    hapticStrength = finalVal
-                                                )
-                                            }
-                                            previewController.previewInSettings(
-                                                preset = HapticPreset.CUSTOM,
-                                                strengthPercent = finalVal,
-                                                tier = HapticTier.ALPHA_KEY,
-                                                view = hostView
-                                            )
-                                        },
-                                        valueRange = 10f..100f,
-                                        enabled = effectiveHapticPreset != HapticPreset.OFF
-                                    )
-                                }
-
-                                // Key sound volume slider
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = tr("按键音效音量", "Key Sound Volume", "按鍵音效音量"),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = if (settings.interactionSounds) {
-                                                val pct = soundSliderValue.roundToInt().coerceIn(0, 100)
-                                                if (pct == 0) {
-                                                    tr("0%（静音）", "0% (Muted)", "0%（靜音）")
-                                                } else {
-                                                    "$pct%"
-                                                }
-                                            } else {
-                                                tr("请先开启上方提示音", "Enable sounds above", "請先開啟上方提示音")
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Slider(
-                                        value = soundSliderValue,
-                                        onValueChange = { raw ->
-                                            soundSliderValue = raw.roundToInt().coerceIn(0, 100).toFloat()
-                                        },
-                                        onValueChangeFinished = {
-                                            val finalVol = soundSliderValue.roundToInt().coerceIn(0, 100)
-                                            repository.updateSettings { it.copy(keySoundVolume = finalVol) }
-                                            if (settings.interactionSounds && finalVol > 0) {
-                                                previewController.previewSoundInSettings(finalVol)
-                                            }
-                                        },
-                                        valueRange = 0f..100f,
-                                        enabled = settings.interactionSounds
-                                    )
-                                }
-
-                                // Quick tactile tier test row
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    val testTiers = listOf(
-                                        Triple(tr("试按字母键", "Letter", "試按字母鍵"), HapticTier.ALPHA_KEY, KeySoundType.STANDARD),
-                                        Triple(tr("试按空格键", "Space", "試按空格鍵"), HapticTier.FUNCTION_KEY, KeySoundType.SPACEBAR),
-                                        Triple(tr("试按上滑确认", "Swipe Up", "試按上滑確認"), HapticTier.GESTURE_CONFIRM, KeySoundType.NONE)
-                                    )
-                                    testTiers.forEach { (label, tier, sound) ->
-                                        OutlinedButton(
-                                            onClick = {
-                                                val presetToPreview = if (effectiveHapticPreset == HapticPreset.OFF) {
-                                                    HapticPreset.SYSTEM
-                                                } else {
-                                                    effectiveHapticPreset
-                                                }
-                                                previewController.previewInSettings(
-                                                    preset = presetToPreview,
-                                                    strengthPercent = strengthSliderValue.roundToInt(),
-                                                    tier = tier,
-                                                    view = hostView
-                                                )
-                                                if (settings.interactionSounds && sound != KeySoundType.NONE) {
-                                                    previewController.playKeySound(sound)
-                                                }
-                                            },
-                                            modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
-                                        ) {
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-
-                                val hwHint = if (previewController.hardwareCaps.supportsLowTick || previewController.hardwareCaps.supportsClick) {
-                                    tr(
-                                        "当前设备支持硬件线性马达瞬态原语，已启用主动刹停波形",
-                                        "Linear motor primitives detected — active-braked waveforms enabled",
-                                        "目前裝置支援硬體線性馬達瞬態原語，已啟用主動煞停波形"
-                                    )
-                                } else {
-                                    tr(
-                                        "已自动适配短促瞬态脉冲（4–13ms）与系统触感曲线",
-                                        "Adaptive short crisp pulse (4–13ms) and system haptic curve active",
-                                        "已自動適配短促瞬態脈衝（4–13ms）與系統觸感曲線"
-                                    )
-                                }
-                                Text(
-                                    text = hwHint,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    lineHeight = 16.sp
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3. 内置剪贴板历史管理
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-            ) {
-                val unpinnedCount = remember(clipboardItems) { clipboardItems.count { !it.isPinned } }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = tr("内置剪贴板历史管理", "Clipboard History", "內建剪貼簿歷史管理"),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = tr(
-                                    "键盘顶栏可唤起双列剪贴板，支持置顶常用语 (${clipboardItems.size} 条)",
-                                    "Two-column clipboard in keyboard top bar with pin support (${clipboardItems.size} items)",
-                                    "鍵盤頂欄可喚起雙欄剪貼簿，支援置頂常用語 (${clipboardItems.size} 條)"
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        if (unpinnedCount > 0) {
-                            TextButton(
-                                onClick = {
-                                    repository.clearUnpinnedClipboardItems()
-                                    Toast.makeText(
-                                        context,
-                                        AppStrings.pick(appLang, "已清空未置顶剪贴板记录", "Cleared unpinned clipboard items", "已清空未置頂剪貼簿紀錄"),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            ) {
-                                Text(tr("清空未置顶 ($unpinnedCount)", "Clear ($unpinnedCount)", "清空未置頂 ($unpinnedCount)"))
-                            }
-                        }
-                    }
-
-                    PreferenceSwitchRow(
-                        title = tr("自动记录剪贴板历史", "Save Clipboard History", "自動記錄剪贴簿歷史"),
-                        subtitle = tr(
-                            "自动收纳最近 200 条复制文本，自动过滤密码管理器敏感内容",
-                            "Keep up to 200 copied snippets locally; automatically skips password-manager secrets",
-                            "自動收納最近 200 條複製文字，自動過濾密碼管理器敏感內容"
-                        ),
-                        checked = settings.clipboardEnabled,
-                        onCheckedChange = { enabled ->
-                            repository.updateSettings { it.copy(clipboardEnabled = enabled) }
-                        }
-                    )
-
-                    FilledTonalButton(
-                        onClick = { showClipboardManagerPage = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Text(
-                            text = tr(
-                                "打开剪贴板与常用语管理（${settings.snippets.size} 条常用语） ›",
-                                "Open Clipboard & Phrases Manager (${settings.snippets.size} phrases) ›",
-                                "開啟剪貼簿與常用語管理（${settings.snippets.size} 條常用語） ›"
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-
-                    PreferenceSwitchRow(
-                        title = tr("顶栏刚复制内容一键粘贴提示", "One-Tap Paste Pill in Top Bar", "頂欄剛複製內容一鍵貼上提示"),
-                        subtitle = tr(
-                            "复制短信验证码、链接或文本后在键盘顶栏浮现快捷胶囊，一键填入",
-                            "Surface newly copied OTP codes, links, or text as a quick-paste pill in the top bar",
-                            "複製簡訊驗證碼、連結或文字後在鍵盤頂欄浮現快捷膠囊，一鍵填入"
-                        ),
-                        checked = settings.clipboardQuickPasteSuggestion,
-                        onCheckedChange = { enabled ->
-                            repository.updateSettings { it.copy(clipboardQuickPasteSuggestion = enabled) }
-                        }
-                    )
-
-                    if (clipboardItems.isNotEmpty()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-                        Text(
-                            text = tr("最近记录预览（可置顶或删除）", "Recent Items (Pin or Delete)", "最近紀錄預覽（可置頂或刪除）"),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        clipboardItems.take(8).forEach { item ->
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = item.text,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(
-                                            onClick = { repository.togglePinClipboardItem(item.id) },
-                                            modifier = Modifier.size(30.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = TypeFreeIcons.Pin,
-                                                contentDescription = if (item.isPinned) tr("取消置顶", "Unpin", "取消置頂") else tr("置顶", "Pin", "置頂"),
-                                                tint = if (item.isPinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = { repository.deleteClipboardItem(item.id) },
-                                            modifier = Modifier.size(30.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Default.Delete,
-                                                contentDescription = tr("删除", "Delete", "刪除"),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 4. 端侧纯数字表达统计
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = ContinuousRoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = tr("端侧纯数字表达统计", "On-Device Numeric Stats", "端側純數字表達統計"),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = TypeFreeEmerald.copy(alpha = 0.12f),
-                            border = BorderStroke(1.dp, TypeFreeEmerald.copy(alpha = 0.34f))
-                        ) {
-                            Text(
-                                text = tr("0 正文 · 纯本地", "0 Text · Local Only", "0 正文 · 純本機"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = TypeFreeEmerald,
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-
-                    PreferenceSwitchRow(
-                        title = tr("开启端侧按日纯数字统计", "Enable Daily Numeric Insights", "開啟端側按日純數字統計"),
-                        subtitle = tr(
-                            "仅按日累计字数、耗时与使用次数等纯数字指标，绝不记录任何输入正文；无痕模式与密码框自动跳过",
-                            "Counts daily character totals, time saved, and run counts only — never stores typed text; auto-skips incognito & password fields",
-                            "僅按日累計字數、耗時與使用次數等純數字指標，絕不記錄任何輸入正文；無痕模式與密碼框自動略過"
-                        ),
-                        checked = settings.inputStatsEnabled,
-                        onCheckedChange = { enabled ->
-                            repository.setInputStatsEnabled(enabled)
-                        }
-                    )
-
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.52f)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Text(
-                                text = tr(
-                                    "本地统计表：${statsMeta.statsTrackedDays} 天 · $formattedStatsKb",
-                                    "Local DB: ${statsMeta.statsTrackedDays} days · $formattedStatsKb",
-                                    "本機統計表：${statsMeta.statsTrackedDays} 天 · $formattedStatsKb"
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = tr("写入方式：内存累加 + 后台异步合并", "Write path: In-memory counters + async flush", "寫入方式：記憶體累加 + 背景非同步合併"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = tr("无痕 / 密码框隔离：强制零计数", "Incognito / Password fields: Strict zero-logging", "無痕 / 密碼框隔離：強制零計數"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = { showResetStatsConfirm = true },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(11.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
-                        ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Delete,
-                            contentDescription = null,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = tr("重置累计纯数字统计与里程碑", "Reset Numeric Stats & Milestones", "重置累計純數字統計與里程碑"),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-
-            // 5. 更新与关于隐私
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primary),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = TypeFreeIcons.LogoMark,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "TypeFree",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Text(
-                                text = tr(
-                                    "v${BuildConfig.VERSION_NAME} · BYOK 自有接口版",
-                                    "v${BuildConfig.VERSION_NAME} · Open-Source On-Device & BYOK",
-                                    "v${BuildConfig.VERSION_NAME} · BYOK 自備介面版"
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = TypeFreeEmerald,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = tr("自有 API 直连 · 数据仅存本机", "Direct BYOK & On-Device Privacy", "自備 API 直連 · 資料僅存本機"),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Text(
-                                text = tr(
-                                    "• 自有接口直连：音频与文本由手机直接发送至你配置的模型或自定义网关接口，无第三方中转。\n• 本机存储：API Key、历史记录、个人词库、剪贴板与风格配置均保存在当前设备本地。",
-                                    "• Direct Connection: Audio and text run locally on-device or connect straight from your phone to your chosen API endpoint — zero middleman relay.\n• Local Storage: API keys, history, personal dictionary, and clipboard stay strictly on your device.",
-                                    "• 自備介面直連：音訊與文字由手機直接發送至您設定的模型介面，無第三方中轉。\n• 本機儲存：API Key、歷史紀錄、個人詞庫與剪貼簿均保存在本機。"
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                lineHeight = 19.sp
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { openExternalBrowserUrl(context, AppUpdateChecker.GITHUB_RELEASES_PAGE_URL) },
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                        ) {
-                            Text("GitHub Releases", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            repository.updateSettings { it.copy(onboardingCompleted = false) }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Text(tr("重新查看首次引导向导", "Replay Onboarding Guide", "重新查看首次引導精靈"), style = MaterialTheme.typography.labelLarge)
-                    }
-
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp)
+                        Text(
+                            text = HapticSettingsUiHelper.formatCollapsedSummary(settings, appLang),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f)
                         )
                         Text(
-                            text = "TypeFree Android · v${BuildConfig.VERSION_NAME}",
-                            style = MaterialTheme.typography.labelSmall,
+                            text = if (showHapticTuning) "▾" else "▸",
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                }
 
-                    // 默认收起的高级排障与运行诊断快照复制区
-                    var showDiagnosticsSection by rememberSaveable {
-                        mutableStateOf(AboutDiagnosticsSnapshotHelper.DEFAULT_EXPANDED)
+                AnimatedVisibility(visible = showHapticTuning) {
+                    val hostView = LocalView.current
+                    val previewController = remember(context) {
+                        KeyFeedbackController(context) { repository.settings.value }
                     }
-                    var diagnosticCopiedFeedback by remember { mutableStateOf(false) }
-                    LaunchedEffect(diagnosticCopiedFeedback) {
-                        if (diagnosticCopiedFeedback) {
-                            delay(2200L)
-                            diagnosticCopiedFeedback = false
+                    var strengthSliderValue by remember(settings.hapticStrength) {
+                        mutableFloatStateOf(settings.hapticStrength.coerceIn(10, 100).toFloat())
+                    }
+                    var lastPreviewStrength by remember {
+                        mutableIntStateOf(settings.hapticStrength.coerceIn(10, 100))
+                    }
+                    var soundSliderValue by remember(settings.keySoundVolume) {
+                        mutableFloatStateOf(settings.keySoundVolume.coerceIn(0, 100).toFloat())
+                    }
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = ContinuousRoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = tr("震感档位（点击立即试震）", "Haptic Profile (Tap to Preview)", "震感檔位（點擊立即試震）"),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+
+                            AlignedSelectionGrid(
+                                items = HapticSettingsUiHelper.SELECTABLE_PRESETS,
+                                columns = 3,
+                                horizontalSpacing = 8.dp,
+                                verticalSpacing = 8.dp
+                            ) { preset, itemModifier ->
+                                val selected = effectiveHapticPreset == preset
+                                AlignedOptionTile(
+                                    label = HapticSettingsUiHelper.presetLabel(preset, appLang),
+                                    selected = selected,
+                                    onClick = {
+                                        val nextStrength = if (preset.defaultStrength > 0) {
+                                            preset.defaultStrength
+                                        } else {
+                                            settings.hapticStrength
+                                        }
+                                        strengthSliderValue = nextStrength.coerceIn(10, 100).toFloat()
+                                        lastPreviewStrength = nextStrength.coerceIn(10, 100)
+                                        repository.updateSettings { prev ->
+                                            prev.copy(
+                                                hapticFeedback = preset != HapticPreset.OFF,
+                                                hapticPreset = preset,
+                                                hapticStrength = if (preset.defaultStrength > 0) preset.defaultStrength else prev.hapticStrength
+                                            )
+                                        }
+                                        if (preset != HapticPreset.OFF) {
+                                            previewController.previewInSettings(
+                                                preset = preset,
+                                                strengthPercent = nextStrength,
+                                                tier = HapticTier.ALPHA_KEY,
+                                                view = hostView
+                                            )
+                                        }
+                                    },
+                                    modifier = itemModifier
+                                )
+                            }
+
+                            // Strength slider (available whenever haptics is not OFF; dragging switches to CUSTOM)
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = tr("震动强度", "Vibration Strength", "震動強度"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = when (effectiveHapticPreset) {
+                                            HapticPreset.OFF -> tr("已关闭", "Off", "已關閉")
+                                            HapticPreset.SYSTEM -> tr("系统默认（拖动自定义）", "System (drag to customize)", "系統預設（拖動自訂）")
+                                            else -> "${strengthSliderValue.roundToInt()}%"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Slider(
+                                    value = strengthSliderValue,
+                                    onValueChange = { raw ->
+                                        val snapped = raw.roundToInt().coerceIn(10, 100)
+                                        strengthSliderValue = snapped.toFloat()
+                                        if (abs(snapped - lastPreviewStrength) >= 6) {
+                                            lastPreviewStrength = snapped
+                                            previewController.previewInSettings(
+                                                preset = HapticPreset.CUSTOM,
+                                                strengthPercent = snapped,
+                                                tier = HapticTier.ALPHA_KEY,
+                                                view = hostView
+                                            )
+                                        }
+                                    },
+                                    onValueChangeFinished = {
+                                        val finalVal = strengthSliderValue.roundToInt().coerceIn(10, 100)
+                                        lastPreviewStrength = finalVal
+                                        repository.updateSettings { prev ->
+                                            prev.copy(
+                                                hapticFeedback = true,
+                                                hapticPreset = HapticPreset.CUSTOM,
+                                                hapticStrength = finalVal
+                                            )
+                                        }
+                                        previewController.previewInSettings(
+                                            preset = HapticPreset.CUSTOM,
+                                            strengthPercent = finalVal,
+                                            tier = HapticTier.ALPHA_KEY,
+                                            view = hostView
+                                        )
+                                    },
+                                    valueRange = 10f..100f,
+                                    enabled = effectiveHapticPreset != HapticPreset.OFF
+                                )
+                            }
+
+                            // Key sound volume slider
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = tr("按键音效音量", "Key Sound Volume", "按鍵音效音量"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (settings.interactionSounds) {
+                                            val pct = soundSliderValue.roundToInt().coerceIn(0, 100)
+                                            if (pct == 0) {
+                                                tr("0%（静音）", "0% (Muted)", "0%（靜音）")
+                                            } else {
+                                                "$pct%"
+                                            }
+                                        } else {
+                                            tr("请先开启上方提示音", "Enable sounds above", "請先開啟上方提示音")
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Slider(
+                                    value = soundSliderValue,
+                                    onValueChange = { raw ->
+                                        soundSliderValue = raw.roundToInt().coerceIn(0, 100).toFloat()
+                                    },
+                                    onValueChangeFinished = {
+                                        val finalVol = soundSliderValue.roundToInt().coerceIn(0, 100)
+                                        repository.updateSettings { it.copy(keySoundVolume = finalVol) }
+                                        if (settings.interactionSounds && finalVol > 0) {
+                                            previewController.previewSoundInSettings(finalVol)
+                                        }
+                                    },
+                                    valueRange = 0f..100f,
+                                    enabled = settings.interactionSounds
+                                )
+                            }
+
+                            // Quick tactile tier test row
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val testTiers = listOf(
+                                    Triple(tr("试按字母键", "Letter", "試按字母鍵"), HapticTier.ALPHA_KEY, KeySoundType.STANDARD),
+                                    Triple(tr("试按空格键", "Space", "試按空格鍵"), HapticTier.FUNCTION_KEY, KeySoundType.SPACEBAR),
+                                    Triple(tr("试按上滑确认", "Swipe Up", "試按上滑確認"), HapticTier.GESTURE_CONFIRM, KeySoundType.NONE)
+                                )
+                                testTiers.forEach { (label, tier, sound) ->
+                                    OutlinedButton(
+                                        onClick = {
+                                            val presetToPreview = if (effectiveHapticPreset == HapticPreset.OFF) {
+                                                HapticPreset.SYSTEM
+                                            } else {
+                                                effectiveHapticPreset
+                                            }
+                                            previewController.previewInSettings(
+                                                preset = presetToPreview,
+                                                strengthPercent = strengthSliderValue.roundToInt(),
+                                                tier = tier,
+                                                view = hostView
+                                            )
+                                            if (settings.interactionSounds && sound != KeySoundType.NONE) {
+                                                previewController.playKeySound(sound)
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+
+                            val hwHint = if (previewController.hardwareCaps.supportsLowTick || previewController.hardwareCaps.supportsClick) {
+                                tr(
+                                    "当前设备支持硬件线性马达瞬态原语，已启用主动刹停波形",
+                                    "Linear motor primitives detected — active-braked waveforms enabled",
+                                    "目前裝置支援硬體線性馬達瞬態原語，已啟用主動煞停波形"
+                                )
+                            } else {
+                                tr(
+                                    "已自动适配短促瞬态脉冲（4–13ms）与系统触感曲线",
+                                    "Adaptive short crisp pulse (4–13ms) and system haptic curve active",
+                                    "已自動適配短促瞬態脈衝（4–13ms）與系統觸感曲線"
+                                )
+                            }
+                            Text(
+                                text = hwHint,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 16.sp
+                            )
                         }
                     }
+                }
 
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
 
+                // Row 5: 界面语言（组内精致折叠行）
+                var langRowExpanded by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(searchController?.expandRequestToken) {
+                    if (searchController?.isExpandRequestActive(SettingsExpandSectionIds.GENERAL_LANGUAGE) == true) {
+                        langRowExpanded = true
+                    }
+                }
+                val normalizedCurrentLang = AppStrings.normalizeAppLanguage(settings.appLanguage)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .settingSearchAnchor(SettingAnchorId.GENERAL_APP_LANGUAGE, cornerRadius = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable {
-                                val next = !showDiagnosticsSection
-                                showDiagnosticsSection = next
-                                if (!next) diagnosticCopiedFeedback = false
-                            }
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                            .clip(ContinuousRoundedCornerShape(10.dp))
+                            .clickable { langRowExpanded = !langRowExpanded }
+                            .padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = tr("界面语言", "Language", "介面語言"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = tr(
+                                    "实时切换应用、键盘与 AI 提示语言",
+                                    "Switch app, keyboard & AI language live",
+                                    "即時切換應用、鍵盤與 AI 提示語言"
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = AppStrings.languageOptionLabel(normalizedCurrentLang, appLang),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = if (langRowExpanded) "▴" else "▸",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(visible = langRowExpanded) {
+                        AlignedSelectionGrid(
+                            items = AppStrings.LANGUAGE_OPTIONS,
+                            columns = 2,
+                            horizontalSpacing = 8.dp,
+                            verticalSpacing = 8.dp,
+                            modifier = Modifier.padding(top = 4.dp)
+                        ) { opt, itemModifier ->
+                            val selected = normalizedCurrentLang == opt
+                            AlignedOptionTile(
+                                label = AppStrings.languageOptionLabel(opt, appLang),
+                                selected = selected,
+                                onClick = {
+                                    repository.updateSettings { it.copy(appLanguage = opt) }
+                                },
+                                modifier = itemModifier
+                            )
+                        }
+                    }
+                }
+            }
+
+            // =====================================================================
+            // Group 3: 隐私、更新与关于
+            // =====================================================================
+            MochiGroupedCard {
+                GeneralGroupHeader(
+                    title = tr("隐私、更新与关于", "Privacy, Updates & About", "隱私、更新與關於")
+                )
+
+                // Row 2: 本地表达统计与隐私（默认折叠）
+                var statsCardExpanded by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(searchController?.expandRequestToken) {
+                    if (searchController?.isExpandRequestActive(SettingsExpandSectionIds.GENERAL_STATS_PRIVACY) == true) {
+                        statsCardExpanded = true
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .settingSearchAnchor(SettingAnchorId.GENERAL_INCOGNITO_MODE, cornerRadius = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(ContinuousRoundedCornerShape(10.dp))
+                            .clickable { statsCardExpanded = !statsCardExpanded }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = tr("本地表达统计与隐私", "Local Numeric Insights", "本機表達統計與隱私"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (settings.inputStatsEnabled) {
+                                    tr("纯本地计数 · ${statsMeta.statsTrackedDays} 天", "Local counters · ${statsMeta.statsTrackedDays}d", "純本機計數 · ${statsMeta.statsTrackedDays} 天")
+                                } else {
+                                    tr("已关闭", "Off", "已關閉")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         Text(
-                            text = AboutDiagnosticsSnapshotHelper.sectionHeaderLabel(appLang),
+                            text = if (statsCardExpanded) "▴" else "▸",
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = if (showDiagnosticsSection) "▾" else "▸",
-                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
 
-                    AnimatedVisibility(visible = showDiagnosticsSection) {
-                        Surface(
+                    AnimatedVisibility(visible = statsCardExpanded) {
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = AboutDiagnosticsSnapshotHelper.privacyNoticeLabel(appLang),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    lineHeight = 17.sp
-                                )
+                            PreferenceSwitchRow(
+                                title = tr("手动无痕模式", "Manual Incognito Mode", "手動無痕模式"),
+                                subtitle = tr(
+                                    "开启后强制暂停个人词库学习、剪贴板记录、语音历史与纯数字统计",
+                                    "Pause personal learning, clipboard history, voice logs, and numeric counters",
+                                    "開啟後強制暫停個人詞庫學習、剪貼簿紀錄、語音歷史與純數字統計"
+                                ),
+                                checked = settings.manualIncognitoMode,
+                                onCheckedChange = { enabled ->
+                                    repository.updateSettings { it.copy(manualIncognitoMode = enabled) }
+                                }
+                            )
 
-                                val buildCurrentSnapshot: () -> String = {
-                                    val imeEnabled = isSystemImeEnabled(context)
-                                    val imeSelected = isSystemImeSelected(context)
-                                    val a11yEnabled = TypeFreeBubbleController.isAccessibilityEnabledInSettings(context)
-                                    val appInst = runCatching { com.typefree.ime.TypeFreeApp.instance }.getOrNull()
-                                    val localClient = appInst?.localAiClient
-                                    val localInstalled = appInst?.localModelRegistry?.snapshot?.value
-                                        ?.records
-                                        ?.values
-                                        ?.filter { it.status == com.typefree.core.offline.LocalModelInstallStatus.INSTALLED }
-                                        ?.map { it.modelId }
-                                        .orEmpty()
-                                    AboutDiagnosticsSnapshotHelper.buildSnapshotText(
-                                        settings = settings,
-                                        imeEnabled = imeEnabled,
-                                        imeSelected = imeSelected,
-                                        accessibilityEnabled = a11yEnabled,
-                                        context = context,
-                                        localServiceAlive = localClient?.isServiceAlive?.value == true,
-                                        localServiceDeathCount = localClient?.serviceDeathCount?.value ?: 0,
-                                        installedLocalModels = localInstalled
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+
+                            PreferenceSwitchRow(
+                                title = tr("开启按日纯数字统计", "Enable Daily Numeric Counters", "開啟按日純數字統計"),
+                                subtitle = tr(
+                                    "仅计字数与耗时，无痕与密码框自动跳过",
+                                    "Numbers only; skipped in Incognito & passwords",
+                                    "僅計字數與耗時，無痕與密碼框自動跳過"
+                                ),
+                                checked = settings.inputStatsEnabled,
+                                onCheckedChange = { enabled ->
+                                    repository.setInputStatsEnabled(enabled)
+                                }
+                            )
+
+                            Text(
+                                text = tr(
+                                    "本地累计：${statsMeta.statsTrackedDays} 天（占用 $formattedStatsKb）· 绝不记录输入正文",
+                                    "Stored locally: ${statsMeta.statsTrackedDays} days ($formattedStatsKb) · Never stores text",
+                                    "本機累計：${statsMeta.statsTrackedDays} 天（佔用 $formattedStatsKb）· 絕不紀錄輸入正文"
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            OutlinedButton(
+                                onClick = { showResetStatsConfirm = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(11.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error
+                                ),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = tr("重置累计统计数据", "Reset Numeric Stats", "重置累計統計資料"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+
+                // Row 3: 版本更新、反馈与排障（默认折叠）
+                var aboutCardExpanded by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(searchController?.expandRequestToken) {
+                    if (searchController?.isExpandRequestActive(SettingsExpandSectionIds.GENERAL_DIAGNOSTICS) == true) {
+                        aboutCardExpanded = true
+                    }
+                }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(ContinuousRoundedCornerShape(10.dp))
+                            .clickable { aboutCardExpanded = !aboutCardExpanded }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = tr("版本更新、反馈与排障", "Updates, Feedback & Diagnostics", "版本更新、回饋與排障"),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = if (availableUpdate?.hasUpdate == true) {
+                                    tr("有新版本 v${availableUpdate!!.latestVersion}", "Update v${availableUpdate!!.latestVersion}", "有新版本 v${availableUpdate!!.latestVersion}")
+                                } else {
+                                    "v${BuildConfig.VERSION_NAME}"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (availableUpdate?.hasUpdate == true) {
+                                    TypeFreeEmerald
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = if (aboutCardExpanded) "▴" else "▸",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    AnimatedVisibility(visible = aboutCardExpanded) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(ContinuousRoundedCornerShape(12.dp))
+                                        .background(MaterialTheme.colorScheme.primary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = TypeFreeIcons.LogoMark,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    OutlinedButton(
-                                        onClick = {
-                                            val snapshotText = buildCurrentSnapshot()
-                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                            cm?.setPrimaryClip(
-                                                ClipData.newPlainText("TypeFree Diagnostic Snapshot", snapshotText)
-                                            )
-                                            diagnosticCopiedFeedback = true
-                                            Toast.makeText(
-                                                context,
-                                                AboutDiagnosticsSnapshotHelper.copiedToastLabel(appLang),
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (diagnosticCopiedFeedback) {
-                                                TypeFreeEmerald.copy(alpha = 0.65f)
-                                            } else {
-                                                MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                                            }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "TypeFree",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                    Text(
+                                        text = tr(
+                                            "v${BuildConfig.VERSION_NAME} · 支持本机离线与自定义模型直连",
+                                            "v${BuildConfig.VERSION_NAME} · On-Device & Direct Model Edition",
+                                            "v${BuildConfig.VERSION_NAME} · 支援本機離線與自訂模型直連"
                                         ),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = ContinuousRoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Lock,
+                                            contentDescription = null,
+                                            tint = TypeFreeEmerald,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                         Text(
-                                            text = AboutDiagnosticsSnapshotHelper.copyActionLabel(
-                                                copied = diagnosticCopiedFeedback,
-                                                lang = appLang
-                                            ),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            color = if (diagnosticCopiedFeedback) {
-                                                TypeFreeEmerald
-                                            } else {
-                                                MaterialTheme.colorScheme.primary
-                                            }
+                                            text = tr("手机直连无中转 · 数据仅存本机", "Direct Connection & Local Privacy", "手機直連無中轉 · 資料僅存本機"),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold
                                         )
                                     }
-
-                                    OutlinedButton(
-                                        onClick = {
-                                            val snapshotText = buildCurrentSnapshot()
-                                            val ok = AboutDiagnosticsSnapshotHelper.shareSnapshotAsFile(
-                                                context = context,
-                                                snapshotText = snapshotText,
-                                                lang = appLang
-                                            )
-                                            if (!ok) {
-                                                Toast.makeText(
-                                                    context,
-                                                    AppStrings.pick(
-                                                        appLang,
-                                                        "导出诊断文件失败",
-                                                        "Failed to share diagnostic file",
-                                                        "匯出診斷檔案失敗"
-                                                    ),
-                                                    Toast.LENGTH_SHORT
-                                                ).show()
-                                            }
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                    Text(
+                                        text = tr(
+                                            "• 音频与文本在本机处理或由手机直接发送至你配置的模型服务，无第三方中转。\n• 模型密钥、历史记录、个人词库、剪贴板与风格配置均保存在当前设备本地。",
+                                            "• Audio and text run locally or connect straight from your phone to your chosen model endpoint — zero relay.\n• Keys, history, personal dictionary, and clipboard stay strictly on your device.",
+                                            "• 音訊與文字在本機處理或由手機直接發送至您設定的模型服務，無第三方中轉。\n• 金鑰、歷史紀錄、個人詞庫與剪貼簿均保存在本機。"
                                         ),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        lineHeight = 19.sp
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        openExternalBrowserUrl(
+                                            context,
+                                            AppUpdateChecker.GITHUB_RELEASES_PAGE_URL
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = "GitHub Releases",
+                                        style = MaterialTheme.typography.labelLarge
+                                    )
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    repository.updateSettings { it.copy(onboardingCompleted = false) }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Text(tr("重新查看首次引导", "Replay Onboarding", "重新查看首次引導"), style = MaterialTheme.typography.labelLarge)
+                            }
+
+                            // 默认收起的高级排障与运行诊断快照复制区
+                            var showDiagnosticsSection by rememberSaveable {
+                                mutableStateOf(AboutDiagnosticsSnapshotHelper.DEFAULT_EXPANDED)
+                            }
+                            LaunchedEffect(searchController?.expandRequestToken) {
+                                if (searchController?.isExpandRequestActive(SettingsExpandSectionIds.GENERAL_DIAGNOSTICS) == true) {
+                                    showDiagnosticsSection = true
+                                }
+                            }
+                            var diagnosticCopiedFeedback by remember { mutableStateOf(false) }
+                            LaunchedEffect(diagnosticCopiedFeedback) {
+                                if (diagnosticCopiedFeedback) {
+                                    delay(2200L)
+                                    diagnosticCopiedFeedback = false
+                                }
+                            }
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(ContinuousRoundedCornerShape(8.dp))
+                                    .clickable {
+                                        val next = !showDiagnosticsSection
+                                        showDiagnosticsSection = next
+                                        if (!next) diagnosticCopiedFeedback = false
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = AboutDiagnosticsSnapshotHelper.sectionHeaderLabel(appLang),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = if (showDiagnosticsSection) "▾" else "▸",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            AnimatedVisibility(visible = showDiagnosticsSection) {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .settingSearchAnchor(SettingAnchorId.GENERAL_ABOUT_DIAGNOSTICS, cornerRadius = 12.dp),
+                                    shape = ContinuousRoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f)
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Text(
-                                            text = AboutDiagnosticsSnapshotHelper.shareFileActionLabel(appLang),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            color = MaterialTheme.colorScheme.primary
+                                            text = AboutDiagnosticsSnapshotHelper.privacyNoticeLabel(appLang),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            lineHeight = 17.sp
                                         )
+
+                                        val buildCurrentSnapshot: () -> String = {
+                                            val imeEnabled = isSystemImeEnabled(context)
+                                            val imeSelected = isSystemImeSelected(context)
+                                            val a11yEnabled = TypeFreeBubbleController.isAccessibilityEnabledInSettings(context)
+                                            val appInst = runCatching { TypeFreeApp.instance }.getOrNull()
+                                            val localClient = appInst?.localAiClient
+                                            val localInstalled = appInst?.localModelRegistry?.snapshot?.value
+                                                ?.records
+                                                ?.values
+                                                ?.filter { it.status == com.typefree.core.offline.LocalModelInstallStatus.INSTALLED }
+                                                ?.map { it.modelId }
+                                                .orEmpty()
+                                            AboutDiagnosticsSnapshotHelper.buildSnapshotText(
+                                                settings = settings,
+                                                imeEnabled = imeEnabled,
+                                                imeSelected = imeSelected,
+                                                accessibilityEnabled = a11yEnabled,
+                                                context = context,
+                                                localServiceAlive = localClient?.isServiceAlive?.value == true,
+                                                localServiceDeathCount = localClient?.serviceDeathCount?.value ?: 0,
+                                                installedLocalModels = localInstalled
+                                            )
+                                        }
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val snapshotText = buildCurrentSnapshot()
+                                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                    cm?.setPrimaryClip(
+                                                        ClipData.newPlainText("TypeFree Diagnostic Snapshot", snapshotText)
+                                                    )
+                                                    diagnosticCopiedFeedback = true
+                                                    Toast.makeText(
+                                                        context,
+                                                        AboutDiagnosticsSnapshotHelper.copiedToastLabel(appLang),
+                                                        Toast.LENGTH_SHORT
+                                                    ).show()
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (diagnosticCopiedFeedback) {
+                                                        TypeFreeEmerald.copy(alpha = 0.65f)
+                                                    } else {
+                                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                                    }
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                            ) {
+                                                Text(
+                                                    text = AboutDiagnosticsSnapshotHelper.copyActionLabel(
+                                                        copied = diagnosticCopiedFeedback,
+                                                        lang = appLang
+                                                    ),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    color = if (diagnosticCopiedFeedback) {
+                                                        TypeFreeEmerald
+                                                    } else {
+                                                        MaterialTheme.colorScheme.primary
+                                                    }
+                                                )
+                                            }
+
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val snapshotText = buildCurrentSnapshot()
+                                                    val ok = AboutDiagnosticsSnapshotHelper.shareSnapshotAsFile(
+                                                        context = context,
+                                                        snapshotText = snapshotText,
+                                                        lang = appLang
+                                                    )
+                                                    if (!ok) {
+                                                        Toast.makeText(
+                                                            context,
+                                                            AppStrings.pick(
+                                                                appLang,
+                                                                "导出诊断文件失败",
+                                                                "Failed to share diagnostic file",
+                                                                "匯出診斷檔案失敗"
+                                                            ),
+                                                            Toast.LENGTH_SHORT
+                                                        ).show()
+                                                    }
+                                                },
+                                                modifier = Modifier.weight(1f),
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                                ),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                                            ) {
+                                                Text(
+                                                    text = AboutDiagnosticsSnapshotHelper.shareFileActionLabel(appLang),
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    color = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1583,119 +1576,12 @@ fun GeneralSettingsScreen(
 }
 
 @Composable
-private fun GeneralThemeOptionCard(
-    title: String,
-    subtitle: String,
-    preference: ThemePreference,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
-        },
-        border = BorderStroke(
-            width = if (selected) 1.6.dp else 1.dp,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(9.dp))
-            ) {
-                when (preference) {
-                    ThemePreference.LIGHT -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color(0xFFF6F6F8)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(34.dp)
-                                    .height(16.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color(0xFF18181B))
-                            )
-                        }
-                    }
-                    ThemePreference.DARK -> {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(Color(0xFF141519)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(34.dp)
-                                    .height(16.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color(0xFFF4F4F6))
-                            )
-                        }
-                    }
-                    ThemePreference.SYSTEM -> {
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            Box(modifier = Modifier.weight(1f).fillMaxHeight().background(Color(0xFFF6F6F8)))
-                            Box(modifier = Modifier.weight(1f).fillMaxHeight().background(Color(0xFF141519)))
-                        }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF18181B))
-                                .border(1.5.dp, Color.White, CircleShape)
-                        )
-                    }
-                }
-            }
-
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                        maxLines = 1
-                    )
-                    if (selected) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-                }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-            }
-        }
-    }
+private fun GeneralGroupHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        letterSpacing = 0.2.sp
+    )
 }

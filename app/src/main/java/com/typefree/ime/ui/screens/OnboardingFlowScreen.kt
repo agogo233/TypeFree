@@ -153,9 +153,21 @@ internal enum class OnboardingStage {
     LIVE_TRIAL
 }
 
-private enum class OnboardingVoiceRoute {
+internal enum class OnboardingVoiceRoute {
     LOCAL_OFFLINE,
     CLOUD_API
+}
+
+internal object OnboardingVoiceRouteStepHelper {
+    val INITIAL_EXPANDED_ROUTE: OnboardingVoiceRoute? = null
+
+    fun toggleExpandedRoute(
+        current: OnboardingVoiceRoute?,
+        tapped: OnboardingVoiceRoute
+    ): OnboardingVoiceRoute? = if (current == tapped) null else tapped
+
+    fun minimalCloudProviders(orderedSpecs: List<UnifiedProviderSpec>): List<UnifiedProviderSpec> =
+        orderedSpecs.filter { it.id != UnifiedProviderCatalog.ID_CUSTOM }
 }
 
 private enum class OnboardingStep3Result {
@@ -414,8 +426,13 @@ internal object OnboardingStep1FallbackHelper {
 internal object OnboardingPinyinDictFlowHelper {
     const val PACK_RIME_ICE_FULL = "rime_ice_full"
     const val PACK_TENCENT_VEC = "tencent_vec"
+    const val PACK_BIG_CHARSET_41448 = "big_charset_41448"
     const val PACK_GRAM_BGC = "zh-hans-t-essay-bgc-compact"
     const val PACK_GRAM_BGW = "zh-hans-t-essay-bgw-compact"
+    const val PACK_GRAM_WANXIANG = "wanxiang-lts-zh-hans"
+    const val BUILTIN_RIME_ICE_ID = "__builtin_rime_ice__"
+    const val BUILTIN_FLYPY_TABLE_ID = "__builtin_flypy_table__"
+    val PINYIN_CUSTOM_PRESET_IDS: Set<String> = setOf("luna_pinyin", "pinyin_simp")
 
     data class PackOptionSpec(
         val id: String,
@@ -427,34 +444,52 @@ internal object OnboardingPinyinDictFlowHelper {
     data class EnqueuePlan(
         val downloadFullRimeIce: Boolean,
         val downloadTencentVec: Boolean,
-        val grammarModelId: String?
+        val grammarModelId: String?,
+        val downloadBigCharset41448: Boolean = false
     ) {
         val hasAnyTask: Boolean
-            get() = downloadFullRimeIce || downloadTencentVec || !grammarModelId.isNullOrBlank()
+            get() = downloadFullRimeIce ||
+                downloadTencentVec ||
+                downloadBigCharset41448 ||
+                !grammarModelId.isNullOrBlank()
     }
 
     val PACK_SPECS: List<PackOptionSpec> = listOf(
         PackOptionSpec(id = PACK_RIME_ICE_FULL, isGrammarGroup = false, sizeMb = 15.7, defaultChecked = true),
         PackOptionSpec(id = PACK_TENCENT_VEC, isGrammarGroup = false, sizeMb = 17.3, defaultChecked = false),
+        PackOptionSpec(id = PACK_BIG_CHARSET_41448, isGrammarGroup = false, sizeMb = 0.4, defaultChecked = false),
         PackOptionSpec(id = PACK_GRAM_BGC, isGrammarGroup = true, sizeMb = 10.0, defaultChecked = true),
-        PackOptionSpec(id = PACK_GRAM_BGW, isGrammarGroup = true, sizeMb = 39.0, defaultChecked = false)
+        PackOptionSpec(id = PACK_GRAM_BGW, isGrammarGroup = true, sizeMb = 39.0, defaultChecked = false),
+        PackOptionSpec(id = PACK_GRAM_WANXIANG, isGrammarGroup = true, sizeMb = 366.0, defaultChecked = false)
     )
 
     private val GRAMMAR_PACK_IDS: Set<String> = PACK_SPECS.filter { it.isGrammarGroup }.map { it.id }.toSet()
 
-    fun isPinyinChoice(choice: OnboardingTypingChoice): Boolean {
-        return choice == OnboardingTypingChoice.PINYIN_26 ||
-            choice == OnboardingTypingChoice.PINYIN_T9 ||
+    fun isPinyinChoice(
+        choice: OnboardingTypingChoice,
+        pinyinVariantId: String = BUILTIN_RIME_ICE_ID
+    ): Boolean {
+        if (choice == OnboardingTypingChoice.PINYIN_26) {
+            return pinyinVariantId == BUILTIN_RIME_ICE_ID
+        }
+        return choice == OnboardingTypingChoice.PINYIN_T9 ||
             choice == OnboardingTypingChoice.DOUBLE_FLYPY
     }
 
-    fun totalSteps(choice: OnboardingTypingChoice): Int {
-        return if (isPinyinChoice(choice)) 5 else 4
+    fun totalSteps(
+        choice: OnboardingTypingChoice,
+        pinyinVariantId: String = BUILTIN_RIME_ICE_ID
+    ): Int {
+        return if (isPinyinChoice(choice, pinyinVariantId)) 5 else 4
     }
 
-    fun resolveStage(step: Int, choice: OnboardingTypingChoice): OnboardingStage {
-        val hasDictStep = isPinyinChoice(choice)
-        val clamped = step.coerceIn(0, totalSteps(choice) - 1)
+    fun resolveStage(
+        step: Int,
+        choice: OnboardingTypingChoice,
+        pinyinVariantId: String = BUILTIN_RIME_ICE_ID
+    ): OnboardingStage {
+        val hasDictStep = isPinyinChoice(choice, pinyinVariantId)
+        val clamped = step.coerceIn(0, totalSteps(choice, pinyinVariantId) - 1)
         return if (hasDictStep) {
             when (clamped) {
                 0 -> OnboardingStage.ENABLE_SWITCH
@@ -473,8 +508,12 @@ internal object OnboardingPinyinDictFlowHelper {
         }
     }
 
-    fun stepIndexForStage(stage: OnboardingStage, choice: OnboardingTypingChoice): Int {
-        val hasDictStep = isPinyinChoice(choice)
+    fun stepIndexForStage(
+        stage: OnboardingStage,
+        choice: OnboardingTypingChoice,
+        pinyinVariantId: String = BUILTIN_RIME_ICE_ID
+    ): Int {
+        val hasDictStep = isPinyinChoice(choice, pinyinVariantId)
         return when (stage) {
             OnboardingStage.ENABLE_SWITCH -> 0
             OnboardingStage.TYPING_SCHEME -> 1
@@ -487,7 +526,8 @@ internal object OnboardingPinyinDictFlowHelper {
     fun defaultSelectedIds(
         hasFullRimeIce: Boolean = false,
         hasTencentVec: Boolean = false,
-        installedGrammarId: String? = null
+        installedGrammarId: String? = null,
+        hasBigCharset41448: Boolean = false
     ): Set<String> {
         val out = LinkedHashSet<String>()
         if (!hasFullRimeIce) {
@@ -498,6 +538,9 @@ internal object OnboardingPinyinDictFlowHelper {
         }
         if (hasTencentVec) {
             out.remove(PACK_TENCENT_VEC)
+        }
+        if (hasBigCharset41448) {
+            out.remove(PACK_BIG_CHARSET_41448)
         }
         return out
     }
@@ -525,7 +568,8 @@ internal object OnboardingPinyinDictFlowHelper {
         return EnqueuePlan(
             downloadFullRimeIce = PACK_RIME_ICE_FULL in selectedIds,
             downloadTencentVec = PACK_TENCENT_VEC in selectedIds,
-            grammarModelId = gram
+            grammarModelId = gram,
+            downloadBigCharset41448 = PACK_BIG_CHARSET_41448 in selectedIds
         )
     }
 }
@@ -583,12 +627,16 @@ fun OnboardingFlowScreen(
     // Step 3 state
     val ramTier = remember(context) { DeviceRamTierResolver.resolveRamTier(context) }
     val canDownload08b = false
-    var selectedVoiceRoute by rememberSaveable { mutableStateOf<OnboardingVoiceRoute?>(null) }
+    var selectedVoiceRoute by rememberSaveable {
+        mutableStateOf(OnboardingVoiceRouteStepHelper.INITIAL_EXPANDED_ROUTE)
+    }
     var include08bPolish by rememberSaveable {
         mutableStateOf(ramTier != RamTier.LOW_6GB)
     }
     val orderedCloudSpecs = remember(effectivePreferDomestic) {
-        OnboardingProviderOrderHelper.orderedCloudProviders(effectivePreferDomestic)
+        OnboardingVoiceRouteStepHelper.minimalCloudProviders(
+            OnboardingProviderOrderHelper.orderedCloudProviders(effectivePreferDomestic)
+        )
     }
     var selectedCloudProviderId by rememberSaveable(effectivePreferDomestic) {
         mutableStateOf(orderedCloudSpecs.firstOrNull()?.id ?: UnifiedProviderCatalog.ID_DEEPSEEK)
@@ -788,7 +836,8 @@ fun OnboardingFlowScreen(
             OnboardingPinyinDictFlowHelper.defaultSelectedIds(
                 hasFullRimeIce = rimeDataManager.hasFullRimeIceDictionary(),
                 hasTencentVec = rimeDataManager.hasTencentRimeIceDictionary(),
-                installedGrammarId = rimeDataManager.installedGrammarModelId()
+                installedGrammarId = rimeDataManager.installedGrammarModelId(),
+                hasBigCharset41448 = rimeDataManager.hasBigCharset41448Dictionary()
             ).toList()
         )
     }
@@ -1103,6 +1152,7 @@ fun OnboardingFlowScreen(
                     selectedIds = selectedPinyinPackIds,
                     hasFullRimeIceInstalled = rimeDataManager.hasFullRimeIceDictionary(),
                     hasTencentVecInstalled = rimeDataManager.hasTencentRimeIceDictionary(),
+                    hasBigCharset41448Installed = rimeDataManager.hasBigCharset41448Dictionary(),
                     installedGrammarId = rimeDataManager.installedGrammarModelId(),
                     onTogglePack = { packId ->
                         selectedPinyinPackIdsList = OnboardingPinyinDictFlowHelper
@@ -1115,7 +1165,8 @@ fun OnboardingFlowScreen(
                             rimeDataManager.enqueueOnboardingPinyinPacksAsync(
                                 downloadFullRimeIce = plan.downloadFullRimeIce,
                                 downloadTencentVec = plan.downloadTencentVec,
-                                grammarModelId = plan.grammarModelId
+                                grammarModelId = plan.grammarModelId,
+                                downloadBigCharset41448 = plan.downloadBigCharset41448
                             )
                             Toast.makeText(
                                 context,
@@ -1137,8 +1188,8 @@ fun OnboardingFlowScreen(
 
                 OnboardingStage.VOICE_AI_ROUTE -> OnboardingStep3VoiceAndAiRoute(
                     selectedRoute = selectedVoiceRoute,
-                    onSelectRoute = {
-                        selectedVoiceRoute = it
+                    onSelectRoute = { tapped ->
+                        selectedVoiceRoute = OnboardingVoiceRouteStepHelper.toggleExpandedRoute(selectedVoiceRoute, tapped)
                         cloudVerifyError = null
                     },
                     ramTier = ramTier,
@@ -1159,8 +1210,6 @@ fun OnboardingFlowScreen(
                         cloudApiKeyInput = it
                         cloudVerifyError = null
                     },
-                    customBaseUrl = cloudCustomBaseUrl,
-                    onCustomBaseUrlChange = { cloudCustomBaseUrl = it },
                     showApiKeyPlain = showApiKeyPlain,
                     onToggleShowKey = { showApiKeyPlain = !showApiKeyPlain },
                     isVerifyingKey = isVerifyingCloudKey,
@@ -1176,6 +1225,14 @@ fun OnboardingFlowScreen(
                         }
                     },
                     onOpenKeyGuide = { showKeyGuideDialog = true },
+                    onSkipTypingOnly = {
+                        repository.updateSettings { it.copy(lastKeyboardTab = "QWERTY") }
+                        step3Result = OnboardingStep3Result.SKIPPED_TYPING_ONLY
+                        currentStep = OnboardingPinyinDictFlowHelper.stepIndexForStage(
+                            OnboardingStage.LIVE_TRIAL,
+                            selectedTypingChoice
+                        )
+                    },
                     onActivateOffline = {
                         val proceedOffline = {
                             val asrId = OfflineModelCatalog.ID_ASR_SENSEVOICE_SMALL
@@ -1980,6 +2037,7 @@ private fun OnboardingStepPinyinDictPacks(
     selectedIds: Set<String>,
     hasFullRimeIceInstalled: Boolean,
     hasTencentVecInstalled: Boolean,
+    hasBigCharset41448Installed: Boolean,
     installedGrammarId: String?,
     onTogglePack: (String) -> Unit,
     onConfirmAndContinue: () -> Unit
@@ -1990,70 +2048,109 @@ private fun OnboardingStepPinyinDictPacks(
         val badge: String,
         val subtitle: String,
         val sizeMb: Double,
-        val alreadyInstalled: Boolean
+        val alreadyInstalled: Boolean,
+        val isGrammarGroup: Boolean
     )
 
-    val items = listOf(
+    val dictItems = listOf(
         PackCardItem(
             id = OnboardingPinyinDictFlowHelper.PACK_RIME_ICE_FULL,
             title = tr("完整雾凇大词库 (base + ext + others)", "Full Rime Ice Lexicon", "完整霧凇大詞庫 (base + ext + others)"),
             badge = if (hasFullRimeIceInstalled) tr("已安装", "Installed", "已安裝") else tr("推荐", "Recommended", "推薦"),
             subtitle = tr(
-                "扩充至 50 万+ 现代常用词、成语俗语与专有名词",
-                "Expands Pinyin vocabulary to 500k+ modern phrases, idioms, and proper nouns",
-                "擴充至 50 萬+ 現代常用詞、成語俗語與專有名詞"
+                "全拼/双拼/九键通用，扩充至 50 万+ 现代常用词、成语俗语与人名地名，日常打字词组覆盖最均衡",
+                "Shared by Full, Shuangpin & T9 Pinyin — 500k+ modern phrases, idioms & proper nouns for balanced everyday typing",
+                "全拼/雙拼/九鍵通用，擴充至 50 萬+ 現代常用詞、成語俗語與人名地名，日常打字詞組覆蓋最均衡"
             ),
             sizeMb = 15.7,
-            alreadyInstalled = hasFullRimeIceInstalled
+            alreadyInstalled = hasFullRimeIceInstalled,
+            isGrammarGroup = false
         ),
         PackCardItem(
             id = OnboardingPinyinDictFlowHelper.PACK_TENCENT_VEC,
             title = tr("腾讯词向量扩展新词库", "Tencent Word-Vector Lexicon", "騰訊詞向量擴展新詞庫"),
             badge = if (hasTencentVecInstalled) tr("已安装", "Installed", "已安裝") else tr("可选叠加", "Optional Add-on", "可選疊加"),
             subtitle = tr(
-                "补充互联网流行热词、影视百科与长尾新词",
-                "Adds trending expressions, pop culture titles, and long-tail terms",
-                "補充網路流行熱詞、影視百科與長尾新詞"
+                "擅长互联网流行热词、影视游戏百科与行业长尾新词，适合经常输入新潮词汇与专有术语",
+                "Strong on trending slang, media/gaming titles, and domain terms — ideal if you frequently type pop culture & niche vocabulary",
+                "擅長網路流行熱詞、影視遊戲百科與產業長尾新詞，適合經常輸入新潮詞彙與專有術語"
             ),
             sizeMb = 17.3,
-            alreadyInstalled = hasTencentVecInstalled
+            alreadyInstalled = hasTencentVecInstalled,
+            isGrammarGroup = false
         ),
         PackCardItem(
-            id = OnboardingPinyinDictFlowHelper.PACK_GRAM_BGC,
-            title = tr("八股文轻量整句语法模型", "Compact Octagram Language Model", "八股文輕量整句語法模型"),
-            badge = if (installedGrammarId == OnboardingPinyinDictFlowHelper.PACK_GRAM_BGC) {
-                tr("已安装", "Installed", "已安裝")
-            } else {
-                tr("推荐 · 极轻", "Recommended · Lite", "推薦 · 極輕")
-            },
+            id = OnboardingPinyinDictFlowHelper.PACK_BIG_CHARSET_41448,
+            title = tr("41448 通用大字集", "41448 Big Charset (46k CJK)", "41448 通用大字集"),
+            badge = if (hasBigCharset41448Installed) tr("已安装", "Installed", "已安裝") else tr("可选叠加", "Optional Add-on", "可選疊加"),
             subtitle = tr(
-                "大幅减少全拼/九键长句连打同音错字，极省内存",
-                "Improves full-sentence homophone disambiguation for 26-key & T9 Pinyin",
-                "大幅減少全拼/九鍵長句連打同音錯字，極省記憶體"
+                "在内置 8,105 规范字外扩充至 4.6 万字，补齐古籍生僻字、罕见人名与原生繁体异体字，排在常用字之后不干扰日常首屏",
+                "Expands built-in 8,105 chars to 46,000+ CJK glyphs (rare names, archaic texts & variants); ranked after common chars so page 1 stays clean",
+                "在內建 8,105 規範字外擴充至 4.6 萬字，補齊古籍生僻字、罕見人名與原生繁體異體字，排在常用字之後不干擾日常首屏"
             ),
-            sizeMb = 10.0,
-            alreadyInstalled = installedGrammarId == OnboardingPinyinDictFlowHelper.PACK_GRAM_BGC
-        ),
-        PackCardItem(
-            id = OnboardingPinyinDictFlowHelper.PACK_GRAM_BGW,
-            title = tr("八股文标准整句语法模型", "Standard Octagram Language Model", "八股文標準整句語法模型"),
-            badge = if (installedGrammarId == OnboardingPinyinDictFlowHelper.PACK_GRAM_BGW) {
-                tr("已安装", "Installed", "已安裝")
-            } else {
-                tr("进阶（与轻量二选一）", "Plus (replaces Lite)", "進階（與輕量二選一）")
-            },
-            subtitle = tr(
-                "覆盖更广的书面与日常上下文搭配纠偏",
-                "Broader context collocation coverage for long-form Chinese typing",
-                "覆蓋更廣的書面與日常上下文搭配糾偏"
-            ),
-            sizeMb = 39.0,
-            alreadyInstalled = installedGrammarId == OnboardingPinyinDictFlowHelper.PACK_GRAM_BGW
+            sizeMb = 0.4,
+            alreadyInstalled = hasBigCharset41448Installed,
+            isGrammarGroup = false
         )
     )
 
+    val grammarItems = listOf(
+        PackCardItem(
+            id = OnboardingPinyinDictFlowHelper.PACK_GRAM_BGC,
+            title = tr("八股文·轻量语法模型", "Essay Lite Grammar Model", "八股文·輕量語法模型"),
+            badge = if (installedGrammarId == OnboardingPinyinDictFlowHelper.PACK_GRAM_BGC) {
+                tr("已安装", "Installed", "已安裝")
+            } else {
+                tr("省流低耗", "Lite · Low RAM", "省流低耗")
+            },
+            subtitle = tr(
+                "体积最小、极省内存，适合移动流量或轻量使用，大幅减少全拼/双拼/九键长句连打同音错字",
+                "Smallest download & ultra-low RAM — great on cellular data to reduce homophone mistakes across Full, Shuangpin & T9 Pinyin",
+                "體積最小、極省記憶體，適合行動網路或輕量使用，大幅減少全拼/雙拼/九鍵長句連打同音錯字"
+            ),
+            sizeMb = 10.0,
+            alreadyInstalled = installedGrammarId == OnboardingPinyinDictFlowHelper.PACK_GRAM_BGC,
+            isGrammarGroup = true
+        ),
+        PackCardItem(
+            id = OnboardingPinyinDictFlowHelper.PACK_GRAM_BGW,
+            title = tr("八股文·标准语法模型", "Essay Standard Grammar Model", "八股文·標準語法模型"),
+            badge = if (installedGrammarId == OnboardingPinyinDictFlowHelper.PACK_GRAM_BGW) {
+                tr("已安装", "Installed", "已安裝")
+            } else {
+                tr("书面均衡", "Balanced Formal", "書面均衡")
+            },
+            subtitle = tr(
+                "经典书面与新闻语料更完整、体积适中，适合公文、邮件与正式书面写作",
+                "Richer formal & news collocation corpus with balanced footprint — well suited for documents, emails & formal writing",
+                "經典書面與新聞語料更完整、體積適中，適合公文、郵件與正式書面寫作"
+            ),
+            sizeMb = 39.0,
+            alreadyInstalled = installedGrammarId == OnboardingPinyinDictFlowHelper.PACK_GRAM_BGW,
+            isGrammarGroup = true
+        ),
+        PackCardItem(
+            id = OnboardingPinyinDictFlowHelper.PACK_GRAM_WANXIANG,
+            title = tr("万象 LTS·旗舰语法模型", "Wanxiang LTS Flagship Grammar", "萬象 LTS·旗艦語法模型"),
+            badge = if (installedGrammarId == OnboardingPinyinDictFlowHelper.PACK_GRAM_WANXIANG) {
+                tr("已安装", "Installed", "已安裝")
+            } else {
+                tr("现代语料最准", "Highest Accuracy", "現代語料最準")
+            },
+            subtitle = tr(
+                "大规模现代中文语料（国内 CNB 源加速），日常口语聊天、现代网络表达与超长整句连打上下文选词最准（建议 Wi-Fi 下载）",
+                "Large modern Chinese corpus (accelerated CNB mirror) — highest contextual accuracy for daily chat & long sentences (Wi-Fi recommended)",
+                "大規模現代中文語料（國內 CNB 源加速），日常口語聊天、現代網路表達與超長整句連打上下文選詞最準（建議 Wi-Fi 下載）"
+            ),
+            sizeMb = 366.0,
+            alreadyInstalled = installedGrammarId == OnboardingPinyinDictFlowHelper.PACK_GRAM_WANXIANG,
+            isGrammarGroup = true
+        )
+    )
+
+    val allItems = dictItems + grammarItems
     val effectiveSelected = selectedIds.filterNot { id ->
-        items.firstOrNull { it.id == id }?.alreadyInstalled == true
+        allItems.firstOrNull { it.id == id }?.alreadyInstalled == true
     }.toSet()
     val totalMb = OnboardingPinyinDictFlowHelper.totalSelectedMb(effectiveSelected)
     val selectedCount = effectiveSelected.size
@@ -2065,10 +2162,10 @@ private fun OnboardingStepPinyinDictPacks(
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = tr("扩展拼音词库与整句纠偏（可多选）", "Optional Pinyin Lexicon & Grammar Packs", "擴展拼音詞庫與整句糾偏（可多選）"),
+                    text = tr("扩展拼音词库与整句语法模型（按需自选）", "Optional Pinyin Lexicon & Grammar Packs", "擴展拼音詞庫與整句語法模型（按需自選）"),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.ExtraBold
                 )
@@ -2085,96 +2182,48 @@ private fun OnboardingStepPinyinDictPacks(
                 )
             }
 
-            Spacer(modifier = Modifier.height(2.dp))
-
-            items.forEach { item ->
+            Text(
+                text = tr("扩展词库与大字集（可自由多选叠加）", "Extended Lexicons & Charset (Multi-select)", "擴展詞庫與大字集（可自由多選疊加）"),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            dictItems.forEach { item ->
                 val isChecked = item.alreadyInstalled || item.id in effectiveSelected
-                Surface(
-                    onClick = {
-                        if (!item.alreadyInstalled) {
-                            onTogglePack(item.id)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = ContinuousRoundedCornerShape(18.dp),
-                    color = if (isChecked) {
-                        TypeFreeEmerald.copy(alpha = 0.08f)
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
-                    border = BorderStroke(
-                        width = if (isChecked) 1.4.dp else 1.dp,
-                        color = if (isChecked) TypeFreeEmerald else MaterialTheme.colorScheme.outline.copy(alpha = 0.42f)
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Checkbox(
-                            checked = isChecked,
-                            enabled = !item.alreadyInstalled,
-                            onCheckedChange = null,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    modifier = Modifier.weight(1f, fill = false),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = item.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = if (isChecked) {
-                                            TypeFreeEmerald.copy(alpha = 0.16f)
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceVariant
-                                        }
-                                    ) {
-                                        Text(
-                                            text = item.badge,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (isChecked) TypeFreeEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = "%.1f MB".format(Locale.US, item.sizeMb),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 6.dp)
-                                )
-                            }
-                            Text(
-                                text = item.subtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                lineHeight = 18.sp
-                            )
-                        }
-                    }
-                }
+                OnboardingPinyinPackCard(
+                    title = item.title,
+                    badge = item.badge,
+                    subtitle = item.subtitle,
+                    sizeMb = item.sizeMb,
+                    isChecked = isChecked,
+                    alreadyInstalled = item.alreadyInstalled,
+                    onClick = { onTogglePack(item.id) }
+                )
+            }
+
+            Text(
+                text = tr(
+                    "整句上下文语法模型（三选一，再次点击可取消不下载）",
+                    "Sentence Grammar Model (Pick one, or tap again to skip)",
+                    "整句上下文語法模型（三選一，再次點擊可取消不下載）"
+                ),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp)
+            )
+            grammarItems.forEach { item ->
+                val isChecked = item.alreadyInstalled || item.id in effectiveSelected
+                OnboardingPinyinPackCard(
+                    title = item.title,
+                    badge = item.badge,
+                    subtitle = item.subtitle,
+                    sizeMb = item.sizeMb,
+                    isChecked = isChecked,
+                    alreadyInstalled = item.alreadyInstalled,
+                    onClick = { onTogglePack(item.id) }
+                )
             }
         }
 
@@ -2215,6 +2264,108 @@ private fun OnboardingStepPinyinDictPacks(
     }
 }
 
+@Composable
+private fun OnboardingPinyinPackCard(
+    title: String,
+    badge: String,
+    subtitle: String,
+    sizeMb: Double,
+    isChecked: Boolean,
+    alreadyInstalled: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = {
+            if (!alreadyInstalled) {
+                onClick()
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        shape = ContinuousRoundedCornerShape(18.dp),
+        color = if (isChecked) {
+            TypeFreeEmerald.copy(alpha = 0.08f)
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        border = BorderStroke(
+            width = if (isChecked) 1.4.dp else 1.dp,
+            color = if (isChecked) TypeFreeEmerald else MaterialTheme.colorScheme.outline.copy(alpha = 0.42f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Checkbox(
+                checked = isChecked,
+                enabled = !alreadyInstalled,
+                onCheckedChange = null,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f, fill = false),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = if (isChecked) {
+                                TypeFreeEmerald.copy(alpha = 0.16f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            }
+                        ) {
+                            Text(
+                                text = badge,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isChecked) TypeFreeEmerald else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = if (sizeMb >= 100.0) {
+                            "~%.0f MB".format(Locale.US, sizeMb)
+                        } else {
+                            "%.1f MB".format(Locale.US, sizeMb)
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 6.dp)
+                    )
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 18.sp
+                )
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OnboardingStep3VoiceAndAiRoute(
@@ -2229,14 +2380,13 @@ private fun OnboardingStep3VoiceAndAiRoute(
     onSelectCloudProvider: (String) -> Unit,
     apiKeyInput: String,
     onApiKeyChange: (String) -> Unit,
-    customBaseUrl: String,
-    onCustomBaseUrlChange: (String) -> Unit,
     showApiKeyPlain: Boolean,
     onToggleShowKey: () -> Unit,
     isVerifyingKey: Boolean,
     verifyError: String?,
     onPasteKey: () -> Unit,
     onOpenKeyGuide: () -> Unit,
+    onSkipTypingOnly: () -> Unit,
     onActivateOffline: () -> Unit,
     onVerifyAndActivateCloud: () -> Unit
 ) {
@@ -2256,9 +2406,9 @@ private fun OnboardingStep3VoiceAndAiRoute(
             )
             Text(
                 text = tr(
-                    "均由手机本机直连处理，无第三方中转；后续随时可在设置中切换或混搭",
-                    "Runs directly on your phone or connects straight to your own API key — zero middleman servers.",
-                    "均由手機本機直連處理，無第三方中轉；後續隨時可在設定中切換或混搭"
+                    "点击下方任意路线卡片展开配置；也可先跳过，仅用键盘打字",
+                    "Tap either card below to expand and set up, or skip to use keyboard typing only.",
+                    "點擊下方任意路線卡片展開設定；也可先略過，僅用鍵盤打字"
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2267,33 +2417,47 @@ private fun OnboardingStep3VoiceAndAiRoute(
         }
 
         // Route Card 1: Local Offline Engine
+        val offlineExpanded = selectedRoute == OnboardingVoiceRoute.LOCAL_OFFLINE
         MochiSelectCard(
-            selected = selectedRoute == OnboardingVoiceRoute.LOCAL_OFFLINE,
+            selected = offlineExpanded,
             onClick = { onSelectRoute(OnboardingVoiceRoute.LOCAL_OFFLINE) },
             accentColor = TypeFreeEmerald,
             headerContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = tr("📱 本机离线引擎", "📱 On-Device Offline AI", "📱 本機離線引擎"),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = TypeFreeEmerald.copy(alpha = 0.14f)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                text = tr("免 Key · 零费用", "No API Key · 100% Free", "免 Key · 零費用"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = TypeFreeEmerald,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                text = tr("📱 本机离线引擎", "📱 On-Device Offline AI", "📱 本機離線引擎"),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
                             )
+                            Surface(
+                                shape = CircleShape,
+                                color = TypeFreeEmerald.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = tr("免 Key · 零费用", "No API Key · Free", "免 Key · 零費用"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TypeFreeEmerald,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
                         }
+                        Text(
+                            text = if (offlineExpanded) tr("收起 ▴", "Hide ▴", "收起 ▴") else tr("展开 ▸", "Select ▸", "展開 ▸"),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TypeFreeEmerald
+                        )
                     }
 
                     ProsConsLine(
@@ -2388,7 +2552,7 @@ private fun OnboardingStep3VoiceAndAiRoute(
                         )
                     ) {
                         Text(
-                            text = tr("授权麦克风并后台下载", "Allow Mic & Download in Background", "授權麥克風並背景下載"),
+                            text = tr("后台下载并继续 →", "Download in Background & Continue →", "背景下載並繼續 →"),
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -2397,32 +2561,46 @@ private fun OnboardingStep3VoiceAndAiRoute(
         )
 
         // Route Card 2: Cloud API (BYOK)
+        val cloudExpanded = selectedRoute == OnboardingVoiceRoute.CLOUD_API
         MochiSelectCard(
-            selected = selectedRoute == OnboardingVoiceRoute.CLOUD_API,
+            selected = cloudExpanded,
             onClick = { onSelectRoute(OnboardingVoiceRoute.CLOUD_API) },
             headerContent = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = tr("☁️ 服务商云端 API", "☁️ Bring Your Own Key (BYOK)", "☁️ 服務商雲端 API"),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.primaryContainer
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                text = tr("满血全功能", "Full Power", "滿血全功能"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                text = tr("☁️ 服务商云端 API", "☁️ Bring Your Own Key (BYOK)", "☁️ 服務商雲端 API"),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
                             )
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = tr("满血全功能", "Full Power", "滿血全功能"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
                         }
+                        Text(
+                            text = if (cloudExpanded) tr("收起 ▴", "Hide ▴", "收起 ▴") else tr("展开 ▸", "Select ▸", "展開 ▸"),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
 
                     ProsConsLine(
@@ -2438,9 +2616,9 @@ private fun OnboardingStep3VoiceAndAiRoute(
                         tag = tr("局限", "Note", "注意"),
                         tagColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         text = tr(
-                            "需前往对应平台自行获取 API Key（按实际用量向服务商结算，日常使用月均仅几元）",
-                            "Uses your own provider API key stored encrypted on-device (Google AI Studio offers a generous free tier).",
-                            "需前往對應平台自行取得 API Key（金鑰加密儲存在本機）"
+                            "需填入对应平台 API Key（仅加密存于本机）；双槽位混搭与自定义网关可在正式设置中配置",
+                            "Uses your own provider API key stored encrypted on-device; custom gateways can be configured later in Settings.",
+                            "需填入對應平台 API Key（僅加密存於本機）；進階混搭與自訂閘道可在正式設定中調整"
                         )
                     )
                 }
@@ -2471,18 +2649,6 @@ private fun OnboardingStep3VoiceAndAiRoute(
                                 )
                             )
                         }
-                    }
-
-                    if (selectedCloudProviderId == UnifiedProviderCatalog.ID_CUSTOM) {
-                        OutlinedTextField(
-                            value = customBaseUrl,
-                            onValueChange = onCustomBaseUrlChange,
-                            singleLine = true,
-                            label = { Text(tr("自定义网关 Base URL", "OpenAI-Compatible Base URL", "自訂閘道 Base URL")) },
-                            placeholder = { Text("https://api.openai.com/v1") },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
                     }
 
                     Row(
@@ -2570,12 +2736,32 @@ private fun OnboardingStep3VoiceAndAiRoute(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(tr("正在校验接口连通性…", "Verifying API connection…", "正在校驗介面連通性…"), fontWeight = FontWeight.Bold)
                         } else {
-                            Text(tr("授权麦克风并验证启用", "Allow Mic & Verify Key", "授權麥克風並驗證啟用"), fontWeight = FontWeight.Bold)
+                            Text(tr("保存并测试连通性", "Save & Test Connection", "儲存並測試連通性"), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
             }
         )
+
+        // Prominent keyboard-only skip entry at bottom
+        OutlinedButton(
+            onClick = onSkipTypingOnly,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            shape = ContinuousRoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+        ) {
+            Text(
+                text = tr(
+                    "只用键盘打字，暂不开启语音 →",
+                    "Keyboard Only — Skip Voice for Now →",
+                    "只用鍵盤打字，暫不開啟語音 →"
+                ),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
 
         // Floating Voice Bubble tip for Gboard / third-party keyboard users
         Surface(
@@ -2683,9 +2869,9 @@ private fun OnboardingStep4LiveTrial(
             )
         else ->
             tr(
-                "⌨️ 在下方试打几句；上滑字母键可输符号，长按空格切换中/英",
-                "⌨️ Try typing e.g. \"im glad\" or \"teh\" — swipe up on keys for symbols, slide spacebar to move cursor.",
-                "⌨️ 在下方試打幾句；上滑字母鍵可輸符號，長按空白鍵切換中/英"
+                "⌨️ 在下方试打几句；空行敲 / 可呼出日期、问 AI 与常用语快捷菜单，长按空格切换中/英",
+                "⌨️ Try typing below — press / on an empty line for date, Ask AI & quick phrases, or hold Space to switch language.",
+                "⌨️ 在下方試打幾句；空行敲 / 可呼出日期、問 AI 與常用語快捷選單，長按空白鍵切換中/英"
             )
     }
 

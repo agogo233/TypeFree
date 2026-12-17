@@ -668,11 +668,36 @@ data class HistoryRecord(
 
 data class ClipboardEntry(
     val id: String = UUID.randomUUID().toString(),
-    val text: String,
+    val text: String = "",
     val timestamp: Long = System.currentTimeMillis(),
     val isPinned: Boolean = false,
-    val pinOrder: Int = 0
+    val pinOrder: Int = 0,
+    val kind: String = "TEXT",
+    val imagePath: String? = null,
+    val imageSha256: String? = null,
+    val imageWidth: Int = 0,
+    val imageHeight: Int = 0,
+    val imageByteSize: Long = 0L
 )
+
+object TopBarToolIds {
+    const val CLIPBOARD = "clipboard"
+    const val EMOJI = "emoji"
+    const val INCOGNITO = "incognito"
+    const val WHISPER = "whisper"
+    const val SCHEME = "scheme"
+    const val ADJUST = "adjust"
+    const val TEXT_EDIT = "text_edit"
+    const val WRITE = "write"
+
+    const val DEFAULT_LEFT_CSV = "default"
+    const val NONE_LEFT_CSV = "none"
+    const val MAX_LEFT_SLOTS = 2
+
+    val ALLOWED_LEFT_IDS: Set<String> = setOf(
+        CLIPBOARD, EMOJI, TEXT_EDIT, INCOGNITO, WHISPER, SCHEME, ADJUST
+    )
+}
 
 object ClipboardBottomSymbols {
     const val MAX_SYMBOLS = 36
@@ -753,6 +778,119 @@ data class OfflineModelConfig(
     )
 }
 
+data class FuzzyPinyinConfig(
+    val enabled: Boolean = false,
+    val zhZ: Boolean = true,
+    val chC: Boolean = true,
+    val shS: Boolean = true,
+    val nL: Boolean = false,
+    val fH: Boolean = false,
+    val rL: Boolean = false,
+    val anAng: Boolean = true,
+    val enEng: Boolean = true,
+    val inIng: Boolean = true,
+    val ianIang: Boolean = false,
+    val uanUang: Boolean = false,
+    val dismissedPairs: Set<String> = emptySet()
+) {
+    val hasActiveRule: Boolean
+        get() = enabled && (
+            zhZ || chC || shS || nL || fH || rL ||
+                anAng || enEng || inIng || ianIang || uanUang
+            )
+
+    val activePairCount: Int
+        get() = if (!enabled) {
+            0
+        } else {
+            listOf(zhZ, chC, shS, nL, fH, rL, anAng, enEng, inIng, ianIang, uanUang).count { it }
+        }
+
+    @Suppress("UNCHECKED_CAST")
+    fun safeDismissedPairs(): Set<String> = (dismissedPairs as Set<String>?).orEmpty()
+
+    fun normalized(): FuzzyPinyinConfig = copy(dismissedPairs = safeDismissedPairs())
+
+    /**
+     * Compares only the effective Rime `speller/algebra` rules (ignoring [dismissedPairs] and
+     * inactive flag permutations when [hasActiveRule] is false on both sides).
+     */
+    fun hasSameEngineRules(other: FuzzyPinyinConfig): Boolean {
+        if (!this.hasActiveRule && !other.hasActiveRule) return true
+        return this.hasActiveRule == other.hasActiveRule &&
+            zhZ == other.zhZ &&
+            chC == other.chC &&
+            shS == other.shS &&
+            nL == other.nL &&
+            fH == other.fH &&
+            rL == other.rL &&
+            anAng == other.anAng &&
+            enEng == other.enEng &&
+            inIng == other.inIng &&
+            ianIang == other.ianIang &&
+            uanUang == other.uanUang
+    }
+
+    fun isPairEnabled(pairId: String): Boolean {
+        if (!enabled) return false
+        return when (pairId) {
+            "zh_z" -> zhZ
+            "ch_c" -> chC
+            "sh_s" -> shS
+            "n_l" -> nL
+            "f_h" -> fH
+            "r_l" -> rL
+            "an_ang" -> anAng
+            "en_eng" -> enEng
+            "in_ing" -> inIng
+            "ian_iang" -> ianIang
+            "uan_uang" -> uanUang
+            else -> false
+        }
+    }
+
+    fun withPairEnabled(pairId: String): FuzzyPinyinConfig {
+        val base = if (enabled) {
+            normalized()
+        } else {
+            FuzzyPinyinConfig(
+                enabled = true,
+                zhZ = false,
+                chC = false,
+                shS = false,
+                nL = false,
+                fH = false,
+                rL = false,
+                anAng = false,
+                enEng = false,
+                inIng = false,
+                ianIang = false,
+                uanUang = false,
+                dismissedPairs = safeDismissedPairs()
+            )
+        }
+        return when (pairId) {
+            "zh_z" -> base.copy(enabled = true, zhZ = true)
+            "ch_c" -> base.copy(enabled = true, chC = true)
+            "sh_s" -> base.copy(enabled = true, shS = true)
+            "n_l" -> base.copy(enabled = true, nL = true)
+            "f_h" -> base.copy(enabled = true, fH = true)
+            "r_l" -> base.copy(enabled = true, rL = true)
+            "an_ang" -> base.copy(enabled = true, anAng = true)
+            "en_eng" -> base.copy(enabled = true, enEng = true)
+            "in_ing" -> base.copy(enabled = true, inIng = true)
+            "ian_iang" -> base.copy(enabled = true, ianIang = true)
+            "uan_uang" -> base.copy(enabled = true, uanUang = true)
+            else -> normalized()
+        }
+    }
+
+    fun withPairDismissed(pairId: String): FuzzyPinyinConfig {
+        if (pairId.isBlank()) return normalized()
+        return copy(dismissedPairs = safeDismissedPairs() + pairId)
+    }
+}
+
 data class AppSettings(
     val pipelineMode: PipelineMode = PipelineMode.DUAL_STAGE,
     val sttConfig: SttConfig = SttConfig(),
@@ -786,10 +924,11 @@ data class AppSettings(
     val pauseMediaWhileRecording: Boolean = true,
     val whisperModeEnabled: Boolean = false,
     val equalEqualAskAiEnabled: Boolean = true,
-    val keyboardHeightLevel: Int = 0, // -2..+2，0 = 标准 252dp
+    val keyboardHeightLevel: Int = 1, // -2..+2，默认 1 = 偏高 108%（对齐 KeyboardMetrics.DEFAULT_LEVEL）
+    val keyboardHeightScale: Float = -1f, // 连续键区高度比例 0.85f..1.25f；< 0f 时自动回退 KeyboardMetrics.scaleForLevel(keyboardHeightLevel)
     val keyboardHeightMode: KeyboardHeightMode = KeyboardHeightMode.LIFT, // 统一底部垫高体系（0/8/16/24/32dp）
-    val keyboardLiftLevel: Int = 0, // 垫高档位 0..4 → 0 / 8 / 16 / 24 / 32dp
-    val keyboardBottomLiftDp: Int = -1, // < 0 表示未显式设置，自动从 keyboardHeightMode + keyboardLiftLevel 迁移至 0..56dp
+    val keyboardLiftLevel: Int = 0, // 垫高档位 0..4 → 0 / 8 / 16 / 24 / 32dp（仅兼容旧版迁移）
+    val keyboardBottomLiftDp: Int = 36, // 底部垫高 0..64dp，默认 36dp（对齐 KeyboardMetrics.DEFAULT_BOTTOM_LIFT_DP）；< 0 表示未显式设置，自动从 keyboardHeightMode + keyboardLiftLevel 迁移至 0..64dp
     val candidateFontScale: CandidateFontScale = CandidateFontScale.STANDARD,
     val oneHandedMode: OneHandedMode = OneHandedMode.OFF,
     val t9LeftHandedMirror: Boolean = false,
@@ -800,6 +939,9 @@ data class AppSettings(
     val liveWriteToEditor: Boolean = true, // 实时写入输入框（v3.0 默认开启）
     val inputScheme: InputScheme = if (com.typefree.ime.BuildConfig.USE_PRIVATE_DICT) InputScheme.FLYPY_TABLE else InputScheme.RIME_PINYIN, // 音形专享版或老用户升级默认 FLYPY_TABLE；标准版新装默认 RIME_PINYIN (真实 librime 1.17.0)
     val doublePinyinLayout: DoublePinyinLayout = DoublePinyinLayout.FLYPY, // 双拼子方案（默认小鹤双拼）
+    val fuzzyPinyinConfig: FuzzyPinyinConfig = FuzzyPinyinConfig(), // 拼音/九键/6种双拼模糊音配置
+    val pinyinTypoCorrectionEnabled: Boolean = true, // 26键全拼高频安全音节纠错开关（仅作用于 rime_ice）
+    val pinyinTypoDisabledRuleIds: List<String>? = null, // 用户单独取消勾选的全拼纠偏规则 ID（空/null = 全部 28 条生效）
     val fixedCandidateOrder: Boolean? = null, // null = 按方案自动
     val englishPrefixVetoEnabled: Boolean = false,
     val codetableAutoEncodeEnabled: Boolean = false,
@@ -835,25 +977,133 @@ data class AppSettings(
     val appRules: List<AppToneRule> = DefaultPresets.defaultAppRules(),
     val dictionary: List<DictionaryEntry> = DefaultPresets.defaultDictionary(),
     val clipboardHidePinnedInAll: Boolean = false,
-    val clipboardBottomSymbols: List<String>? = null
+    val flypyPeriodHoldTempShuangpin: Boolean = false,
+    val traditionalModeOverride: String = "",
+    val topBarLeftToolsCsv: String = TopBarToolIds.DEFAULT_LEFT_CSV,
+    val topBarShowWritePill: Boolean = true,
+    val clipboardBottomSymbols: List<String>? = null,
+    /** Embed active typing preedit directly in host input box via `setComposingText` and hide keyboard floating capsule (auto-falls back on incompatible hosts). */
+    val inlinePreeditEnabled: Boolean = false,
+    /** Optional custom tap symbols for space-left (comma) and space-right (period) keys; blank = default `，/,` and `。/.`. */
+    val qwertySpaceLeftCnSymbol: String = "",
+    val qwertySpaceLeftEnSymbol: String = "",
+    val qwertySpaceRightCnSymbol: String = "",
+    val qwertySpaceRightEnSymbol: String = ""
 ) {
+    @Suppress("SENSELESS_COMPARISON")
+    fun resolvedSpaceLeftSymbol(isChinese: Boolean): String {
+        val custom = (if (isChinese) qwertySpaceLeftCnSymbol else qwertySpaceLeftEnSymbol).orEmpty().trim().take(4)
+        if (custom.isNotEmpty()) return custom
+        return if (isChinese) "，" else ","
+    }
+
+    @Suppress("SENSELESS_COMPARISON")
+    fun resolvedSpaceRightSymbol(isChinese: Boolean): String {
+        val custom = (if (isChinese) qwertySpaceRightCnSymbol else qwertySpaceRightEnSymbol).orEmpty().trim().take(4)
+        if (custom.isNotEmpty()) return custom
+        return if (isChinese) "。" else "."
+    }
+
+    @Suppress("SENSELESS_COMPARISON")
+    fun hasCustomSpaceAdjacentSymbols(): Boolean =
+        !qwertySpaceLeftCnSymbol.isNullOrBlank() ||
+            !qwertySpaceLeftEnSymbol.isNullOrBlank() ||
+            !qwertySpaceRightCnSymbol.isNullOrBlank() ||
+            !qwertySpaceRightEnSymbol.isNullOrBlank()
     @Suppress("USELESS_CAST")
     fun resolvedClipboardBottomSymbols(): List<String> =
         ClipboardBottomSymbols.sanitizeList((clipboardBottomSymbols as Any?) as? List<*>)
+
+    @Suppress("USELESS_CAST")
+    fun safePinyinTypoDisabledRuleIds(): List<String> =
+        com.typefree.core.ime.enhancer.PinyinTypoCorrectionCatalog.normalizeRuleIds(
+            ((pinyinTypoDisabledRuleIds as Any?) as? List<*>)
+                ?.mapNotNull { it as? String }
+                .orEmpty()
+        )
+
     /**
-     * Resolves effective portrait bottom cushion (`0..56` dp).
+     * Resolves stationary left-cluster tool IDs on the 34dp TopBar (up to [TopBarToolIds.MAX_LEFT_SLOTS]).
+     * Defaults to `[clipboard]` so out-of-the-box layout matches classic TypeFree while allowing optional customization.
+     */
+    @Suppress("SENSELESS_COMPARISON")
+    fun resolvedTopBarLeftTools(): List<String> {
+        val raw = (topBarLeftToolsCsv ?: TopBarToolIds.DEFAULT_LEFT_CSV).trim()
+        if (raw.isEmpty() || raw == TopBarToolIds.DEFAULT_LEFT_CSV) {
+            return listOf(TopBarToolIds.CLIPBOARD)
+        }
+        if (raw == TopBarToolIds.NONE_LEFT_CSV) {
+            return emptyList()
+        }
+        return raw.split(',')
+            .map { it.trim() }
+            .filter { it in TopBarToolIds.ALLOWED_LEFT_IDS }
+            .distinct()
+            .take(TopBarToolIds.MAX_LEFT_SLOTS)
+    }
+
+    fun isTopBarToolPinned(toolId: String): Boolean {
+        return when (toolId) {
+            TopBarToolIds.WRITE -> topBarShowWritePill
+            else -> toolId in resolvedTopBarLeftTools()
+        }
+    }
+
+    fun withToggledTopBarTool(toolId: String): AppSettings {
+        return when (toolId) {
+            TopBarToolIds.WRITE -> copy(topBarShowWritePill = !topBarShowWritePill)
+            in TopBarToolIds.ALLOWED_LEFT_IDS -> {
+                val curr = resolvedTopBarLeftTools()
+                val next = if (toolId in curr) {
+                    curr.filterNot { it == toolId }
+                } else if (curr.size < TopBarToolIds.MAX_LEFT_SLOTS) {
+                    curr + toolId
+                } else {
+                    curr
+                }
+                val encoded = when {
+                    next == listOf(TopBarToolIds.CLIPBOARD) -> TopBarToolIds.DEFAULT_LEFT_CSV
+                    next.isEmpty() -> TopBarToolIds.NONE_LEFT_CSV
+                    else -> next.joinToString(",")
+                }
+                copy(topBarLeftToolsCsv = encoded)
+            }
+            else -> this
+        }
+    }
+
+    fun withResetTopBarCustomization(): AppSettings = copy(
+        topBarLeftToolsCsv = TopBarToolIds.DEFAULT_LEFT_CSV,
+        topBarShowWritePill = true
+    )
+    /**
+     * Resolves effective continuous portrait key-area height scale (`0.85f..1.25f`).
+     * When [keyboardHeightScale] `< 0f` (or non-positive / non-finite), falls back cleanly to
+     * [com.typefree.ime.ime.KeyboardMetrics.scaleForLevel] for full legacy compatibility.
+     */
+    fun resolvedHeightScale(): Float {
+        return if (keyboardHeightScale.isFinite() && keyboardHeightScale > 0f) {
+            com.typefree.ime.ime.KeyboardMetrics.clampHeightScale(keyboardHeightScale)
+        } else {
+            com.typefree.ime.ime.KeyboardMetrics.scaleForLevel(keyboardHeightLevel)
+        }
+    }
+
+    /**
+     * Resolves effective portrait bottom cushion (`0..64` dp).
      * When [keyboardBottomLiftDp] `< 0`, smoothly migrates from legacy [keyboardHeightMode] + [keyboardLiftLevel].
      */
     fun resolvedBottomLiftDp(): Int {
+        val maxLift = com.typefree.ime.ime.KeyboardMetrics.MAX_BOTTOM_LIFT_DP
         return if (keyboardBottomLiftDp >= 0) {
-            keyboardBottomLiftDp.coerceIn(0, 56)
+            keyboardBottomLiftDp.coerceIn(0, maxLift)
         } else {
             val legacyDp = if (keyboardHeightMode == KeyboardHeightMode.LIFT) {
                 keyboardLiftLevel.coerceIn(0, 4) * 8
             } else {
                 0
             }
-            legacyDp.coerceIn(0, 56)
+            legacyDp.coerceIn(0, maxLift)
         }
     }
 }

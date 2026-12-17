@@ -37,7 +37,7 @@ class KeyboardMetricsAndAutofillCoreTest {
 
     @Test
     fun `legacy fromLevel preserves exact v3_9_0 pixel heights and stretch vs lift behavior`() {
-        val expectedStretch4Row = listOf(227, 239, 252, 267, 281)
+        val expectedStretch4Row = listOf(227, 239, 252, 269, 281)
         KeyboardMetrics.ALL_LEVELS.forEachIndexed { idx, level ->
             val m = KeyboardMetrics.fromLevel(
                 level = level,
@@ -106,10 +106,10 @@ class KeyboardMetricsAndAutofillCoreTest {
         )
         assertEquals(comfortPlusLift, viaFromLevel)
 
-        // Compact (-2 -> 0.88x -> 185.dp) + max 56dp bottom cushion -> 42 + 185 + 56 = 283.dp
+        // Compact (-2 -> 0.88x -> 185.dp) + max 64dp bottom cushion -> 42 + 185 + 64 = 291.dp
         val compactMaxLift = KeyboardMetrics.resolve(
             level = -2,
-            bottomLiftDp = 99, // Clamps to 56dp
+            bottomLiftDp = 99, // Clamps to 64dp
             isLandscape = false,
             showNumberRow = false
         )
@@ -117,8 +117,8 @@ class KeyboardMetricsAndAutofillCoreTest {
         assertEquals(0.88f, compactMaxLift.elementScale, 0.0001f)
         assertEquals(0.94f, compactMaxLift.keyFontScale, 0.0001f)
         assertEquals(185.dp, compactMaxLift.keyAreaHeight)
-        assertEquals(56.dp, compactMaxLift.liftHeight)
-        assertEquals(283.dp, compactMaxLift.frameHeight)
+        assertEquals(64.dp, compactMaxLift.liftHeight)
+        assertEquals(291.dp, compactMaxLift.frameHeight)
 
         // Negative bottomLiftDp clamps to 0.dp
         val clampedZeroLift = KeyboardMetrics.resolve(level = 0, bottomLiftDp = -12)
@@ -215,19 +215,25 @@ class KeyboardMetricsAndAutofillCoreTest {
     @Test
     fun `AppSettings defaults, legacy lift migration, AppRepository hydration, and backup round-trip`() {
         val defaults = AppSettings()
-        assertEquals(-1, defaults.keyboardBottomLiftDp)
-        assertEquals(0, defaults.resolvedBottomLiftDp())
+        assertEquals(KeyboardMetrics.DEFAULT_LEVEL, defaults.keyboardHeightLevel)
+        assertEquals(KeyboardMetrics.DEFAULT_BOTTOM_LIFT_DP, defaults.keyboardBottomLiftDp)
+        assertEquals(36, defaults.resolvedBottomLiftDp())
         assertEquals(CandidateFontScale.STANDARD, defaults.candidateFontScale)
         assertEquals(OneHandedMode.OFF, defaults.oneHandedMode)
         assertFalse(defaults.t9LeftHandedMirror)
         assertEquals(SpaceLongPressAction.VOICE_HOLD, defaults.spaceLongPressAction)
-        assertEquals(252.dp, KeyboardMetrics.fromSettings(defaults).frameHeight)
+        val defaultMetrics = KeyboardMetrics.fromSettings(defaults)
+        assertEquals(1.08f, defaultMetrics.scale, 0.0001f)
+        assertEquals(227.dp, defaultMetrics.keyAreaHeight)
+        assertEquals(36.dp, defaultMetrics.liftHeight)
+        assertEquals(305.dp, defaultMetrics.frameHeight)
 
         // Pure helper migration from legacy LIFT levels 0..4 -> 0/8/16/24/32dp
         for (lvl in 0..4) {
             val legacyLift = AppSettings(
                 keyboardHeightMode = KeyboardHeightMode.LIFT,
-                keyboardLiftLevel = lvl
+                keyboardLiftLevel = lvl,
+                keyboardBottomLiftDp = -1
             )
             assertEquals(lvl * 8, legacyLift.resolvedBottomLiftDp())
             assertEquals(
@@ -239,7 +245,8 @@ class KeyboardMetricsAndAutofillCoreTest {
         val legacyStretch = AppSettings(
             keyboardHeightMode = KeyboardHeightMode.STRETCH,
             keyboardHeightLevel = 2,
-            keyboardLiftLevel = 3
+            keyboardLiftLevel = 3,
+            keyboardBottomLiftDp = -1
         )
         assertEquals(0, legacyStretch.resolvedBottomLiftDp())
         val migratedStretch = AppRepository.migrateSettingsToV391DecoupledLift(legacyStretch)
@@ -296,8 +303,8 @@ class KeyboardMetricsAndAutofillCoreTest {
         assertEquals(OneHandedMode.LEFT, reloaded.oneHandedMode)
         assertTrue(reloaded.t9LeftHandedMirror)
         assertEquals(SpaceLongPressAction.TOGGLE_LANGUAGE, reloaded.spaceLongPressAction)
-        // 46 (LARGE chrome) + 225 (1.07x 4-row) + 44 (lift) = 315.dp
-        assertEquals(315.dp, KeyboardMetrics.fromSettings(reloaded).frameHeight)
+        // 46 (LARGE chrome) + 227 (1.08x 4-row) + 44 (lift) = 317.dp
+        assertEquals(317.dp, KeyboardMetrics.fromSettings(reloaded).frameHeight)
 
         // ApiConfigBackupHelper round-trip and legacy backup migration
         val exportedJson = ApiConfigBackupHelper.exportSettingsJson(reloaded, includeSecrets = false)
@@ -438,10 +445,20 @@ class KeyboardMetricsAndAutofillCoreTest {
             systemFontScale = 1.0f
         )
         assertEquals(1.0f, mi15.widthScale, 0.0001f)
-        assertEquals(210.dp, mi15.keyAreaHeight)
-        assertEquals(252.dp, mi15.frameHeight)
+        assertEquals(227.dp, mi15.keyAreaHeight)
+        assertEquals(36.dp, mi15.liftHeight)
+        assertEquals(305.dp, mi15.frameHeight)
         assertEquals(15.5f, mi15.candidateFontSizeSp, 0.001f)
         assertEquals(13.5f, mi15.preeditFontSizeSp, 0.001f)
+
+        val mi15Baseline = KeyboardMetrics.resolve(
+            level = 0,
+            bottomLiftDp = 0,
+            screenWidthDp = 375,
+            systemFontScale = 1.0f
+        )
+        assertEquals(210.dp, mi15Baseline.keyAreaHeight)
+        assertEquals(252.dp, mi15Baseline.frameHeight)
 
         val k70 = KeyboardMetrics.resolve(
             screenWidthDp = 432,
@@ -470,29 +487,70 @@ class KeyboardMetricsAndAutofillCoreTest {
 
     @Test
     fun `ToolPanelAdjustHelper formats delta-only compact subtitles across all 90 combinations without truncation`() {
+        assertTrue(
+            com.typefree.ime.ime.ToolPanelAdjustHelper.isAllDefault(
+                KeyboardMetrics.DEFAULT_LEVEL,
+                KeyboardMetrics.DEFAULT_BOTTOM_LIFT_DP,
+                CandidateFontScale.STANDARD
+            )
+        )
+        assertFalse(
+            com.typefree.ime.ime.ToolPanelAdjustHelper.isAllDefault(
+                0,
+                0,
+                CandidateFontScale.STANDARD
+            )
+        )
         assertEquals(
             "默认",
             com.typefree.ime.ime.ToolPanelAdjustHelper.formatCompactSubtitle(
-                0,
+                1,
+                36,
+                CandidateFontScale.STANDARD,
+                com.typefree.ime.i18n.AppLang.ZH_CN
+            )
+        )
+        assertEquals(
+            "无垫高",
+            com.typefree.ime.ime.ToolPanelAdjustHelper.formatCompactSubtitle(
+                1,
                 0,
                 CandidateFontScale.STANDARD,
                 com.typefree.ime.i18n.AppLang.ZH_CN
             )
         )
         assertEquals(
+            "No Lift",
+            com.typefree.ime.ime.ToolPanelAdjustHelper.formatCompactSubtitle(
+                1,
+                0,
+                CandidateFontScale.STANDARD,
+                com.typefree.ime.i18n.AppLang.EN
+            )
+        )
+        assertEquals(
             "垫高 56dp",
             com.typefree.ime.ime.ToolPanelAdjustHelper.formatCompactSubtitle(
-                0,
+                1,
                 56,
                 CandidateFontScale.STANDARD,
                 com.typefree.ime.i18n.AppLang.ZH_CN
             )
         )
         assertEquals(
-            "偏高 +24 大",
+            "舒适 +24 大",
             com.typefree.ime.ime.ToolPanelAdjustHelper.formatCompactSubtitle(
-                1,
+                2,
                 24,
+                CandidateFontScale.LARGE,
+                com.typefree.ime.i18n.AppLang.ZH_CN
+            )
+        )
+        assertEquals(
+            "标准 0dp 大",
+            com.typefree.ime.ime.ToolPanelAdjustHelper.formatCompactSubtitle(
+                0,
+                0,
                 CandidateFontScale.LARGE,
                 com.typefree.ime.i18n.AppLang.ZH_CN
             )
@@ -794,5 +852,241 @@ class KeyboardMetricsAndAutofillCoreTest {
         assertTrue(controller.onSuggestionInflated(sid2, unpinnedVaultDesc, widthPx = 600, heightPx = 87))
         assertEquals(listOf(2), controller.state.value.regularChips.map { it.descriptor.index })
         assertTrue(controller.state.value.pinnedActionChips.isEmpty())
+    }
+
+    @Test
+    fun `inline resize continuous heightScale clamping, legacy fallback, Gson missing-field guard, and backup round-trip`() {
+        // 1. Boundary clamping & 0.01f quantization + non-finite fallback
+        assertEquals(0.85f, KeyboardMetrics.clampHeightScale(0.40f), 0.0001f)
+        assertEquals(1.25f, KeyboardMetrics.clampHeightScale(1.90f), 0.0001f)
+        assertEquals(1.03f, KeyboardMetrics.clampHeightScale(1.034f), 0.0001f)
+        assertEquals(KeyboardMetrics.DEFAULT_HEIGHT_SCALE, KeyboardMetrics.clampHeightScale(Float.NaN), 0.0001f)
+        assertEquals(KeyboardMetrics.DEFAULT_HEIGHT_SCALE, KeyboardMetrics.clampHeightScale(Float.POSITIVE_INFINITY), 0.0001f)
+
+        // 2. Legacy fallback when keyboardHeightScale < 0f
+        for (lvl in KeyboardMetrics.ALL_LEVELS) {
+            val legacy = AppSettings(keyboardHeightLevel = lvl, keyboardHeightScale = -1f)
+            assertEquals(KeyboardMetrics.scaleForLevel(lvl), legacy.resolvedHeightScale(), 0.0001f)
+        }
+        val explicit = AppSettings(keyboardHeightLevel = 0, keyboardHeightScale = 1.19f)
+        assertEquals(1.19f, explicit.resolvedHeightScale(), 0.0001f)
+        assertEquals(1.19f, KeyboardMetrics.fromSettings(explicit).scale, 0.0001f)
+
+        // 3. Gson missing-field guard: legacy JSON without `keyboardHeightScale` MUST hydrate to -1f (never 0f)
+        val publicStore = InMemoryKeyValueStore()
+        val secretStore = InMemoryKeyValueStore()
+        val cipher = JvmAesGcmCipher()
+        publicStore.putBoolean(AppRepository.KEY_MIGRATED_V340_COMPACT_4ROW_AND_LIFT, true)
+        publicStore.putString(
+            AppRepository.KEY_SETTINGS,
+            """{"keyboardHeightLevel": 2, "keyboardBottomLiftDp": 60}"""
+        )
+        val repo = AppRepository(
+            appContext = null,
+            publicStore = publicStore,
+            secretVault = SecretVault(secretStore, cipher)
+        )
+        val hydrated = repo.settings.value
+        assertEquals(-1f, hydrated.keyboardHeightScale, 0.0001f)
+        assertEquals(1.14f, hydrated.resolvedHeightScale(), 0.0001f)
+        assertEquals(60, hydrated.resolvedBottomLiftDp())
+
+        // Persist continuous scale + 64dp lift and reload
+        repo.updateSettings {
+            it.copy(
+                keyboardHeightScale = 1.21f,
+                keyboardHeightLevel = KeyboardMetrics.nearestLevelForScale(1.21f),
+                keyboardBottomLiftDp = 64
+            )
+        }
+        val reloaded = AppRepository(
+            appContext = null,
+            publicStore = publicStore,
+            secretVault = SecretVault(secretStore, cipher)
+        ).settings.value
+        assertEquals(1.21f, reloaded.keyboardHeightScale, 0.0001f)
+        assertEquals(64, reloaded.keyboardBottomLiftDp)
+
+        // 4. ApiConfigBackupHelper round-trip & legacy backup import resetting keyboardHeightScale to -1f
+        val exported = ApiConfigBackupHelper.exportSettingsJson(reloaded, includeSecrets = false)
+        val imported = ApiConfigBackupHelper.parseAndMergeConfigJson(exported, AppSettings()).getOrThrow()
+        assertEquals(1.21f, imported.keyboardHeightScale, 0.0001f)
+        assertEquals(64, imported.keyboardBottomLiftDp)
+
+        val legacyBackup = ApiConfigBackupHelper.parseAndMergeConfigJson(
+            """{"keyboardHeightLevel": -1}""",
+            reloaded
+        ).getOrThrow()
+        assertEquals(-1, legacyBackup.keyboardHeightLevel)
+        assertEquals(-1f, legacyBackup.keyboardHeightScale, 0.0001f)
+        assertEquals(0.94f, legacyBackup.resolvedHeightScale(), 0.0001f)
+    }
+
+    @Test
+    fun `inline resize verticalCellPad and keyFontScale interpolate smoothly while chrome, subFontScale, and landscape stay locked`() {
+        val mMin = KeyboardMetrics.resolve(
+            heightScaleOverride = 0.85f,
+            bottomLiftDp = 36,
+            isLandscape = false,
+            showNumberRow = false,
+            candidateFontScale = CandidateFontScale.STANDARD
+        )
+        val mStd = KeyboardMetrics.resolve(
+            heightScaleOverride = 1.00f,
+            bottomLiftDp = 36,
+            isLandscape = false,
+            showNumberRow = false,
+            candidateFontScale = CandidateFontScale.STANDARD
+        )
+        val mDef = KeyboardMetrics.resolve(
+            heightScaleOverride = 1.08f,
+            bottomLiftDp = 36,
+            isLandscape = false,
+            showNumberRow = false,
+            candidateFontScale = CandidateFontScale.STANDARD
+        )
+        val mMax = KeyboardMetrics.resolve(
+            heightScaleOverride = 1.25f,
+            bottomLiftDp = 36,
+            isLandscape = false,
+            showNumberRow = false,
+            candidateFontScale = CandidateFontScale.STANDARD
+        )
+
+        // 1. keyRowVerticalPad smoothly interpolates 3.0dp .. 4.2dp (~3.3dp at 1.00f)
+        assertEquals(3.0f, mMin.keyRowVerticalPad.value, 0.01f)
+        assertTrue(mStd.keyRowVerticalPad.value in 3.2f..3.4f)
+        assertTrue(mDef.keyRowVerticalPad.value > mStd.keyRowVerticalPad.value)
+        assertEquals(4.2f, mMax.keyRowVerticalPad.value, 0.01f)
+
+        // 2. keyFontScale half-amplitude continuous curve (0.93f .. 1.12f)
+        assertEquals(0.93f, mMin.keyFontScale, 0.005f)
+        assertEquals(1.00f, mStd.keyFontScale, 0.001f)
+        assertEquals(1.04f, mDef.keyFontScale, 0.001f)
+        assertEquals(1.12f, mMax.keyFontScale, 0.005f)
+
+        // 3. Locked invariants across height drags: topBarHeight, fixedChromeDp, candidateFontSizeSp,
+        //    topBarActionButtonSize, subFontScale, liftHeight, and elementScale <= 1.0f
+        for (m in listOf(mMin, mStd, mDef, mMax)) {
+            assertEquals(34.dp, m.topBarHeight)
+            assertEquals(42, m.fixedChromeDp)
+            assertEquals(15.5f, m.candidateFontSizeSp, 0.001f)
+            assertEquals(28.dp, m.topBarActionButtonSize)
+            assertEquals(1.00f, m.subFontScale, 0.0001f)
+            assertEquals(36.dp, m.liftHeight)
+            assertTrue(m.elementScale <= 1.0f)
+        }
+        assertEquals(0.85f, mMin.elementScale, 0.0001f)
+        assertEquals(1.00f, mMax.elementScale, 0.0001f)
+
+        // 4. Bottom-edge lift drag (0..64dp) ONLY translates liftHeight & frameHeight; key area, row pad, font, topBar stay 100% unchanged
+        val lift0 = KeyboardMetrics.resolve(heightScaleOverride = 1.08f, bottomLiftDp = 0)
+        val lift64 = KeyboardMetrics.resolve(heightScaleOverride = 1.08f, bottomLiftDp = 64)
+        assertEquals(lift0.keyAreaHeight, lift64.keyAreaHeight)
+        assertEquals(lift0.keyRowVerticalPad, lift64.keyRowVerticalPad)
+        assertEquals(lift0.keyFontScale, lift64.keyFontScale, 0.0001f)
+        assertEquals(lift0.subFontScale, lift64.subFontScale, 0.0001f)
+        assertEquals(lift0.topBarHeight, lift64.topBarHeight)
+        assertEquals(0.dp, lift0.liftHeight)
+        assertEquals(64.dp, lift64.liftHeight)
+        assertEquals(64.dp, lift64.frameHeight - lift0.frameHeight)
+
+        // 5. Compact landscape immunity: ignores continuous heightScaleOverride and bottomLiftDp
+        val compactLand = KeyboardMetrics.resolve(
+            heightScaleOverride = 1.25f,
+            bottomLiftDp = 64,
+            isLandscape = true,
+            screenHeightDp = 412
+        )
+        assertEquals(0.88f * 0.80f, compactLand.scale, 0.0001f)
+        assertEquals(0.dp, compactLand.liftHeight)
+        assertEquals(KeyboardMetrics.KEY_FONT_SCALE_LANDSCAPE, compactLand.keyFontScale, 0.0001f)
+        assertEquals(3.0.dp, compactLand.keyRowVerticalPad)
+    }
+
+    @Test
+    fun `inline resize stage height screen cap, unified contentTopInsets, drag math, subtitle, and reset default`() {
+        // 1. Fixed stage height capped strictly <= (screenHeightDp * 0.56f).roundToInt()
+        val shortScreenStage = KeyboardMetrics.maxInlineResizeStageHeightDp(
+            isLandscape = false,
+            showNumberRow = true,
+            candidateFontScale = CandidateFontScale.EXTRA_LARGE,
+            screenWidthDp = 375,
+            screenHeightDp = 640
+        )
+        assertTrue(
+            "Stage height $shortScreenStage must be <= 56% of 640dp (358dp)",
+            shortScreenStage <= (640 * 0.56f).toInt() + 1
+        )
+        assertEquals(358, shortScreenStage)
+
+        val tallScreenStage = KeyboardMetrics.maxInlineResizeStageHeightDp(
+            isLandscape = false,
+            showNumberRow = false,
+            candidateFontScale = CandidateFontScale.STANDARD,
+            screenWidthDp = 375,
+            screenHeightDp = 900
+        )
+        // 42 chrome + round(210 * 1.25 = 263) + 64 lift + 48 headroom = 417dp <= 504dp (56% of 900)
+        assertEquals(417, tallScreenStage)
+
+        // 2. Unified contentTopInsets (no double-counting of 28dp overhang)
+        val contentTop = KeyboardMetrics.computeInlineResizeContentTopInset(
+            baseContentTopInsets = 1100,
+            stageHeightPx = 1215,
+            entryFrameHeightPx = 915,
+            decorHeight = 2400
+        )
+        assertEquals(1400, contentTop) // 1100 + (1215 - 915)
+
+        // 3. InlineResizeMath 1:1 drag math & detent haptics
+        val draggedUpScale = com.typefree.ime.ime.InlineResizeMath.computeDraggedHeightScale(
+            startScale = 1.00f,
+            totalDeltaYPx = -63f, // -21dp at 3x -> +0.10 scale on 210dp base
+            density = 3f,
+            effectiveBaseKeyAreaDp = 210f
+        )
+        assertEquals(1.10f, draggedUpScale, 0.0001f)
+        val draggedUpLift = com.typefree.ime.ime.InlineResizeMath.computeDraggedBottomLiftDp(
+            startLiftDp = 36,
+            totalDeltaYPx = -60f, // -20dp at 3x -> +20dp lift = 56dp
+            density = 3f
+        )
+        assertEquals(56, draggedUpLift)
+
+        // Detent haptic triggers when crossing default 1.08f / 36dp or hitting bounds
+        assertTrue(com.typefree.ime.ime.InlineResizeMath.shouldTriggerDetentHaptic(1.07f, 1.08f, 36, 36))
+        assertTrue(com.typefree.ime.ime.InlineResizeMath.shouldTriggerDetentHaptic(0.86f, 0.85f, 36, 36))
+        assertTrue(com.typefree.ime.ime.InlineResizeMath.shouldTriggerDetentHaptic(1.24f, 1.25f, 36, 36))
+        assertTrue(com.typefree.ime.ime.InlineResizeMath.shouldTriggerDetentHaptic(1.08f, 1.08f, 35, 36))
+        assertTrue(com.typefree.ime.ime.InlineResizeMath.shouldTriggerDetentHaptic(1.08f, 1.08f, 1, 0))
+        assertTrue(com.typefree.ime.ime.InlineResizeMath.shouldTriggerDetentHaptic(1.08f, 1.08f, 63, 64))
+        assertFalse(com.typefree.ime.ime.InlineResizeMath.shouldTriggerDetentHaptic(1.02f, 1.03f, 20, 21))
+
+        // 4. ToolPanelAdjustHelper continuous percentage subtitle & reset default (108% + 36dp)
+        assertEquals(
+            "103%",
+            com.typefree.ime.ime.ToolPanelAdjustHelper.formatCompactSubtitle(
+                heightLevel = 0,
+                bottomLiftDp = 36,
+                fontScale = CandidateFontScale.STANDARD,
+                lang = com.typefree.ime.i18n.AppLang.ZH_CN,
+                heightScale = 1.03f
+            )
+        )
+        assertTrue(
+            com.typefree.ime.ime.ToolPanelAdjustHelper.isAllDefault(
+                heightLevel = 1,
+                bottomLiftDp = 36,
+                fontScale = CandidateFontScale.STANDARD,
+                heightScale = 1.08f
+            )
+        )
+        val reset = com.typefree.ime.ui.screens.KeyboardStudioV391Helper.resetHeightAndBottomLift(
+            AppSettings(keyboardHeightScale = 1.22f, keyboardHeightLevel = 2, keyboardBottomLiftDp = 64)
+        )
+        assertEquals(-1f, reset.keyboardHeightScale, 0.0001f)
+        assertEquals(1.08f, reset.resolvedHeightScale(), 0.0001f)
+        assertEquals(36, reset.resolvedBottomLiftDp())
     }
 }

@@ -197,6 +197,18 @@ class AppRepository(
             } else {
                 0
             }
+            // Guard against Gson deserializing missing Float fields to 0f:
+            // absent or non-positive values MUST fall back to -1f so legacy keyboardHeightLevel applies.
+            val resolvedKeyboardHeightScale = if (raw.contains("\"keyboardHeightScale\"")) {
+                val rawScale = parsed.keyboardHeightScale
+                if (rawScale.isFinite() && rawScale > 0f) {
+                    com.typefree.ime.ime.KeyboardMetrics.clampHeightScale(rawScale)
+                } else {
+                    -1f
+                }
+            } else {
+                -1f
+            }
             val rawKeyboardHeightMode: KeyboardHeightMode =
                 if (raw.contains("\"keyboardHeightMode\"")) {
                     @Suppress("USELESS_ELVIS")
@@ -313,6 +325,11 @@ class AppRepository(
                 parsed.fixedCandidateOrder
             } else {
                 null
+            }
+            val resolvedPinyinTypoCorrectionEnabled = if (raw.contains("\"pinyinTypoCorrectionEnabled\"")) {
+                parsed.pinyinTypoCorrectionEnabled
+            } else {
+                true
             }
             val resolvedEnglishPrefixVetoEnabled = if (raw.contains("\"englishPrefixVetoEnabled\"")) {
                 parsed.englishPrefixVetoEnabled
@@ -529,6 +546,7 @@ class AppRepository(
                 whisperModeEnabled = resolvedWhisperMode,
                 equalEqualAskAiEnabled = resolvedEqualAskAi,
                 keyboardHeightLevel = resolvedKeyboardHeightLevel,
+                keyboardHeightScale = resolvedKeyboardHeightScale,
                 keyboardHeightMode = resolvedKeyboardHeightMode,
                 keyboardLiftLevel = resolvedKeyboardLiftLevel,
                 keyboardBottomLiftDp = resolvedKeyboardBottomLiftDp,
@@ -557,6 +575,9 @@ class AppRepository(
                 liveWriteToEditor = resolvedLiveWriteToEditor,
                 inputScheme = resolvedInputScheme,
                 doublePinyinLayout = parsed.doublePinyinLayout ?: DoublePinyinLayout.FLYPY,
+                fuzzyPinyinConfig = (parsed.fuzzyPinyinConfig ?: FuzzyPinyinConfig()).normalized(),
+                pinyinTypoCorrectionEnabled = resolvedPinyinTypoCorrectionEnabled,
+                pinyinTypoDisabledRuleIds = parsed.safePinyinTypoDisabledRuleIds(),
                 fixedCandidateOrder = resolvedFixedCandidateOrder,
                 englishPrefixVetoEnabled = resolvedEnglishPrefixVetoEnabled,
                 codetableAutoEncodeEnabled = resolvedCodetableAutoEncodeEnabled,
@@ -594,7 +615,14 @@ class AppRepository(
                 appRules = parsed.appRules ?: DefaultPresets.defaultAppRules(),
                 dictionary = safeDict,
                 clipboardHidePinnedInAll = if (raw.contains("\"clipboardHidePinnedInAll\"")) parsed.clipboardHidePinnedInAll else false,
-                clipboardBottomSymbols = if (raw.contains("\"clipboardBottomSymbols\"")) parsed.resolvedClipboardBottomSymbols() else null
+                clipboardBottomSymbols = if (raw.contains("\"clipboardBottomSymbols\"")) parsed.resolvedClipboardBottomSymbols() else null,
+                inlinePreeditEnabled = if (raw.contains("\"inlinePreeditEnabled\"")) parsed.inlinePreeditEnabled else false,
+                qwertySpaceLeftCnSymbol = (parsed.qwertySpaceLeftCnSymbol ?: "").trim().take(4),
+                qwertySpaceLeftEnSymbol = (parsed.qwertySpaceLeftEnSymbol ?: "").trim().take(4),
+                qwertySpaceRightCnSymbol = (parsed.qwertySpaceRightCnSymbol ?: "").trim().take(4),
+                qwertySpaceRightEnSymbol = (parsed.qwertySpaceRightEnSymbol ?: "").trim().take(4),
+                topBarLeftToolsCsv = (parsed.topBarLeftToolsCsv ?: TopBarToolIds.DEFAULT_LEFT_CSV).trim().ifBlank { TopBarToolIds.DEFAULT_LEFT_CSV },
+                topBarShowWritePill = if (raw.contains("\"topBarShowWritePill\"")) parsed.topBarShowWritePill else true
             )
             val hydrated = secretVault.hydrateSettingsWithSecrets(preliminary)
             if (SecretVault.containsPlaintextSecrets(preliminary) || !migratedV340CompactLift || !migratedXiaoheScheme) {
@@ -1344,15 +1372,16 @@ class AppRepository(
             heightMode: KeyboardHeightMode,
             liftLevel: Int
         ): Int {
+            val maxLift = com.typefree.ime.ime.KeyboardMetrics.MAX_BOTTOM_LIFT_DP
             return if (rawBottomLiftDp >= 0) {
-                rawBottomLiftDp.coerceIn(0, 56)
+                rawBottomLiftDp.coerceIn(0, maxLift)
             } else {
                 val legacyDp = if (heightMode == KeyboardHeightMode.LIFT) {
                     liftLevel.coerceIn(0, 4) * 8
                 } else {
                     0
                 }
-                legacyDp.coerceIn(0, 56)
+                legacyDp.coerceIn(0, maxLift)
             }
         }
 

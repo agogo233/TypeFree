@@ -9,6 +9,8 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,7 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.PlatformTextStyle
@@ -71,10 +76,12 @@ import com.typefree.ime.ime.expression.SymbolItem
 import com.typefree.ime.ui.components.TypeFreeIcons
 import com.typefree.ime.ui.theme.LocalTypeFreeKeyboardPalette
 import com.typefree.ime.ui.theme.TypeFreeEmerald
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Compact host adapter keeping `KeyboardScreen.kt` strictly under the 650-line architecture guard.
@@ -133,12 +140,31 @@ fun ExpressionSymbolPanel(
     val feedback = LocalKeyFeedbackTrigger.current
     val view = LocalView.current
 
-    var activeEmojiCat by remember { mutableStateOf(EmojiCategory.SMILEYS) }
+    if (activeTab == ExpressionTab.SYMBOL) {
+        StandaloneSymbolPanel(
+            onCommitSymbol = onCommitSymbol,
+            onBackspace = onBackspace,
+            onClose = onClose
+        )
+        return
+    }
+
+    var activeEmojiCat by remember { mutableStateOf(EmojiCategory.RECENT) }
     var activeKaomojiCat by remember { mutableStateOf(KaomojiCategory.HAPPY) }
-    var activeSymbolCat by remember { mutableStateOf(SymbolCategory.COMMON_CN) }
     var isSearchStripOpen by remember { mutableStateOf(false) }
     var activeSearchQuery by remember { mutableStateOf("") }
     var skinTonePopupItem by remember { mutableStateOf<EmojiItem?>(null) }
+    var emojiCatalogReady by remember { mutableStateOf(ExpressionCatalog.isEmojiCatalogLoaded()) }
+    val expressionOnlyTabs = remember { listOf(ExpressionTab.EMOJI, ExpressionTab.KAOMOJI) }
+
+    LaunchedEffect(activeTab) {
+        if (activeTab == ExpressionTab.EMOJI && !emojiCatalogReady) {
+            withContext(Dispatchers.IO) {
+                ExpressionCatalog.preloadEmojiCatalog()
+            }
+            emojiCatalogReady = true
+        }
+    }
 
     val glyphSupportCache = remember { HashMap<String, Boolean>(256) }
     val glyphPaint = remember { Paint() }
@@ -150,15 +176,25 @@ fun ExpressionSymbolPanel(
         }
     }
 
-    val visibleEmojis = remember(activeEmojiCat, activeSearchQuery, recentEmojis) {
-        val raw = if (activeSearchQuery.isNotBlank()) {
-            ExpressionCatalog.searchEmojis(activeSearchQuery)
-        } else if (activeEmojiCat == EmojiCategory.RECENT) {
-            ExpressionCatalog.resolveRecentEmojis(recentEmojis)
+    val visibleEmojis = remember(
+        activeTab,
+        activeEmojiCat,
+        activeSearchQuery,
+        recentEmojis,
+        emojiCatalogReady
+    ) {
+        if (activeTab != ExpressionTab.EMOJI || !emojiCatalogReady) {
+            emptyList()
         } else {
-            ExpressionCatalog.EMOJIS_BY_CATEGORY[activeEmojiCat].orEmpty()
+            val raw = if (activeSearchQuery.isNotBlank()) {
+                ExpressionCatalog.searchEmojis(activeSearchQuery)
+            } else if (activeEmojiCat == EmojiCategory.RECENT) {
+                ExpressionCatalog.resolveRecentEmojis(recentEmojis)
+            } else {
+                ExpressionCatalog.EMOJIS_BY_CATEGORY[activeEmojiCat].orEmpty()
+            }
+            ExpressionCatalog.filterSupportedEmojis(raw, isGlyphSupported)
         }
-        ExpressionCatalog.filterSupportedEmojis(raw, isGlyphSupported)
     }
 
     Column(
@@ -173,7 +209,7 @@ fun ExpressionSymbolPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // 3 Main Tabs: Emoji | 颜文字 | 符号
+            // 2 Main Tabs: Emoji | 颜文字 (Symbols live in dedicated StandaloneSymbolPanel)
             Row(
                 modifier = Modifier
                     .height(30.dp)
@@ -184,7 +220,7 @@ fun ExpressionSymbolPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                ExpressionTab.entries.forEach { tab ->
+                expressionOnlyTabs.forEach { tab ->
                     val selected = activeTab == tab
                     Box(
                         modifier = Modifier
@@ -200,7 +236,7 @@ fun ExpressionSymbolPanel(
                                 }
                                 onSelectTab(tab)
                             }
-                            .padding(horizontal = 10.dp),
+                            .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -355,7 +391,18 @@ fun ExpressionSymbolPanel(
                             items = visibleEmojis,
                             key = { "${activeEmojiCat.name}_${activeSearchQuery}_${it.glyph}" }
                         ) { item ->
-                            val displayGlyph = ExpressionCatalog.resolveDisplayGlyph(item, skinTonePrefs)
+                            val baseGlyph = ExpressionCatalog.resolveBaseGlyph(item.glyph) ?: item.glyph
+                            val hasSavedVariant =
+                                item.glyph != baseGlyph || skinTonePrefs.containsKey(baseGlyph)
+                            val displayGlyph = if (hasSavedVariant) {
+                                ExpressionCatalog.resolveDisplayGlyph(
+                                    item = item,
+                                    skinTonePrefs = skinTonePrefs,
+                                    isGlyphSupported = isGlyphSupported
+                                )
+                            } else {
+                                item.glyph
+                            }
                             val hasSkins = item.skinVariants.isNotEmpty()
                             Box(
                                 modifier = Modifier
@@ -370,7 +417,7 @@ fun ExpressionSymbolPanel(
                                                 KeySoundType.STANDARD,
                                                 true
                                             )
-                                            onCommitEmoji(displayGlyph, if (hasSkins) item.glyph else null)
+                                            onCommitEmoji(displayGlyph, if (hasSkins) baseGlyph else null)
                                         },
                                         onLongClick = if (hasSkins) {
                                             {
@@ -420,11 +467,18 @@ fun ExpressionSymbolPanel(
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(palette.keyPopupBg)
                                 .border(1.dp, palette.keyBorder, RoundedCornerShape(14.dp))
+                                .horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 8.dp, vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            activeSkinItem.skinVariants.forEach { variant ->
+                            val baseGlyph = ExpressionCatalog.resolveBaseGlyph(activeSkinItem.glyph)
+                                ?: activeSkinItem.glyph
+                            val skinOptions = ExpressionCatalog.filterSupportedEmojiVariants(
+                                item = activeSkinItem,
+                                hasGlyph = isGlyphSupported
+                            )
+                            skinOptions.forEach { variant ->
                                 Box(
                                     modifier = Modifier
                                         .size(34.dp)
@@ -437,7 +491,7 @@ fun ExpressionSymbolPanel(
                                                 true
                                             )
                                             skinTonePopupItem = null
-                                            onCommitEmoji(variant, activeSkinItem.glyph)
+                                            onCommitEmoji(variant, baseGlyph)
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -499,66 +553,25 @@ fun ExpressionSymbolPanel(
                     }
                 }
 
-                ExpressionTab.SYMBOL -> {
-                    val symbols = ExpressionCatalog.SYMBOLS_BY_CATEGORY[activeSymbolCat].orEmpty()
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(6),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        items(
-                            items = symbols,
-                            key = { "${activeSymbolCat.name}_${it.display}_${it.commitText}" }
-                        ) { sym ->
-                            Box(
-                                modifier = Modifier
-                                    .height(36.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(palette.keyCapBg)
-                                    .border(0.8.dp, palette.keyBorder, RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        feedback.onTouchFeedback(
-                                            HapticTier.ALPHA_KEY,
-                                            view,
-                                            KeySoundType.STANDARD,
-                                            true
-                                        )
-                                        onCommitSymbol(sym)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = sym.display,
-                                    color = palette.keyTextPrimary,
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-                                )
-                            }
-                        }
-                    }
-                }
+                ExpressionTab.SYMBOL -> Unit
             }
         }
 
-        // 3. Bottom 32.dp Thumb Ergonomic Bar: [ABC] + Category Quick Strip + Repeating [⌫]
+        // 3. Bottom 34.dp Thumb Ergonomic Bar: [返回] + Category Quick Strip + Repeating [⌫]
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(32.dp),
+                .height(34.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .width(48.dp)
+                    .width(54.dp)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(9.dp))
                     .background(palette.keyCapSecondaryBg)
-                    .border(0.8.dp, palette.keyBorder, RoundedCornerShape(8.dp))
+                    .border(0.8.dp, palette.keyBorder, RoundedCornerShape(9.dp))
                     .clickable {
                         feedback.onTouchFeedback(HapticTier.FUNCTION_KEY, view, KeySoundType.STANDARD, true)
                         onClose()
@@ -566,11 +579,12 @@ fun ExpressionSymbolPanel(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "ABC",
+                    text = tr("返回", "ABC", "返回"),
                     color = palette.keyTextPrimary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
+                    maxLines = 1,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
                 )
             }
 
@@ -579,9 +593,9 @@ fun ExpressionSymbolPanel(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(9.dp))
                     .background(palette.keyCapBg)
-                    .border(0.8.dp, palette.keyBorder, RoundedCornerShape(8.dp))
+                    .border(0.8.dp, palette.keyBorder, RoundedCornerShape(9.dp))
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 3.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -655,39 +669,7 @@ fun ExpressionSymbolPanel(
                         }
                     }
 
-                    ExpressionTab.SYMBOL -> {
-                        SymbolCategory.entries.forEach { cat ->
-                            val selected = activeSymbolCat == cat
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxHeight()
-                                    .padding(vertical = 2.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(if (selected) palette.capsuleSelectedBg else Color.Transparent)
-                                    .border(
-                                        width = if (selected) 1.dp else 0.dp,
-                                        color = if (selected) TypeFreeEmerald.copy(alpha = 0.65f) else Color.Transparent,
-                                        shape = RoundedCornerShape(6.dp)
-                                    )
-                                    .clickable {
-                                        feedback.onTouchFeedback(HapticTier.CANDIDATE_TAP, view, KeySoundType.NONE, false)
-                                        activeSymbolCat = cat
-                                    }
-                                    .padding(horizontal = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = ExpressionCatalog.symbolCategoryLabel(cat, appLang),
-                                    color = if (selected) palette.keyTextPrimary else palette.keyTextMuted,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Clip,
-                                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-                                )
-                            }
-                        }
-                    }
+                    ExpressionTab.SYMBOL -> Unit
                 }
             }
 
@@ -698,6 +680,243 @@ fun ExpressionSymbolPanel(
                     .width(46.dp)
                     .fillMaxHeight()
             )
+        }
+    }
+}
+
+/**
+ * Dedicated standalone categorized Symbol Panel (split cleanly from Emoji/Kaomoji):
+ * - Clean top header (`符号` + active category count chip + repeating `[⌫]` + `[✕]`)
+ * - Tactile 6-column keycap grid with subtle emerald indicator dot on auto-centering pairs
+ * - Full bottom thumb row dedicated exclusively to `[返回]` + sleek horizontal Symbol Category rail.
+ */
+@Composable
+private fun StandaloneSymbolPanel(
+    onCommitSymbol: (SymbolItem) -> Unit,
+    onBackspace: () -> Unit,
+    onClose: () -> Unit
+) {
+    val palette = LocalTypeFreeKeyboardPalette.current
+    val metrics = LocalKeyboardMetrics.current
+    val appLang = LocalAppLanguage.current
+    val feedback = LocalKeyFeedbackTrigger.current
+    val view = LocalView.current
+    var activeSymbolCat by remember { mutableStateOf(SymbolCategory.COMMON_CN) }
+    val symbols = ExpressionCatalog.SYMBOLS_BY_CATEGORY[activeSymbolCat].orEmpty()
+    val cellCorner = 8.dp
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        // 1. Clean Top Header Bar (`metrics.topBarHeight`)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(metrics.topBarHeight),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Text(
+                    text = tr("符号", "Symbols", "符號"),
+                    color = palette.keyTextPrimary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.20f else 0.12f))
+                        .border(0.7.dp, TypeFreeEmerald.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "${ExpressionCatalog.symbolCategoryLabel(activeSymbolCat, appLang)} · ${symbols.size}",
+                        color = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ExpressionRepeatingBackspace(
+                    onBackspace = onBackspace,
+                    modifier = Modifier
+                        .width(40.dp)
+                        .height(28.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(palette.capsuleSelectedBg)
+                        .border(1.dp, palette.keyBorder, CircleShape)
+                        .clickable {
+                            feedback.onTouchFeedback(HapticTier.FUNCTION_KEY, view, KeySoundType.STANDARD, true)
+                            onClose()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = TypeFreeIcons.Close,
+                        contentDescription = tr("返回键盘", "Back to Keyboard", "返回鍵盤"),
+                        tint = palette.keyTextPrimary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+
+        // 2. Tactile 6-column Symbol Grid
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(6),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentPadding = PaddingValues(vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            items(
+                items = symbols,
+                key = { "${activeSymbolCat.name}_${it.display}_${it.commitText}" }
+            ) { sym ->
+                val interaction = remember { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
+                val cellShape = RoundedCornerShape(cellCorner)
+                Box(
+                    modifier = Modifier
+                        .height(38.dp)
+                        .graphicsLayer {
+                            val s = if (pressed) 0.94f else 1f
+                            scaleX = s
+                            scaleY = s
+                        }
+                        .clip(cellShape)
+                        .background(if (pressed) palette.capsuleSelectedBg else palette.keyCapBg, cellShape)
+                        .border(
+                            width = 0.8.dp,
+                            color = if (pressed) TypeFreeEmerald.copy(alpha = 0.65f) else palette.keyBorder.copy(alpha = 0.82f),
+                            shape = cellShape
+                        )
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null
+                        ) {
+                            feedback.onTouchFeedback(
+                                HapticTier.ALPHA_KEY,
+                                view,
+                                KeySoundType.STANDARD,
+                                true
+                            )
+                            onCommitSymbol(sym)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = sym.display,
+                        color = palette.keyTextPrimary,
+                        fontSize = if (sym.display.length >= 3) 13.sp else 16.sp,
+                        fontWeight = FontWeight.Normal,
+                        maxLines = 1,
+                        style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                    )
+                    if (sym.isPaired) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 4.dp, end = 4.dp)
+                                .size(3.5.dp)
+                                .clip(CircleShape)
+                                .background(TypeFreeEmerald.copy(alpha = 0.78f))
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Bottom Thumb Row: ONLY [返回] + Sleek Horizontally Scrollable Symbol Category Tabs
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(36.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(62.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.keyCapSecondaryBg)
+                    .border(0.8.dp, palette.keyBorder, RoundedCornerShape(10.dp))
+                    .clickable {
+                        feedback.onTouchFeedback(HapticTier.FUNCTION_KEY, view, KeySoundType.STANDARD, true)
+                        onClose()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = tr("返回", "ABC", "返回"),
+                    color = palette.keyTextPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.capsuleTrackBg)
+                    .border(0.8.dp, palette.keyBorder, RoundedCornerShape(10.dp))
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 3.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                SymbolCategory.entries.forEach { cat ->
+                    val selected = activeSymbolCat == cat
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(7.5.dp))
+                            .background(if (selected) palette.primaryMicSolid else Color.Transparent)
+                            .clickable {
+                                feedback.onTouchFeedback(HapticTier.CANDIDATE_TAP, view, KeySoundType.NONE, false)
+                                activeSymbolCat = cat
+                            }
+                            .padding(horizontal = 11.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = ExpressionCatalog.symbolCategoryLabel(cat, appLang),
+                            color = if (selected) palette.onPrimaryMic else palette.keyTextMuted,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Clip,
+                            style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                        )
+                    }
+                }
+            }
         }
     }
 }

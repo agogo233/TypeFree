@@ -311,9 +311,11 @@ object SchemaInspector {
         tomlOverrideContent: String? = null
     ): SchemaProfile {
         val meta = parseSchemaYaml(schemaYaml)
-        val isSentenceScript = meta.translators.any { it == "script_translator" || it.startsWith("script_translator@") } &&
+        val hasPrimaryScriptTranslator = meta.translators.any { it == "script_translator" }
+        val hasPrimaryTableTranslator = meta.translators.any { it == "table_translator" }
+        val isSentenceScript = !hasPrimaryTableTranslator &&
             meta.enableSentence != false &&
-            meta.translators.none { it == "table_translator" || it.startsWith("table_translator@") }
+            (hasPrimaryScriptTranslator || meta.translators.any { it.startsWith("script_translator@") })
 
         val isPushTopup = !isSentenceScript && isPushTopupPattern(meta)
         val ratio = when {
@@ -418,7 +420,7 @@ object SchemaInspector {
                 allowAutoLearn = true,
                 overlayGuideKey = guideKey,
                 overlayShowAllOnEnter = true,
-                semicolonSelectsSecond = true,
+                semicolonSelectsSecond = !meta.spellerAlphabet.contains(';'),
                 reverseSplitEnabled = false,
                 reverseSplitSuffixOnly = false,
                 fifthKeyTopCommit = false,

@@ -50,8 +50,10 @@ data class KeyboardMetrics(
     val showNumberRow: Boolean = false,
     /** Gently coupled keycap font multiplier (`0.94f..1.08f` * [widthScale] in portrait) avoiding swipe-badge collisions at `-2`. */
     val keyFontScale: Float = KEY_FONT_SCALE_STANDARD,
-    /** Secondary swipe/corner badge font multiplier (tracks [keyFontScale] by default; independently scaled by theme `subFontScale`). */
-    val subFontScale: Float = keyFontScale,
+    /** Secondary swipe/corner badge font multiplier (locked across height drag; tracks [widthScale] and theme `subFontScale`). */
+    val subFontScale: Float = KEY_FONT_SCALE_STANDARD,
+    /** Inter-row vertical cell padding smoothly coupled to [scale] (`3.0.dp .. 4.2.dp` in portrait; `~3.3.dp` at `1.00f`). */
+    val keyRowVerticalPad: Dp = DEFAULT_KEY_ROW_VPAD_DP.dp,
     val candidateFontScale: CandidateFontScale = CandidateFontScale.STANDARD,
     val candidateChipHeight: Dp = 29.dp,
     val candidateFontSizeSp: Float = 15.5f,
@@ -75,10 +77,11 @@ data class KeyboardMetrics(
     companion object {
         const val MIN_LEVEL = -2
         const val MAX_LEVEL = 2
-        const val DEFAULT_LEVEL = 0
+        const val DEFAULT_LEVEL = 1
 
         const val BASELINE_SCREEN_WIDTH_DP = 375
         const val TABLET_WIDTH_CUTOFF_DP = 600
+        const val COMPACT_LANDSCAPE_MAX_HEIGHT_DP = 540
         const val MIN_WIDTH_SCALE = 0.92f
         const val MAX_WIDTH_SCALE = 1.16f
         const val TABLET_MAX_WIDTH_SCALE = 1.12f
@@ -88,15 +91,25 @@ data class KeyboardMetrics(
         const val SCALE_COMPACT = 0.88f
         const val SCALE_LOW = 0.94f
         const val SCALE_STANDARD = 1.00f
-        const val SCALE_HIGH = 1.07f
+        const val SCALE_HIGH = 1.08f
         const val SCALE_COMFORTABLE = 1.14f
+        const val MIN_HEIGHT_SCALE = 0.85f
+        const val MAX_HEIGHT_SCALE = 1.25f
+        const val DEFAULT_HEIGHT_SCALE = SCALE_HIGH
+        const val HEIGHT_SCALE_STEP = 0.01f
         const val LANDSCAPE_FACTOR = 0.80f
+
+        const val MIN_KEY_ROW_VPAD_DP = 3.0f
+        const val DEFAULT_KEY_ROW_VPAD_DP = 3.3f
+        const val MAX_KEY_ROW_VPAD_DP = 4.2f
 
         const val KEY_FONT_SCALE_COMPACT = 0.94f
         const val KEY_FONT_SCALE_LOW = 0.97f
         const val KEY_FONT_SCALE_STANDARD = 1.00f
         const val KEY_FONT_SCALE_HIGH = 1.04f
         const val KEY_FONT_SCALE_COMFORTABLE = 1.08f
+        const val KEY_FONT_SCALE_MIN = 0.93f
+        const val KEY_FONT_SCALE_MAX = 1.12f
         const val KEY_FONT_SCALE_LANDSCAPE = 0.90f
 
         private const val BASE_KEY_AREA_4ROW_DP = 210f
@@ -108,9 +121,13 @@ data class KeyboardMetrics(
         /** Transparent floating preedit capsule overhang above the 1.dp keyboard divider (`0px` host viewport loss via `contentTopInsets`). */
         const val FLOATING_PREEDIT_OVERHANG_DP = 28
 
+        /** Inline drag-resize fixed stage bounds: headroom for top handle + readout capsule gap, capped at 56% of screen height. */
+        const val INLINE_RESIZE_TOP_HANDLE_HEADROOM_DP = 48
+        const val INLINE_RESIZE_MAX_SCREEN_RATIO = 0.56f
+
         const val MIN_BOTTOM_LIFT_DP = 0
-        const val MAX_BOTTOM_LIFT_DP = 56
-        const val DEFAULT_BOTTOM_LIFT_DP = 0
+        const val MAX_BOTTOM_LIFT_DP = 64
+        const val DEFAULT_BOTTOM_LIFT_DP = 36
 
         fun computeFloatingOverhangContentTopInset(
             baseContentTopInsets: Int,
@@ -121,6 +138,24 @@ data class KeyboardMetrics(
                 return baseContentTopInsets
             }
             return (baseContentTopInsets + floatingOverhangPx).coerceAtMost(decorHeight)
+        }
+
+        /**
+         * Unified `contentTopInsets` for inline drag-resize mode: places the host-app content
+         * boundary at the top of the entry keyboard (accounting for the transparent top buffer
+         * inside the fixed stage without double-counting [FLOATING_PREEDIT_OVERHANG_DP]).
+         */
+        fun computeInlineResizeContentTopInset(
+            baseContentTopInsets: Int,
+            stageHeightPx: Int,
+            entryFrameHeightPx: Int,
+            decorHeight: Int
+        ): Int {
+            val topTransparentBufferPx = (stageHeightPx - entryFrameHeightPx).coerceAtLeast(0)
+            if (topTransparentBufferPx <= 0 || decorHeight <= 0) {
+                return baseContentTopInsets
+            }
+            return (baseContentTopInsets + topTransparentBufferPx).coerceAtMost(decorHeight)
         }
 
         /**
@@ -210,7 +245,7 @@ data class KeyboardMetrics(
          * Prevents underlying app content (such as WeChat bottom links) from bleeding through a
          * transparent navigation bar on Android 15/16 (`targetSdk = 35`) devices like Samsung
          * One UI where `Window.setNavigationBarColor` is ignored and `inputArea` sits above the
-         * navigation bar, while staying `0` (`GONE`) on OriginOS 7 / MagicOS 11 or during Jev peek.
+         * navigation bar, while staying `0` (`GONE`) on OriginOS 7 / MagicOS 11 or during full-screen peek.
          */
         fun resolveNavBarBackdropHeightPx(
             geometry: ImeBottomInsetGeometry,
@@ -283,6 +318,122 @@ data class KeyboardMetrics(
             else -> KEY_FONT_SCALE_STANDARD
         }
 
+        /** Clamps continuous height scale into `[0.85f .. 1.25f]` quantized to `0.01f` steps. */
+        fun clampHeightScale(scale: Float): Float {
+            if (!scale.isFinite()) return DEFAULT_HEIGHT_SCALE
+            val clamped = scale.coerceIn(MIN_HEIGHT_SCALE, MAX_HEIGHT_SCALE)
+            return ((clamped * 100f).roundToInt() / 100f).coerceIn(MIN_HEIGHT_SCALE, MAX_HEIGHT_SCALE)
+        }
+
+        /** Maps a continuous scale to the closest legacy discrete level `-2..+2`. */
+        fun nearestLevelForScale(scale: Float): Int {
+            val s = clampHeightScale(scale)
+            return ALL_LEVELS.minByOrNull { lvl -> kotlin.math.abs(scaleForLevel(lvl) - s) } ?: DEFAULT_LEVEL
+        }
+
+        /** Formats a continuous height scale as an integer percentage string (e.g. `"108%"`). */
+        fun formatHeightScalePercent(scale: Float): String =
+            "${(clampHeightScale(scale) * 100f).roundToInt()}%"
+
+        /**
+         * Half-amplitude smooth continuous keycap primary font scale across `[0.85f .. 1.25f]`:
+         * maps `0.85f -> 0.93f` and `1.25f -> 1.12f` while hitting exact legacy level checkpoints
+         * (`0.88->0.94`, `0.94->0.97`, `1.00->1.00`, `1.08->1.04`, `1.14->1.08`).
+         */
+        fun keyFontScaleForContinuousScale(heightScale: Float): Float {
+            val s = heightScale.takeIf { it.isFinite() }?.coerceIn(MIN_HEIGHT_SCALE, MAX_HEIGHT_SCALE)
+                ?: DEFAULT_HEIGHT_SCALE
+            return when {
+                s <= SCALE_COMPACT -> lerpFloat(KEY_FONT_SCALE_MIN, KEY_FONT_SCALE_COMPACT, (s - MIN_HEIGHT_SCALE) / (SCALE_COMPACT - MIN_HEIGHT_SCALE))
+                s <= SCALE_LOW -> lerpFloat(KEY_FONT_SCALE_COMPACT, KEY_FONT_SCALE_LOW, (s - SCALE_COMPACT) / (SCALE_LOW - SCALE_COMPACT))
+                s <= SCALE_STANDARD -> lerpFloat(KEY_FONT_SCALE_LOW, KEY_FONT_SCALE_STANDARD, (s - SCALE_LOW) / (SCALE_STANDARD - SCALE_LOW))
+                s <= SCALE_HIGH -> lerpFloat(KEY_FONT_SCALE_STANDARD, KEY_FONT_SCALE_HIGH, (s - SCALE_STANDARD) / (SCALE_HIGH - SCALE_STANDARD))
+                s <= SCALE_COMFORTABLE -> lerpFloat(KEY_FONT_SCALE_HIGH, KEY_FONT_SCALE_COMFORTABLE, (s - SCALE_HIGH) / (SCALE_COMFORTABLE - SCALE_HIGH))
+                else -> lerpFloat(KEY_FONT_SCALE_COMFORTABLE, KEY_FONT_SCALE_MAX, (s - SCALE_COMFORTABLE) / (MAX_HEIGHT_SCALE - SCALE_COMFORTABLE))
+            }
+        }
+
+        /**
+         * Gentle continuous vertical row cell padding across `[0.85f .. 1.25f]`:
+         * maps `0.85f -> 3.0.dp`, `1.00f -> 3.3.dp`, `1.25f -> 4.2.dp` (compact landscape locked at `3.0.dp`).
+         */
+        fun keyRowVerticalPadForScale(
+            heightScale: Float,
+            isCompactLandscape: Boolean = false
+        ): Dp {
+            if (isCompactLandscape) return MIN_KEY_ROW_VPAD_DP.dp
+            val s = heightScale.takeIf { it.isFinite() }?.coerceIn(MIN_HEIGHT_SCALE, MAX_HEIGHT_SCALE)
+                ?: DEFAULT_HEIGHT_SCALE
+            val dpVal = if (s <= SCALE_STANDARD) {
+                lerpFloat(
+                    MIN_KEY_ROW_VPAD_DP,
+                    DEFAULT_KEY_ROW_VPAD_DP,
+                    (s - MIN_HEIGHT_SCALE) / (SCALE_STANDARD - MIN_HEIGHT_SCALE)
+                )
+            } else {
+                lerpFloat(
+                    DEFAULT_KEY_ROW_VPAD_DP,
+                    MAX_KEY_ROW_VPAD_DP,
+                    (s - SCALE_STANDARD) / (MAX_HEIGHT_SCALE - SCALE_STANDARD)
+                )
+            }
+            return dpVal.coerceIn(MIN_KEY_ROW_VPAD_DP, MAX_KEY_ROW_VPAD_DP).dp
+        }
+
+        private fun lerpFloat(start: Float, end: Float, fraction: Float): Float {
+            val t = fraction.coerceIn(0f, 1f)
+            return start + (end - start) * t
+        }
+
+        /**
+         * Effective base key-area dp (including viewport width damping) for 1:1 drag-to-scale mapping.
+         */
+        fun effectiveBaseKeyAreaDp(
+            showNumberRow: Boolean = false,
+            screenWidthDp: Int = BASELINE_SCREEN_WIDTH_DP,
+            isLandscape: Boolean = false,
+            screenHeightDp: Int = 0
+        ): Float {
+            val compactLandscape = isCompactLandscapeViewport(isLandscape, screenHeightDp)
+            val widthScale = resolveWidthScale(screenWidthDp, isLandscape, screenHeightDp)
+            val keyAreaHeightScale = if (compactLandscape) 1.0f else (1.0f + (widthScale - 1.0f) * WIDTH_HEIGHT_DAMPING)
+            val base = if (showNumberRow) BASE_KEY_AREA_5ROW_DP else BASE_KEY_AREA_4ROW_DP
+            return base * keyAreaHeightScale
+        }
+
+        /**
+         * Fixed maximum stage height (dp) locked during inline top/bottom drag resize so the IME
+         * window height stays completely stationary (0 host-app relayout jitter), capped at
+         * `<= (screenHeightDp * 0.56f).roundToInt()` when [screenHeightDp] is provided.
+         */
+        fun maxInlineResizeStageHeightDp(
+            isLandscape: Boolean = false,
+            showNumberRow: Boolean = false,
+            candidateFontScale: CandidateFontScale = CandidateFontScale.STANDARD,
+            screenWidthDp: Int = BASELINE_SCREEN_WIDTH_DP,
+            systemFontScale: Float = 1.0f,
+            screenHeightDp: Int = 0
+        ): Int {
+            val maxMetrics = resolve(
+                level = MAX_LEVEL,
+                bottomLiftDp = MAX_BOTTOM_LIFT_DP,
+                isLandscape = isLandscape,
+                showNumberRow = showNumberRow,
+                candidateFontScale = candidateFontScale,
+                screenWidthDp = screenWidthDp,
+                systemFontScale = systemFontScale,
+                screenHeightDp = screenHeightDp,
+                heightScaleOverride = MAX_HEIGHT_SCALE
+            )
+            val rawStageDp = maxMetrics.frameHeight.value.roundToInt() + INLINE_RESIZE_TOP_HANDLE_HEADROOM_DP
+            return if (screenHeightDp > 0) {
+                val screenCapDp = (screenHeightDp * INLINE_RESIZE_MAX_SCREEN_RATIO).roundToInt()
+                rawStageDp.coerceAtMost(screenCapDp)
+            } else {
+                rawStageDp
+            }
+        }
+
         fun labelForLevel(level: Int): String = when (level.coerceIn(MIN_LEVEL, MAX_LEVEL)) {
             -2 -> "紧凑"
             -1 -> "偏低"
@@ -322,11 +473,25 @@ data class KeyboardMetrics(
             CandidateFontScale.EXTRA_LARGE -> 26
         }
 
+        /**
+         * Distinguishes cramped phone landscape (`screenHeightDp < 540dp`, or unspecified `<= 0`
+         * for legacy callers) from tall tablet / unfolded foldable landscape (`>= 540dp`) so
+         * large screens keep comfortable key heights instead of shrinking into a phone ribbon.
+         */
+        fun isCompactLandscapeViewport(
+            isLandscape: Boolean,
+            screenHeightDp: Int
+        ): Boolean {
+            if (!isLandscape) return false
+            return screenHeightDp <= 0 || screenHeightDp < COMPACT_LANDSCAPE_MAX_HEIGHT_DP
+        }
+
         fun resolveWidthScale(
             screenWidthDp: Int,
-            isLandscape: Boolean
+            isLandscape: Boolean,
+            screenHeightDp: Int = 0
         ): Float {
-            if (isLandscape || screenWidthDp <= 0) return 1.0f
+            if (isCompactLandscapeViewport(isLandscape, screenHeightDp) || screenWidthDp <= 0) return 1.0f
             if (screenWidthDp >= TABLET_WIDTH_CUTOFF_DP) return TABLET_MAX_WIDTH_SCALE
             return (screenWidthDp.toFloat() / BASELINE_SCREEN_WIDTH_DP.toFloat())
                 .coerceIn(MIN_WIDTH_SCALE, MAX_WIDTH_SCALE)
@@ -334,9 +499,10 @@ data class KeyboardMetrics(
 
         fun resolveDampedSystemFontScale(
             systemFontScale: Float,
-            isLandscape: Boolean
+            isLandscape: Boolean,
+            screenHeightDp: Int = 0
         ): Float {
-            if (isLandscape || systemFontScale <= 0f) return 1.0f
+            if (isCompactLandscapeViewport(isLandscape, screenHeightDp) || systemFontScale <= 0f) return 1.0f
             return systemFontScale.coerceIn(0.96f, 1.10f)
         }
 
@@ -392,8 +558,9 @@ data class KeyboardMetrics(
 
         /**
          * Decoupled v3.9.1+ metrics resolver:
-         * Combines key-area vertical scale (`level` `-2..+2` -> `0.88f..1.14f`), portrait bottom cushion
-         * (`bottomLiftDp` `0..56`, `0` in landscape), and [candidateFontScale] chrome budget additively.
+         * Combines key-area vertical scale (`level` `-2..+2` or continuous [heightScaleOverride] `0.85f..1.25f`),
+         * portrait bottom cushion (`bottomLiftDp` `0..64`, `0` in compact landscape), and [candidateFontScale]
+         * chrome budget additively.
          */
         fun resolve(
             level: Int = DEFAULT_LEVEL,
@@ -402,24 +569,59 @@ data class KeyboardMetrics(
             showNumberRow: Boolean = false,
             candidateFontScale: CandidateFontScale = CandidateFontScale.STANDARD,
             screenWidthDp: Int = BASELINE_SCREEN_WIDTH_DP,
-            systemFontScale: Float = 1.0f
+            systemFontScale: Float = 1.0f,
+            screenHeightDp: Int = 0,
+            heightScaleOverride: Float? = null
         ): KeyboardMetrics {
-            val clampedLevel = level.coerceIn(MIN_LEVEL, MAX_LEVEL)
+            val hasContinuousOverride = heightScaleOverride != null &&
+                heightScaleOverride.isFinite() &&
+                heightScaleOverride > 0f
+            val clampedContinuousScale = if (hasContinuousOverride) {
+                clampHeightScale(heightScaleOverride!!)
+            } else {
+                null
+            }
+            val clampedLevel = if (clampedContinuousScale != null) {
+                nearestLevelForScale(clampedContinuousScale)
+            } else {
+                level.coerceIn(MIN_LEVEL, MAX_LEVEL)
+            }
             val clampedBottomLiftDp = bottomLiftDp.coerceIn(MIN_BOTTOM_LIFT_DP, MAX_BOTTOM_LIFT_DP)
-            val widthScale = resolveWidthScale(screenWidthDp = screenWidthDp, isLandscape = isLandscape)
-            val dampedSysFont = resolveDampedSystemFontScale(systemFontScale = systemFontScale, isLandscape = isLandscape)
-            val keyAreaHeightScale = if (isLandscape) 1.0f else (1.0f + (widthScale - 1.0f) * WIDTH_HEIGHT_DAMPING)
-            val effectiveScale = if (isLandscape) {
+            val compactLandscape = isCompactLandscapeViewport(
+                isLandscape = isLandscape,
+                screenHeightDp = screenHeightDp
+            )
+            val widthScale = resolveWidthScale(
+                screenWidthDp = screenWidthDp,
+                isLandscape = isLandscape,
+                screenHeightDp = screenHeightDp
+            )
+            val dampedSysFont = resolveDampedSystemFontScale(
+                systemFontScale = systemFontScale,
+                isLandscape = isLandscape,
+                screenHeightDp = screenHeightDp
+            )
+            val keyAreaHeightScale = if (compactLandscape) 1.0f else (1.0f + (widthScale - 1.0f) * WIDTH_HEIGHT_DAMPING)
+            val effectiveScale = if (compactLandscape) {
                 SCALE_COMPACT * LANDSCAPE_FACTOR
             } else {
-                scaleForLevel(clampedLevel)
+                clampedContinuousScale ?: scaleForLevel(clampedLevel)
             }
-            val effectiveKeyFontScale = if (isLandscape) {
+            val effectiveKeyFontScale = if (compactLandscape) {
                 KEY_FONT_SCALE_LANDSCAPE
             } else {
-                keyFontScaleForLevel(clampedLevel) * widthScale
+                keyFontScaleForContinuousScale(effectiveScale) * widthScale
             }
-            val liftDp = if (isLandscape) 0 else clampedBottomLiftDp
+            val effectiveSubFontScale = if (compactLandscape) {
+                KEY_FONT_SCALE_LANDSCAPE
+            } else {
+                KEY_FONT_SCALE_STANDARD * widthScale
+            }
+            val effectiveRowVPad = keyRowVerticalPadForScale(
+                heightScale = effectiveScale,
+                isCompactLandscape = compactLandscape
+            )
+            val liftDp = if (compactLandscape) 0 else clampedBottomLiftDp
             val baseKeyAreaDp = if (showNumberRow) BASE_KEY_AREA_5ROW_DP else BASE_KEY_AREA_4ROW_DP
             val keyAreaDp = (baseKeyAreaDp * effectiveScale * keyAreaHeightScale).roundToInt()
             val candCombinedScale = widthScale * dampedSysFont
@@ -437,10 +639,15 @@ data class KeyboardMetrics(
             val actionBtnDp = (28f * widthScale).roundToInt().coerceAtMost((topBarDp - 4).coerceAtLeast(24))
             val frameDp = chromeDp + keyAreaDp + liftDp
             val nearestLiftLevel = (clampedBottomLiftDp / LIFT_STEP_DP).coerceIn(MIN_LIFT_LEVEL, MAX_LIFT_LEVEL)
-            val resolvedLabel = if (liftDp > 0) {
-                "${labelForLevel(clampedLevel)} · +${liftDp}dp"
+            val baseHeightLabel = if (clampedContinuousScale != null) {
+                formatHeightScalePercent(clampedContinuousScale)
             } else {
                 labelForLevel(clampedLevel)
+            }
+            val resolvedLabel = if (liftDp > 0) {
+                "$baseHeightLabel · +${liftDp}dp"
+            } else {
+                baseHeightLabel
             }
             return KeyboardMetrics(
                 level = clampedLevel,
@@ -452,11 +659,13 @@ data class KeyboardMetrics(
                 keyAreaHeight = keyAreaDp.dp,
                 frameHeight = frameDp.dp,
                 label = resolvedLabel,
-                heightMode = if (clampedLevel == DEFAULT_LEVEL) KeyboardHeightMode.LIFT else KeyboardHeightMode.STRETCH,
+                heightMode = if (clampedLevel == DEFAULT_LEVEL && clampedContinuousScale == null) KeyboardHeightMode.LIFT else KeyboardHeightMode.STRETCH,
                 liftLevel = nearestLiftLevel,
                 liftHeight = liftDp.dp,
                 showNumberRow = showNumberRow,
                 keyFontScale = effectiveKeyFontScale,
+                subFontScale = effectiveSubFontScale,
+                keyRowVerticalPad = effectiveRowVPad,
                 candidateFontScale = candidateFontScale,
                 candidateChipHeight = chipDp.dp,
                 candidateFontSizeSp = candidateSp,
@@ -472,7 +681,8 @@ data class KeyboardMetrics(
             settings: AppSettings,
             isLandscape: Boolean = false,
             screenWidthDp: Int = BASELINE_SCREEN_WIDTH_DP,
-            systemFontScale: Float = 1.0f
+            systemFontScale: Float = 1.0f,
+            screenHeightDp: Int = 0
         ): KeyboardMetrics = resolve(
             level = settings.keyboardHeightLevel,
             bottomLiftDp = settings.resolvedBottomLiftDp(),
@@ -480,7 +690,9 @@ data class KeyboardMetrics(
             showNumberRow = settings.qwertyShowNumberRow,
             candidateFontScale = settings.candidateFontScale,
             screenWidthDp = screenWidthDp,
-            systemFontScale = systemFontScale
+            systemFontScale = systemFontScale,
+            screenHeightDp = screenHeightDp,
+            heightScaleOverride = settings.keyboardHeightScale.takeIf { it.isFinite() && it > 0f }
         )
 
         fun fromLevel(
@@ -538,6 +750,8 @@ data class KeyboardMetrics(
                 liftHeight = liftDp.dp,
                 showNumberRow = showNumberRow,
                 keyFontScale = effectiveKeyFontScale,
+                subFontScale = if (isLandscape) KEY_FONT_SCALE_LANDSCAPE else KEY_FONT_SCALE_STANDARD,
+                keyRowVerticalPad = keyRowVerticalPadForScale(effectiveScale, isCompactLandscape = isLandscape),
                 candidateFontScale = candidateFontScale,
                 candidateChipHeight = chipDp.dp,
                 candidateFontSizeSp = candidateSp,
@@ -581,5 +795,5 @@ data class ImeBottomInsetGeometry(
 }
 
 val LocalKeyboardMetrics = staticCompositionLocalOf {
-    KeyboardMetrics.fromLevel(KeyboardMetrics.DEFAULT_LEVEL)
+    KeyboardMetrics.resolve()
 }

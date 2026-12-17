@@ -22,6 +22,8 @@ class JiandaoAndSubDictImporterTest {
 
     private fun resolvePresetFile(fileName: String): File {
         val candidates = listOf(
+            File("assets/preset_schemas/$fileName"),
+            File("../assets/preset_schemas/$fileName"),
             File("app/src/main/assets/preset_schemas/$fileName"),
             File("../app/src/main/assets/preset_schemas/$fileName")
         )
