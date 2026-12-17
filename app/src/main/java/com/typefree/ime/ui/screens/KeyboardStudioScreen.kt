@@ -3374,6 +3374,53 @@ private fun KeyboardDictionaryPane(
         }
     }
 
+    val fullDictZipPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            rimeDataManager.importFullRimeIceDictionaryZip(stream)
+                        } ?: throw IllegalArgumentException(
+                            AppStrings.pick(appLang, "无法读取所选 ZIP 文件", "Unable to read selected ZIP file", "無法讀取所選 ZIP 檔案")
+                        )
+                    }
+                    if (result is RimeDeploymentState.Error) {
+                        Toast.makeText(
+                            context,
+                            AppStrings.pick(
+                                appLang,
+                                "导入雾凇完整词库失败: ${result.message}",
+                                "Failed to import full Rime-Ice dictionary: ${result.message}",
+                                "匯入霧凇完整詞庫失敗: ${result.message}"
+                            ),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        Toast.makeText(
+                            context,
+                            AppStrings.pick(appLang, "✓ 雾凇完整词库已导入", "✓ Full Rime-Ice dictionary imported", "✓ 霧凇完整詞庫已匯入"),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        context,
+                        AppStrings.pick(
+                            appLang,
+                            "导入雾凇完整词库失败: ${e.message ?: ""}",
+                            "Failed to import full Rime-Ice dictionary: ${e.message ?: ""}",
+                            "匯入霧凇完整詞庫失敗: ${e.message ?: ""}"
+                        ),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -4185,6 +4232,24 @@ private fun KeyboardDictionaryPane(
                     ) {
                         Text(tr("恢复默认", "Reset", "恢復預設"), fontSize = 12.sp)
                     }
+                }
+
+                // 行 7：导入雾凇完整词库（离线版：本地 ZIP 文件导入）
+                OutlinedButton(
+                    onClick = {
+                        fullDictZipPickerLauncher.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*"))
+                    },
+                    enabled = !isDeployingRime,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(50),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = tr("导入雾凇完整词库 (.zip)", "Import Full Rime-Ice Dictionary (.zip)", "匯入霧凇完整詞庫 (.zip)"),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
