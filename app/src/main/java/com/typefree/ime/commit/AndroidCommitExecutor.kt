@@ -202,6 +202,9 @@ class AndroidCommitExecutor(
 
     private var isExecutingInternalCommit: Boolean = false
 
+    val isInternalCommitInProgress: Boolean
+        get() = isExecutingInternalCommit
+
     var autoLearnCommitCount: Int = 0
         private set
 

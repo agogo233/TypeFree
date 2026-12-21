@@ -2341,6 +2341,7 @@ class RimeDataManager(
             if (appContext != null) {
                 runCatching { com.typefree.ime.TypeFreeApp.instance.userDirectCommandRegistry.loadFromDisk() }
             }
+            refreshExternalFileSignatures()
             _metadataVersion.value++
         }
         return report

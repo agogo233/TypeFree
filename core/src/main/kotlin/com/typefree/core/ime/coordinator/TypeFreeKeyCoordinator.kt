@@ -693,8 +693,7 @@ class TypeFreeKeyCoordinator(
             incognito = incognito,
             zoneId = directCommandEngine.zoneId
         ).filter { hit ->
-            hit.candidate.commitText !in blocked &&
-                (!singleCharMode || triggerCode.isEmpty() || triggerCode == ContextTriggerDictManager.DEFAULT_DUAL_LOOKUP_CODE || Utf8Safety.isSingleCharacter(hit.candidate.commitText))
+            hit.candidate.commitText !in blocked
         }
     }
 

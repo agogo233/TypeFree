@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v4.0.10-10B981?style=flat-square&logo=github" alt="Release v4.0.10" /></a>
+  <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v4.1.0-10B981?style=flat-square&logo=github" alt="Release v4.1.0" /></a>
   <a href="https://typefree.xuezhao.space/?lang=en"><img src="https://img.shields.io/badge/Website-typefree.xuezhao.space-0EA5E9?style=flat-square" alt="Website" /></a>
   <a href="https://discord.gg/4GwE7Rk4uZ"><img src="https://img.shields.io/badge/Discord-Join_Beta-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord" /></a>
   <img src="https://img.shields.io/badge/Local_AI-sherpa--onnx_+_llama.cpp-F59E0B?style=flat-square" alt="Local AI" />
@@ -30,7 +30,7 @@
   <a href="https://github.com/dengxuezhao/TypeFree/discussions"><b>🗣️ Discussions</b></a>
 </p>
 
-> 🖥️ **Windows & macOS Native Desktop v1.0 Launching Soon**: Native desktop input + global voice capsule + phone wireless mic, bidirectional clipboard & snap OCR. Join our **[Discord](https://discord.gg/4GwE7Rk4uZ)** for early beta access · Early-Bird Lifetime seats **`$19 / $35 / $49`** (one-time, zero subscriptions) → **[View Plans](https://typefree.xuezhao.space/pro.html?lang=en)**.
+> 🖥️ **Windows & macOS Native Desktop v4.1.0 Now Live**: Native desktop IME (Apple-notarized macOS + 64/32-bit Windows TSF) + global voice capsule + phone wireless mic, bidirectional clipboard, snap OCR & passwordless email seat sync. Download at **[typefree.xuezhao.space](https://typefree.xuezhao.space/?lang=en)** · Early-Bird Lifetime seats **`$19 / $35 / $49`** (one-time, zero subscriptions) → **[View Plans](https://typefree.xuezhao.space/pro.html?lang=en)**.
 
 ---
 

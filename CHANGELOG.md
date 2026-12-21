@@ -4,6 +4,19 @@ All notable releases of **TypeFree** are documented here. For binary downloads a
 
 ---
 
+## v4.1.0
+
+- **macOS & Windows Native Desktop v4.1.0 Joint Formal Release (Official Full Edition)**
+  - Released Apple Notary-notarized macOS (`InputMethodKit` + SwiftUI menu-bar companion) and dual-arch 64/32-bit Windows (`C++17 TSF` + Fluent 2 non-activating WPF candidate window) `v4.1.0` formal installers sharing the unified `core-daemon` JVM engine, 15ms fail-open keystroke path, full Rime schemas, offline `sherpa-onnx` ASR + `llama.cpp` polish, BYOK streaming voice/rewrite/help-me-write/Jev Copilot, and LAN mTLS / BLE phone wireless mic, bidirectional clipboard, and snap OCR.
+- **Google Play Production Full-Feature Launch, Passwordless Email Seat Sync & Auto-Model Matching**
+  - Opened LAN/BLE desktop synergy and optional floating voice capsule (with prominent in-app disclosure) on Google Play Production, upgraded to `com.android.billingclient:billing:9.2.1` (physically isolated from `standard` OSS and `cnDirect` flavors), and added first-party passwordless 6-digit email OTP seat binding & device transfer (`TFPRO1.` offline ECDSA P-256 certificates).
+  - Added automatic multi-stage ASR / Polish / Copilot model matching upon API key verification, plus full Simplified Chinese / Traditional Chinese / English localization across onboarding, floating capsule, LAN connect, OCR, and live translate.
+- **Appearance Bazaar Hybrid `.tfpack` 1-Click Install, T9 Blank-Legend & Commemorative Theme `trilight` (`v1.1.0`)**
+  - Enabled 1-click Appearance Bazaar preview, background download, SHA-256 verification, and hot-reload of full rich `.tfpack` archives (day/night backdrops, key sprite atlases, overhang satellites, desktop candidate badges, and multi-track custom audio) across Android, macOS, and Windows with pure-vector graceful degradation; extended blank-legend (`无刻`) themes to the 9-key T9 letter grid with a tactile key-5 homing bar.
+  - Published the 3-platform launch commemorative day/night hybrid theme **Trilight / 三曜同航** (`trilight` `v1.1.0`) to the official Appearance Bazaar.
+
+---
+
 ## v4.0.10
 
 - **Customizable AI Action Presets, Inline Panel Typing & Federated Lexicon**

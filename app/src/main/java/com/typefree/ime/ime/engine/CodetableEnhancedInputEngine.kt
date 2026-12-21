@@ -739,6 +739,7 @@ class CodetableEnhancedInputEngine(
     }
 
     override fun recordExternalCommit(text: String) {
+        if (commitExecutor?.isInternalCommitInProgress == true) return
         coordinator.recordCommittedPreview(text)
         commitExecutor?.recordExternalCommit(text)
     }
@@ -1098,6 +1099,14 @@ class CodetableEnhancedInputEngine(
 
     fun reloadDirectCommands() {
         userDirectCommandRegistry?.loadFromDisk()
+    }
+
+    fun reloadContextTriggersIfModified() {
+        val (reloaded, _) = contextTriggerManager?.reloadIfModifiedExternally(force = false) ?: (false to null)
+        if (reloaded) {
+            coordinator.contextTriggerManager = contextTriggerManager
+            syncUiState()
+        }
     }
 
     fun reloadContextTriggers() {

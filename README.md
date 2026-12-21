@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v4.0.10-10B981?style=flat-square&logo=github" alt="Release v4.0.10" /></a>
+  <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v4.1.0-10B981?style=flat-square&logo=github" alt="Release v4.1.0" /></a>
   <a href="https://typefree.xuezhao.space/?lang=zh"><img src="https://img.shields.io/badge/Website-typefree.xuezhao.space-0EA5E9?style=flat-square" alt="Website" /></a>
   <a href="https://discord.gg/4GwE7Rk4uZ"><img src="https://img.shields.io/badge/Discord-Join_Community-5865F2?style=flat-square&logo=discord&logoColor=white" alt="Discord" /></a>
   <img src="https://img.shields.io/badge/Local_AI-sherpa--onnx_+_llama.cpp-F59E0B?style=flat-square" alt="Local AI" />
@@ -31,7 +31,7 @@
   <b>QQ 群：<code>801143863</code></b>
 </p>
 
-> 🖥️ **Windows & macOS 原生桌面端 v1.0 即将发布**：双桌面公测包现已在 QQ 群 **`801143863`** 开放体验（原生 `librime` + 全局语音胶囊 + 手机无线麦/双向剪贴板/拍图 OCR）。当前早鸟买断 **`¥29 / ¥68 / ¥108`**（正式发布当天调至 `¥48 / ¥98 / ¥148`），详情见 [typefree.xuezhao.space/pro.html](https://typefree.xuezhao.space/pro.html?lang=zh)。
+> 🖥️ **Windows & macOS 原生桌面端 v4.1.0 正式发布**：双桌面正式版现已在官网开放下载（macOS Apple 官方公证版 + Windows 64/32 位原生 TSF 输入法 · 原生 `librime` + 全局语音胶囊 + 手机无线麦/双向剪贴板/拍图 OCR + 四端免密邮箱绑定）。三端联合首发早鸟买断 **`¥29 / ¥68 / ¥108`** 持续至 1 月 1 日 24:00（1 月 2 日零点起恢复 `¥48 / ¥98 / ¥148`），详情见 [typefree.xuezhao.space/pro.html](https://typefree.xuezhao.space/pro.html?lang=zh)。
 
 ---
 
