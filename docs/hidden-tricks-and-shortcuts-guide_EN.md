@@ -40,20 +40,19 @@ Type `;m` followed by top-row letters `q`–`p` to commit immediately (press `;m
 
 ---
 
-## 2. Apostrophe `'` 5-in-1 Universal Guide Mode (All Schemas)
+## 2. Apostrophe `'` 5-in-1 Universal Guide Mode (Desktop All Schemas)
 
-Pressing `'` from an **idle Chinese buffer** (without affecting mid-composition syllable separators like `xi'an` or 3rd-candidate selection) opens a universal 5-in-1 helper across **all schemas** (including Tiger, Wubi, Xiaohe, Full Pinyin, and Shuangpin):
+> **Platform note**: Natively available across all schemas on **macOS & Windows** physical keyboards. On **Android soft keyboards**, `'` is not routed into this mode by default — use **`Shift + uppercase letter`** from idle on codetables for one-shot English, "Long-press `.` for temporary Shuangpin" in codetable settings, or `v`/`V`, `/rq`, `/sj`, and passive inline math (`125*8=`) for dates and calculations.
+
+Pressing `'` from an **idle Chinese buffer** on desktop (without affecting mid-composition syllable separators like `xi'an` or 3rd-candidate selection) opens a universal 5-in-1 helper across all schemas (Tiger, Wubi, Xiaohe, Full Pinyin, and Shuangpin):
 
 1. **Double-tap `''`**: Commits paired Chinese single quotes `‘|’` with cursor centered (or ASCII `'` in English punctuation mode).
-2. **`'` + digit / `=` / `(` (Universal Calculator, RMB Uppercase & Date/Lunar Converter)**:
-   - Works even in shape-code schemas without Pinyin `v`-mode: type `'1234.56`, `'(125+37)*8`, `'=2^10`, or `'2026.12.22` for instant calculations, financial uppercase, Gregorian/weekday/Lunar dates, and circled numerals `①`–`⑩`.
-3. **`'` + 1–4 lowercase letters (One-Shot Full-Code Passthrough)**:
-   - On codetable schemas with full-code tables disabled by default, `'bulw` temporarily passes through rare full-code characters and resets immediately after commit.
-4. **`'` + English text (Temporary English & CamelCase Completion)**:
-   - Type `'workbuddy` or `'GitHub` to surface learned personal CamelCase words (e.g. `WorkBuddy`) and built-in English completions while automatically returning to Chinese after commit.
+2. **`'` + digit / `=` / `(` (Universal Calculator, RMB Uppercase & Date/Lunar Converter)**: Works even in shape-code schemas without Pinyin `v`-mode — type `'1234.56`, `'(125+37)*8`, `'=2^10`, or `'2026.12.22` for instant calculations, financial uppercase, Gregorian/weekday/Lunar dates, and circled numerals `①`–`⑩`.
+3. **`'` + 1–4 lowercase letters (One-Shot Full-Code Passthrough)**: On codetable schemas with full-code tables disabled by default, `'bulw` temporarily passes through rare full-code characters and resets immediately after commit.
+4. **`'` + English text (Temporary English & CamelCase Completion)**: Type `'workbuddy` or `'GitHub` to surface learned personal CamelCase words (e.g. `WorkBuddy`) and built-in English completions while automatically returning to Chinese after commit.
 5. **Press `'` again or `Enter`**: Force-commits the raw ASCII buffer and exits.
 
-> **Shape-code shortcut**: On codetable schemas (Tiger, Wubi, Xiaohe), pressing **`Shift + uppercase letter`** from idle also launches one-shot temporary English completion and switches back to Chinese automatically on commit.
+> **Codetable tip (Mobile & Desktop)**: On codetable schemas (Tiger, Wubi, Xiaohe), pressing **`Shift + uppercase letter`** from idle launches one-shot temporary English completion and switches back to Chinese automatically on commit.
 
 ---
 
@@ -141,7 +140,7 @@ Replace leading `v` with `V` in Shuangpin:
 
 ## 5. Codetable Power-User Tricks (Tiger, Wubi 86, Xiaohe Flypy)
 
-1. **Backtick Wildcard Reverse Lookup**: Use a backtick as a wildcard in fixed-length codetables for prefix (`oq` + backtick), suffix/shape (backtick + `bo`), or positional gap queries (`j` + backtick + `bo`). Full codes appear right beside every candidate.
+1. **Backtick Wildcard Reverse Lookup**: Use a backtick as a wildcard for prefix (`oq` + backtick), suffix/shape (backtick + `bo`), or positional gap queries (`j` + backtick + `bo`), with full codes displayed beside every candidate (available across fixed-length codetables on desktop; on Android soft keyboards, long-press `Z` triggers it for Xiaohe Flypy).
 2. **Multi-Slot Pin Ordering**: Pinning writes to an ordered list (`<schemaId>.shadow.yaml`) where newer pins move to slot #1. To order `A, B, C` into `C, B, A`, simply pin `B` first, then pin `C`.
 3. **Empty-Code Reverse Split & Prefix Continuation**: Automatically splits empty 4-key codes into `2+1` / `2+2` phrases (on fixed YinXing schemas) or lists prefix-matched longer codes in original dictionary order.
 4. **2-Tier Auto Phrase Coining**: First-time composed phrases enter a temporary candidate tier immediately and auto-promote into your personal user dictionary after 3 uses.
