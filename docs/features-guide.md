@@ -3,6 +3,7 @@
 本文档对应 **TypeFree v4.0.9**（Android 8.0+ / Target SDK 36），按新版设置结构与日常使用路径整理全部功能、快捷键与手势速查、词库/码表管理、离线与云端 AI 配置、跨端协同和常见问题排查。
 
 - 需要配置国内直连或海外 API Key：见 [国内直连 API 与 DeepSeek 配置指南](domestic-api-setup-guide.md)
+- 想速查隐藏彩蛋与高频输入技巧（`;mq` 圆圈数字、`'` 万能引导、日期 ±10 年翻查、`v/V` 符号算式、通配符查字、被动计算器等）：见 [实用小功能与隐藏技巧大全](hidden-tricks-and-shortcuts-guide.md)
 - 需要定制机械轴皮肤、2D 自由配列或转换搜狗 `.scel` 词库：见 [个性化定制全维度指南与实战示例](https://typefree.xuezhao.space/docs/custom/)
 - 使用 macOS 或 Windows 桌面端（安装、权限、快捷键、跨端互联与排障）：见 [macOS & Windows 桌面端使用与排障指南](https://typefree.xuezhao.space/docs/desktop/)
 
@@ -128,7 +129,9 @@ TypeFree 内置原生编译的 **C++ `librime 1.17.0`**（含 `librime-lua`、`l
 
 ### 3.4 小鹤音形 `o*` 快捷指令（仅导入合法小鹤音形方案时生效）
 
-`orq`（日期星期）、`ouj`（时间）、`ofi`（反查编码）、`ocul`（双检反查）、`oqm`（全码字开关）、`odz`（单字模式）、`ovy`（语音/辅助直通）、`ojf`（简繁切换）、`oai`（标点模式切换）。非小鹤音形方案自动隔离，避免误拦截字母码。
+`orq`（日期星期，支持 `-`/`=` 翻日期）、`ouj`（时间与时间戳）、`ofi`（剪贴板反查编码）、`ocul`（双检反查）、`oqm`（全码字开关）、`odz`（单字模式）、`ovy`（中英标点切换）、`ojf`（简繁切换）、`oai`（随手问 AI）、`ojc`（快捷造词）、`oiu`（删除整行），以及 `ob+a..z` / `ox+a..z`（小鹤部件/小字字根速查）。非小鹤音形方案自动隔离，避免误拦截字母码。
+
+> 更多全端输入技巧（如 `;mq`～`;mp` 圆圈数字、单引号 `'` 五合一引导、`v`/`V` 模式与符号短码、反引号 `` ` `` 通配符查字与辅助码、被动算式联想、15 秒撤回重拼等），见 [实用小功能与隐藏技巧大全](hidden-tricks-and-shortcuts-guide.md)。
 
 ---
 

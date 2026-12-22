@@ -156,6 +156,7 @@ TypeFree 提供两款同签名安装包（可随时直接覆盖切换，不丢�
 | :--- | :--- |
 | [🌐 English README](README_EN.md) | Overseas-focused English documentation |
 | [📘 详细功能使用手册](docs/features-guide.md) | 新版设置导航、手势与分号快符、`/` 直通车、词库导入与 FAQ |
+| [✨ 实用小功能与隐藏技巧大全](docs/hidden-tricks-and-shortcuts-guide.md) | `;mq` 圆圈数字、`'` 五合一引导、日期漫游、`v/V` 符号算式、通配符查字与被动计算器 |
 | [🖥️ macOS & Windows 桌面端指南](https://typefree.xuezhao.space/docs/desktop/) | 双桌面安装权限、全局快捷键速查、手机互联与排障指南 |
 | [🔌 国内直连 API 配置指南](docs/domestic-api-setup-guide.md) | DeepSeek 单 Key、豆包、百炼千问、硅基流动与离线混搭配置 |
 | [🎨 主题与词库定制示例](https://typefree.xuezhao.space/docs/custom/) | 跨端桌面皮肤规范、`.tfpack`、2D 配列与搜狗 `.scel` 转换指南 |

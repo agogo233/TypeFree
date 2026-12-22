@@ -3,6 +3,7 @@
 This guide covers **TypeFree v4.0.9** (`Android 8.0+` / Target SDK 36), reflecting the redesigned settings layout, instant Settings Search, inline dual-edge keyboard resizing, redesigned `123` / Symbol / Emoji / Text-Edit panels, desktop-aligned direct commands, on-device offline AI (`sherpa-onnx` + `llama.cpp`), BYOK streaming voice, and cross-device synergy.
 
 - Cloud & LAN BYOK API walkthroughs: **[BYOK API Setup Guide](api-setup-guide_EN.md)**
+- Quick reference for power-user tricks (`;mq` circled numerals, `'` 5-in-1 guide, ±10yr date shift, `v/V` symbols/math, wildcards & passive calculator): **[Hidden Tricks & Shortcuts Guide](hidden-tricks-and-shortcuts-guide_EN.md)**
 - Custom themes, mechanical switches, 2D layouts & `.scel` dict conversion: **[Customization & AI Examples](https://typefree.xuezhao.space/docs/custom/en/)**
 - Using TypeFree on macOS or Windows (setup, permissions, hotkeys, phone synergy & troubleshooting): **[macOS & Windows Desktop Guide](https://typefree.xuezhao.space/docs/desktop/en/)**
 

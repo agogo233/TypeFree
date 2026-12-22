@@ -157,6 +157,7 @@ Both APKs share the same signing key so you can switch or upgrade in place witho
 | :--- | :--- |
 | [🇨🇳 简体中文 README](README.md) | Simplified Chinese project overview |
 | [📘 Complete Feature Guide](docs/features-guide_EN.md) | Redesigned settings, gestures, direct commands, Rime schemas & FAQ |
+| [✨ Hidden Tricks & Shortcuts Guide](docs/hidden-tricks-and-shortcuts-guide_EN.md) | `;mq` circled numerals, `'` 5-in-1 guide, ±10yr date shift, `v/V` symbols/math, wildcards & passive calc |
 | [🖥️ macOS & Windows Desktop Guide](https://typefree.xuezhao.space/docs/desktop/en/) | Desktop setup, permissions, hotkeys, phone synergy & troubleshooting |
 | [🔌 BYOK & API Setup Guide](docs/api-setup-guide_EN.md) | Gemini Live, Groq, OpenAI, Ollama, DeepSeek & hybrid recipes |
 | [🎨 Theme & Dict Customization](https://typefree.xuezhao.space/docs/custom/en/) | Unified mobile/desktop themes, `.tfpack`, 2D layouts & `.scel` skills |
