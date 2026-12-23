@@ -1,16 +1,28 @@
-# TypeFree Hidden Tricks, Shortcuts & Power-User Guide (v4.1.0)
+# TypeFree Hidden Tricks & Power-User Guide (v4.1.0)
 
-> A practical reference to the high-efficiency built-in tricks across **Android, macOS, and Windows** — verified directly against the v4.1.0 codebase.
+A quick, practical reference to the built-in time-savers across **Android, macOS, and Windows**. Start with the task table below — no need to memorize internal mode names.
+
+### ⚡ Find the Trick You Need in 5 Seconds
+
+| What Do You Want to Type or Do? | Fastest Keys / Gesture | Jump To |
+| :--- | :--- | :--- |
+| **Type circled numbers `①`–`⑩` or `⓪`–`㊿` instantly** | Type `;mq`–`;mp` (any schema), or `vszq` in Pinyin (`Vszq` in Shuangpin) | [1.1 Circled Numbers](#11-circled-numbers) · [4.2 Symbol Shortcodes](#42-symbol-shortcodes-type-vhelp-or-vhelp-for-the-menu) |
+| **Insert paired brackets/quotes `「」` `《》` `“”` with cursor inside** | From idle, type `;o` `;y` `;j` `;k` (or swipe up `O/Y/J/K` on Android) | [1.2 Auto-Centered Pairs](#12-auto-centered-pairs-and-quick-actions) |
+| **Calculate math or RMB financial uppercase inline** | Type `125*8=` anywhere; or `v1234.56` (Pinyin) / `'1234.56` (Desktop all schemas) | [6. Inline Calculator](#6-effortless-background-helpers) · [4.1 Math & Uppercase](#41-numbers-financial-uppercase-dates-and-math) |
+| **Insert today's date, ±10yr shifted dates, Lunar date, or Unix timestamp** | Type `/rq` (press `-`/`=` to shift days!), `/nl`, or `/sj` | [3. `/` Commands & Date Travel](#3-slash-commands-dynamic-templates-and-10-year-date-travel) |
+| **Look up an unknown Chinese character or forgotten codetable key** | Pinyin: `uhspn` (strokes) or `uUhuohuo` (parts); Codetables: backtick `` ` `` wildcard | [4.3 Stroke & Part Lookup](#43-unknown-characters-u-stroke-lookup-and-uu-component-lookup) · [5. Wildcards](#5-codetable-power-tricks-wubi-tiger-xiaohe) |
+| **Committed the wrong word and want to re-pick without re-typing** | Within 15s: press **`Ctrl + Backspace`** (`⌃⌫` on Mac), or swipe up Backspace / `;i` on phone | [6. 15s Undo & Re-Edit](#6-effortless-background-helpers) |
+| **Type a quick English word (`GitHub`) inside Wubi / Tiger without switching IME** | Press **`Shift + Capital Letter`** from idle (or `'GitHub` on desktop) | [2. Desktop `'` 5-in-1 Helper](#2-single-quote-5-in-1-helper-desktop-all-schemas) |
 
 ---
 
-## 1. Semicolon `;` Quick-Symbol Overlay (Auto-Centered Pairs, Circled Numbers, Undo & Repeat)
+## 1. Semicolon `;` Quick Symbols (Centered Pairs, Circled Numbers, Undo & Repeat)
 
-Whenever `;` is not a phonetic key in your active schema (**Tiger Code, Xiaohe Flypy, Wubi 86, Rime Ice Full Pinyin, Xiaohe Shuangpin**, etc.; layouts that bind `;` to a vowel such as Microsoft/Sogou Shuangpin disable `;` guide by default), press `;` from an idle buffer to enter the Quick-Symbol Overlay:
+Whenever `;` isn't used as a vowel key in your active layout (**Full Pinyin, Xiaohe Shuangpin, Wubi, Tiger, Xiaohe Flypy**; disabled by default on Microsoft/Sogou Shuangpin), press `;` from an **empty buffer**:
 
-### 1.1 Multi-Key Circled Numbers (`①`–`⑩`)
+### 1.1 Circled Numbers
 
-Type `;m` followed by top-row letters `q`–`p` to commit immediately (press `;m` + Space to output `@`):
+Type `;m` + top-row letters `q`–`p` to commit right away (`;m` + Space outputs `@`):
 
 | Keys | Output | Keys | Output |
 | :---: | :---: | :---: | :---: |
@@ -20,7 +32,7 @@ Type `;m` followed by top-row letters `q`–`p` to commit immediately (press `;m
 | `;mr` | `④` | `;mo` | `⑨` |
 | `;mt` | `⑤` | `;mp` | `⑩` |
 
-### 1.2 Single-Key Symbols, Cursor-Centered Pairs & Quick Actions
+### 1.2 Auto-Centered Pairs and Quick Actions
 
 | Keys | Result | Keys | Result |
 | :---: | :--- | :---: | :--- |
@@ -30,160 +42,133 @@ Type `;m` followed by top-row letters `q`–`p` to commit immediately (press `;m
 | `;g` | `·` | `;x` | `→` |
 | `;v` | `——` | `;n` | `=` |
 | `;b` | Full-width space (`　`) | `;t` | `Tab` |
-| `;y` | `《\|》` (cursor centered) | `;h` | `[\|]` (cursor centered) |
-| `;o` | `「\|」` (cursor centered) | `;j` | `“\|”` (cursor centered) |
-| `;p` | `『\|』` (cursor centered) | `;k` | `（\|）` (cursor centered) |
-| `;l` | `〔\|〕` (cursor centered) | `;m` + Space | `@` |
+| `;y` | `《\|》` (cursor inside) | `;h` | `[\|]` (cursor inside) |
+| `;o` | `「\|」` (cursor inside) | `;j` | `“\|”` (cursor inside) |
+| `;p` | `『\|』` (cursor inside) | `;k` | `（\|）` (cursor inside) |
+| `;l` | `〔\|〕` (cursor inside) | `;m` + Space | `@` |
 | **`;i`** | **↶ Undo last commit** | **`;f`** | **↻ Repeat last commit** |
 
-> **Power tip**: Every `;` binding can be customized visually under `Keyboard → Gestures` (Android) or Desktop Settings — including safe editor action macros (delete line, copy line, insert line above/below, jump home/end) — and synced across devices via `.tfsync`.
+> **Customize & Sync**: Click any keycap under `Keyboard → Gestures` (Android) or Desktop Settings to rebind `;` shortcuts (including editor macros like *Delete Entire Line* or *Jump to Line End*) and sync them across devices.
 
 ---
 
-## 2. Apostrophe `'` 5-in-1 Universal Guide Mode (Desktop All Schemas)
+## 2. Single-Quote 5-in-1 Helper (Desktop All Schemas)
 
-> **Platform note**: Natively available across all schemas on **macOS & Windows** physical keyboards. On **Android soft keyboards**, `'` is not routed into this mode by default — use **`Shift + uppercase letter`** from idle on codetables for one-shot English, "Long-press `.` for temporary Shuangpin" in codetable settings, or `v`/`V`, `/rq`, `/sj`, and passive inline math (`125*8=`) for dates and calculations.
+> **Platform note**: Built for **macOS & Windows physical keyboards** across every schema (does not affect mid-word Pinyin separators like `xi'an`). On **Android soft keyboards**, codetable users can press **`Shift + Uppercase Letter`** for one-shot English, or use `/rq`, inline math `125*8=`, and Pinyin `v`/`V`.
 
-Pressing `'` from an **idle Chinese buffer** on desktop (without affecting mid-composition syllable separators like `xi'an` or 3rd-candidate selection) opens a universal 5-in-1 helper across all schemas (Tiger, Wubi, Xiaohe, Full Pinyin, and Shuangpin):
+Press `'` from an **empty Chinese buffer** on desktop — even inside Wubi or Tiger — to unlock 5 helpers:
 
-1. **Double-tap `''`**: Commits paired Chinese single quotes `‘|’` with cursor centered (or ASCII `'` in English punctuation mode).
-2. **`'` + digit / `=` / `(` (Universal Calculator, RMB Uppercase & Date/Lunar Converter)**: Works even in shape-code schemas without Pinyin `v`-mode — type `'1234.56`, `'(125+37)*8`, `'=2^10`, or `'2026.12.22` for instant calculations, financial uppercase, Gregorian/weekday/Lunar dates, and circled numerals `①`–`⑩`.
-3. **`'` + 1–4 lowercase letters (One-Shot Full-Code Passthrough)**: On codetable schemas with full-code tables disabled by default, `'bulw` temporarily passes through rare full-code characters and resets immediately after commit.
-4. **`'` + English text (Temporary English & CamelCase Completion)**: Type `'workbuddy` or `'GitHub` to surface learned personal CamelCase words (e.g. `WorkBuddy`) and built-in English completions while automatically returning to Chinese after commit.
-5. **Press `'` again or `Enter`**: Force-commits the raw ASCII buffer and exits.
-
-> **Codetable tip (Mobile & Desktop)**: On codetable schemas (Tiger, Wubi, Xiaohe), pressing **`Shift + uppercase letter`** from idle launches one-shot temporary English completion and switches back to Chinese automatically on commit.
+1. **Double-tap `''`**: Inserts paired Chinese single quotes `‘|’` with the cursor inside.
+2. **`'` + numbers or math**: Type `'1234.56`, `'(125+37)*8`, or `'2026.12.23` for instant evaluations, financial RMB uppercase, weekday/Lunar dates, and circled numerals.
+3. **`'` + English (`'GitHub`, `'workbuddy`)**: Completes learned CamelCase/brand words and switches straight back to Chinese after commit.
+4. **`'` + 4 lowercase code letters (`'bulw`)**: Temporarily passes through rare full-code characters when full-code tables are hidden.
+5. **Press `'` again or `Enter`**: Commits raw ASCII as typed.
 
 ---
 
-## 3. Universal `/` Direct Commands, Dynamic Templates & ±10-Year Date Time-Travel
+## 3. Slash Commands, Dynamic Templates and 10-Year Date Travel
 
-Typing bare `/` from an idle buffer (or swiping up `.` on Android 26-key; T9 supports numeric equivalents) opens a 5-slot self-discovery menu. Double-tap **`//`** to output a literal `/`.
+Type `/` from an empty buffer (or **swipe up on `.`** on Android 26-key; T9 supports numeric codes) to open the quick menu. Type **`//`** for a literal `/`.
 
-### 3.1 Built-in Universal `/` Commands
+### 3.1 Built-In `/` Commands
 
-| Command | T9 Code | Function |
+| Command | T9 Code | What It Does |
 | :--- | :---: | :--- |
-| `/rq` | `/77` | Multiple date formats, weekday, GanZhi Lunar date, plus quick Tomorrow / Yesterday |
-| `/nl` | `/65` | GanZhi Lunar calendar and Gregorian + Lunar pair |
-| `/sj` | `/75` | `HH:mm`, Chinese time with seconds, and **Unix epoch timestamp** |
-| `/fi` | — | **Clipboard reverse code lookup**: extracts up to 12 Hanzi from clipboard and shows schema codes (tap to copy) |
-| `/dz` | — | Toggle single-character filter mode |
-| `/ai` | `/24` | Open "Ask AI" quick panel |
-| `/jc` | — | Open Quick Add Word dialog (auto-fills recent commit / clipboard & derives 4-key code) |
-| `/ul` | — | Trigger explicit context dual-lookup rules |
+| `/rq` | `/77` | Multiple date formats, weekday, Lunar date, plus Yesterday / Tomorrow |
+| `/nl` | `/65` | Chinese GanZhi Lunar date |
+| `/sj` | `/75` | Current `HH:mm`, Chinese time, and **Unix epoch timestamp** |
+| `/fi` | — | **Clipboard code lookup**: shows how to type up to 12 characters currently in your clipboard (tap to copy code) |
+| `/dz` | — | Toggle **Single-Character Only** filter |
+| `/jc` | — | Open Quick Add Word dialog (pre-fills recent commit and derives code) |
+| `/ai` | `/24` | Open the **Ask AI** quick card |
 
-### 3.2 Date Time-Travel (±10 Years)
+### 3.2 Hidden Gem: ±10-Year Live Date Time-Travel
 
-While `/rq` (or `orq` in Xiaohe) candidates are showing:
-- Press **`-` / `=`** or **Left / Right arrows** (or tap day-shift buttons on Android) to shift the date live within **±3,650 days (±10 years)** with weekday and Lunar calendar updating in real time.
+When `/rq` (or `orq` in Xiaohe) candidates appear, **don't commit yet**:
+- Press **`-` / `=`** or **Left / Right arrows** (or tap the day-shift arrows on Android) to scrub backward or forward up to **±3,650 days (±10 years)** with weekday and Lunar calendar updating live!
 
-### 3.3 Dynamic Snippet Variables & Caret Placement
+### 3.3 Dynamic Snippet Placeholders & Cursor Landing
 
-Personal `/` snippets support real-time template expansion (clipboard/last-commit variables are automatically redacted in Incognito mode):
+When creating personal `/` snippets under `Clipboard & Phrases`, embed live variables:
 
 | Placeholder | Output Example |
 | :--- | :--- |
-| `{{date}}` / `{{date_cn}}` | `2026-12-22` / `2026年12月22日` |
-| `{{date:PATTERN}}` / `{{time:PATTERN}}` | Custom `DateTimeFormatter`, e.g. `{{date:yyyy/MM/dd E}}` |
-| `{{date_yyyy}}` `{{date_MM}}` `{{date_dd}}` | Individual year / month / day |
-| `{{time}}` / `{{datetime}}` | `20:15` / `2026-12-22 20:15` |
-| `{{time_hh}}` `{{time_mm}}` `{{time_ss}}` | Individual hour / minute / second |
-| `{{weekday}}` / `{{lunar}}` | Chinese weekday / GanZhi Lunar date |
-| `{{clipboard}}` / `{{last}}` / `{{clipboard_or_last}}` | Clipboard text / last committed text / fallback chain |
-| **`$\|`** or **`{{cursor}}`** | **Caret landing marker**: positions the cursor here after insertion |
+| `{{date}}` / `{{date_cn}}` | `2026-12-23` / `2026年12月23日` (custom patterns supported: `{{date:yyyy/MM/dd}}`) |
+| `{{time}}` / `{{datetime}}` | `20:15` / `2026-12-23 20:15` |
+| `{{weekday}}` / `{{lunar}}` | Weekday / GanZhi Lunar date |
+| `{{clipboard}}` / `{{last}}` | Current clipboard text / last committed phrase (auto-blocked in Incognito Mode) |
+| **`{{cursor}}`** or **`$\|`** | **Exact cursor landing spot** after the template expands |
 
-- **0ms Voice Trigger Phrases**: Bind any spoken trigger phrase to a snippet for instant local expansion with zero LLM latency.
-- **Safe Duoduo `$ddcmd(...)` & Pang `$cmd(...)` Compatibility**: Supports escaped multi-line templates, safe editor key sequences, and URL-encoded `run(https://...)` lookups with `<last.0>` / `<last.1>`, while strictly blocking shell or executable invocations.
+- **0ms Voice Trigger Phrases**: Bind a spoken phrase to any snippet so speaking that trigger expands locally in `0ms` without calling an LLM.
+- **Safe Duoduo `$ddcmd(...)` & Pang `$cmd(...)` Support**: Supports multiline templates, safe editor actions, and URL-encoded `run(https://...)` web searches while blocking shell/executable execution.
 
 ---
 
-## 4. Full Pinyin & Shuangpin Exclusives: `v`/`V` Mode, `u` Lookup & Auxiliary Shape Filter
+## 4. Full Pinyin & Shuangpin: `v`/`V` Mode, Stroke Lookup & Aux Filter
 
-> Rule of thumb: **lowercase `v`** for Full Pinyin, **uppercase `V`** for Shuangpin. Type bare `v` or `V` to see instant hints.
+> **Quick rule**: Use **lowercase `v`** in Full Pinyin and **uppercase `V`** in Shuangpin.
 
-### 4.1 Numbers, RMB Financial Uppercase, Dates & Live Math
+### 4.1 Numbers, Financial Uppercase, Dates and Math
 
-| Example (use `V` in Shuangpin) | Instant Candidates |
+| Input (use `V` in Shuangpin) | Instant Candidates |
 | :--- | :--- |
-| `v1`–`v10` | Lowercase (`一`), uppercase (`壹`), RMB uppercase (`壹元整`), **circled numbers (`①`–`⑩`)** |
-| `v1234.56` | Chinese numerals, financial RMB uppercase (`壹仟贰佰叁拾肆元伍角陆分`), thousand-grouped `1,234.56` |
-| `v2026.12.22` (`-` `/` supported) | Gregorian, Chinese numerals date, weekday, GanZhi Lunar date |
-| `v2026.12` | Year-Month plus decimal/RMB uppercase candidates side by side |
-| `v(125+37)*8`, `v2^10`, `v100/4` | Evaluated result, formatted `×`/`÷` equation, plus RMB uppercase for positive results |
+| `v1`–`v10` | Chinese numerals (`一`, `壹`), RMB uppercase, circled `①`–`⑩` |
+| **`v1234.56`** | Spoken Chinese numerals, **RMB financial uppercase (`壹仟贰佰叁拾肆元伍角陆分`)**, `1,234.56` |
+| `v2026.12.23` (`-` `/` allowed) | Gregorian date, Chinese date, weekday, Lunar date |
+| `v(125+37)*8`, `v2^10` | Evaluated result, `×`/`÷` equation, plus financial uppercase |
 
-### 4.2 Rich Symbol Shortcodes (`vhelp` / `Vhelp`)
-
-Replace leading `v` with `V` in Shuangpin:
+### 4.2 Symbol Shortcodes (Type `vhelp` or `Vhelp` for the Menu)
 
 | Code | Symbols | Code | Symbols |
 | :--- | :--- | :--- | :--- |
-| **`vszq`** | **Circled `⓪`–`㊿` & solid black `⓿` `❶`–`⓴`** | `vszh` / `vszd` | Parenthesized `⑴`–`⒇` / dotted `⒈`–`⒛` |
-| `vzmq` / `vzmh` | Circled letters `ⓐ`–`Ⓩ` / parenthesized | `vlm` / `vlmd` | Roman numerals `ⅰ`–`ⅻ` / `Ⅰ`–`Ⅻ` |
-| `vsb` / `vxb` | Superscripts `⁰¹²³` / subscripts `₀₁₂₃` | `vfs` | Fractions `½ ⅓ ¼ ¾` |
-| `vfh` | Special symbols `© ® ™ §` | `vsx` | Math `± × ÷ ≠ ≈ ∑ √ ∞` |
-| `vjt` | Arrows `→ ← ↑ ↓ ⇒ ⇄` | `vxl` / `vxld` | Greek `α β γ` / `Α Β Γ` |
-| `vbg` / `vlssg` | Bagua `☰ ☱` / 64 hexagrams | `vxq` / `vmj` / `vpk` | Chess / Mahjong / Poker `♠ ♥ ♦ ♣` |
-| `vxz` / `vtq` | Zodiac `♈ ♉` / weather symbols | `vgz` / `vjq` | Heavenly stems & branches / 24 solar terms |
+| **`vszq`** | **Circled `⓪`–`㊿` & solid `❶`–`⓴`** | `vszh` / `vszd` | Parenthesized `⑴`–`⒇` / dotted `⒈`–`⒛` |
+| `vzmq` / `vlm` | Circled `ⓐ`–`Ⓩ` / Roman `ⅰ` `Ⅰ` | `vsb` / `vxb` | Superscripts `⁰¹²³` / subscripts `₀₁₂₃` |
+| `vfs` / `vsx` | Fractions `½ ⅓ ¼` / Math `± × ÷ ≠ ∑ √ ∞` | `vjt` / `vfh` | Arrows `→ ← ⇒ ⇄` / Special `© ® ™ §` |
+| `vxl` / `vxld` | Greek `α β γ` / `Α Β Γ` | `vgz` / `vjq` | Stems & branches / 24 solar terms |
 
-### 4.3 `u` Five-Stroke & `uU` Component Lookup
+### 4.3 Unknown Characters: `u` Stroke Lookup and `uU` Component Lookup
 
-- **Five-stroke lookup**: Type `u` + at least 2 stroke keys (`h` horizontal, `s` vertical, `p` left-falling, `n` dot/right-falling, `z` turning) to find unknown characters with Pinyin annotations.
-- **Component decomposition (`uU`)**: Type `uU` + component Pinyin (e.g. `uUhuohuo` for `炎`) prioritized by common 8105 characters with Pinyin hints.
+- **5-Stroke Lookup (`u`)**: Type `u` + 2+ stroke keys (`h` horizontal, `s` vertical, `p` left-falling, `n` dot/right-falling, `z` turning) — e.g., `uhspn` — with Pinyin pronunciation shown beside each character.
+- **Component Pinyin Lookup (`uU`)**: Don't know how to pronounce `炎`? Type `uUhuohuo` (`火` + `火`) to find it immediately with Pinyin annotations!
 
-### 4.4 Backtick Auxiliary Shape-Code Filter
+### 4.4 Narrow Homophones in 1 Keystroke (Backtick Shape Filter)
 
-- While composing in Full Pinyin or Shuangpin, type a backtick + 1–2 Xiaohe shape letters to narrow down homophones immediately (multi-char words support either first-char 2-letter shape or first-char + last-char leading shapes).
-- Shuangpin users can also opt into **Trailing Direct Aux Boost** (append 1–2 shape letters without a backtick; built-in high-frequency continuation guard prevents sentence jitter).
+After typing Pinyin/Shuangpin, press backtick (`` ` ``) + 1–2 Xiaohe component letters to filter dozens of homophones down to the exact character (Shuangpin users can also enable experimental *Trailing Direct Aux Boost* without needing the backtick).
 
 ---
 
-## 5. Codetable Power-User Tricks (Tiger, Wubi 86, Xiaohe Flypy)
+## 5. Codetable Power Tricks (Wubi, Tiger, Xiaohe)
 
-1. **Backtick Wildcard Reverse Lookup**: Use a backtick as a wildcard for prefix (`oq` + backtick), suffix/shape (backtick + `bo`), or positional gap queries (`j` + backtick + `bo`), with full codes displayed beside every candidate (available across fixed-length codetables on desktop; on Android soft keyboards, long-press `Z` triggers it for Xiaohe Flypy).
-2. **Multi-Slot Pin Ordering**: Pinning writes to an ordered list (`<schemaId>.shadow.yaml`) where newer pins move to slot #1. To order `A, B, C` into `C, B, A`, simply pin `B` first, then pin `C`.
-3. **Empty-Code Reverse Split & Prefix Continuation**: Automatically splits empty 4-key codes into `2+1` / `2+2` phrases (on fixed YinXing schemas) or lists prefix-matched longer codes in original dictionary order.
-4. **2-Tier Auto Phrase Coining**: First-time composed phrases enter a temporary candidate tier immediately and auto-promote into your personal user dictionary after 3 uses.
-5. **PangIME Context Triggers & Dual-Lookup (`ocul` / `/ul`)**: Supports regex/literal preceding-text rules, post-commit auto-menus (`##1#1`), and explicit dual-lookup triggers.
-6. **Android SAF Direct Lexicon Mounting (MT Manager / Files App)**: Add local storage → **TypeFree 词库** to edit plain-text `*_top.txt`, `*_user.txt`, `ext/*.dict.yaml`, and `*.context_triggers.txt` directly (auto-normalizes UTF-8 and hot-reloads on return to keyboard; editing built-in primary `.dict.yaml` weights takes effect after tapping Redeploy).
-7. **Xiaohe Flypy (`flypy`-only) `o*` Commands & Root Lookup**: `orq`, `ouj`, `ofi`, `oqm`, `ovy`, `ojf`, `oai`, `odz`, `ojc`, **`oiu` (delete entire line)**, plus **`ob`+`a..z` (component roots)** and **`ox`+`a..z` (small-char roots)**.
-
----
-
-## 6. Silent Passive Helpers & Micro-Interactions
-
-1. **Passive Inline Calculator (Zero Prefix)**: Type `125*8=`, `price(35+15)*2=`, or even `100+25` in any text field and the candidate/prediction bar offers the evaluated result directly (ignoring plain numbers or `a=50`).
-2. **Automatic CJK–Latin Spacing**: Inserts clean spaces between Chinese characters and Latin letters/digits while automatically skipping URLs, emails, and punctuation boundaries.
-3. **15-Second Commit Undo & Re-Edit**: Picked the wrong homophone? Within 15 seconds press **`Ctrl+Backspace`** on desktop (or swipe up Backspace / `;i` on Android) to delete the commit and restore the original code buffer.
-4. **Experimental Double-Tap Punctuation Flip**: Double-tapping `.` (`。`), `:` (`：`), `;` (`；`), or `,` (`，`) within 0.5s converts it to ASCII `.` `:` `;` `,` — while intentionally excluding `?`, `!`, and `\` so `？？` and `！！` stay intact.
-5. **8105 Common-Character Layering**: Keeps rare single CJK glyphs out of the way in Pinyin without hiding multi-char words containing them; pressing Next Page at the end reveals rare characters tagged `〔罕〕`.
-6. **Clipboard 💥 BigBang Tokenizer**: Splits long clipboard paragraphs locally into tappable word chips so you can assemble and paste only the exact words you need (with optional punctuation stripping).
+1. **Forgot One Code Key? Use Backtick `` ` `` as a Wildcard**:
+   Replace any unknown key position with a backtick on desktop (prefix, suffix, or middle gap like `j` + backtick + `bo`) — candidates display their complete 4-key codes! (On Android soft keyboards, **long-press `Z`** in Xiaohe Flypy).
+2. **Order Top Candidates Precisely (Multi-Slot Pinning)**:
+   Long-press a candidate on mobile or press `Ctrl + Shift + P` on desktop to pin it. Newer pins move to #1: to turn `A, B, C` into `C, B, A`, pin `B` first, then pin `C`.
+3. **2-Tier Clean Auto-Coining (Promotes After 3 Uses)**:
+   Newly composed words sit in a temporary tier first so one-off typos don't pollute your dictionary; type a word **3 times** and it auto-promotes into your personal synced lexicon.
+4. **Edit Plain-Text Lexicons Directly in Android File Managers**:
+   Mount **TypeFree 词库** via Android SAF (e.g., MT Manager / Files) to edit `*_top.txt`, `*_user.txt`, and `ext/*.dict.yaml` directly — changes hot-reload as soon as you return to the keyboard.
+5. **Xiaohe Flypy (`flypy`-only) `o*` Commands**:
+   `orq` (date), `ouj` (time), `ofi` (clipboard lookup), `oqm` (full-code toggle), `odz` (single-char), `ovy` (punctuation), `ojf` (Simp/Trad), `ojc` (add word), `oai` (Ask AI), **`oiu` (delete entire line)**, plus **`ob`+`a..z`** / **`ox`+`a..z`** root charts.
 
 ---
 
-## 7. Desktop Hotkeys, Mobile Gestures & AI Synergy Tricks
+## 6. Effortless Background Helpers
 
-### 7.1 Desktop (macOS / Windows) Default IME Shortcuts
+1. **Zero-Prefix Inline Calculator**: Type `125*8=`, `split(35+15)/2=`, or `100+25` in any app and tap the answer chip right from the candidate bar (ignores plain numbers or code like `a=50`).
+2. **15-Second Commit Undo & Re-Edit**: Picked the wrong homophone? Within 15s press **`Ctrl + Backspace`** (`⌃⌫` on Mac) or **swipe up on Backspace** (`;i`) on mobile to delete the wrong word and restore your raw code buffer.
+3. **Automatic CJK–Latin Spacing**: Cleanly spaces `TypeFree 4.1 Release` between Chinese and English/numbers while skipping URLs and emails.
+4. **Experimental Double-Tap Punctuation Flip**: Double-tapping `。` `：` `；` `，` within 0.5s flips it to ASCII `.` `:` `;` `,` — while leaving expressive `？？` and `！！` untouched.
+5. **8105 Common-Character Layering**: Keeps rare CJK variants out of your everyday Pinyin pages; press Next Page past the end whenever you actually need rare characters (`〔罕〕`).
+6. **Clipboard 💥 BigBang Word Splitter**: Break long copied messages into tappable word chips on mobile or desktop and drag-select only the exact words you need.
 
-All 11 shortcuts can be remapped or disabled in Desktop Settings:
+---
 
-| Action | Default Shortcut (Win / Mac) | When |
-| :--- | :--- | :--- |
-| Quick Schema & Toggle Switcher | `F4` or Ctrl+Backtick | Idle |
-| **Emoji & Symbol Search Panel** (`①`–`㊿` Numbered tab) | `Ctrl + Shift + E` / `⌃⇧E` | Idle |
-| **One-Shot AI Inline Translate** | **`Shift + Enter`** / `⇧↩` | Composing |
-| **15s Undo Commit & Re-Edit** | **`Ctrl + Backspace`** / `⌃⌫` | Idle |
-| **Quick Add Word** | **`Ctrl + =`** / `⌃=` | Idle |
-| **Pin Highlighted Candidate** | **`Ctrl + Shift + P`** / `⌃⇧P` | Composing |
-| **Delete / Block Highlighted Candidate** | **`Shift + Delete`** / `⇧⌦` | Composing |
-| Toggle Chinese/ASCII Punctuation | `Ctrl + .` / `⌃.` | Idle |
-| Toggle Simplified/Traditional | `Ctrl + Shift + F` / `⌃⇧F` | Idle |
-| Page Prev / Page Next | `-` / `=` | Composing |
+## 7. Top 5 Desktop Hotkeys & Voice Auto-Learn
 
-### 7.2 Mobile Gestures & Voice AI Tricks
-
-- **26-Key 3-Way Decoupling**: Independent tap / swipe-up / long-press per letter key (swipe up `.` for `/`, swipe up Backspace to undo, long-press `a/x/c/v` for Select All / Cut / Copy / Paste).
-- **Arc Translate**: Hold the mic button and swipe up to translate spoken input directly into the target language.
-- **Floating Voice Capsule 2.0**: Dictate anywhere without switching keyboards; auto-docks to a translucent edge tab after 4s idle.
-- **Myers Diff 60s Auto-Learn Hotwords**: Manually fixing a misheard proper noun within 60s of voice commit automatically teaches it to your personal hotword list.
-- **Phone ↔ Desktop Synergy (LAN mTLS / BLE)**: Use your phone as a wireless desktop mic, snap paper/screen photos on phone for instant on-device OCR into your computer cursor, or offload heavy mobile local SLM tasks to your desktop.
+- **5 Desktop Shortcuts Worth Memorizing**:
+  - Hold **Right `Ctrl`** (**Right `Option`** on Mac) to talk; double-tap for hands-free;
+  - **`Ctrl + Backspace`** (`⌃⌫`) to undo & re-edit your last commit within 15s;
+  - **`Ctrl + =`** (`⌃=`) to quick-add a custom word;
+  - **`Shift + Enter`** (`⇧↩`) while composing to translate the highlighted word inline;
+  - **`Ctrl + Shift + E`** (`⌃⇧E`) to search Emoji & symbols by keyword.
+- **60-Second Voice Auto-Learn**: Fix a misheard name or technical term within 60 seconds of voice commit and TypeFree learns it into your personal hotword list automatically!
