@@ -1,5 +1,7 @@
 package com.typefree.ime.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -35,9 +37,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -1874,18 +1878,37 @@ private fun KeyboardSchemeAndLayoutPane(
 
                     PreferenceSwitchRow(
                         title = tr(
-                            "常用词自动记忆提示",
-                            "Recurring Phrase Suggestions",
-                            "常用詞自動記憶提示"
+                            "双层自动造词",
+                            "2-Tier Auto Phrase Coining",
+                            "雙層自動造詞"
                         ),
                         subtitle = tr(
-                            "未收录词复现 3 次弹窗提示，绝不静默写盘",
-                            "Prompt after 3 repeats in RAM; never writes silently",
-                            "未收錄詞複現 3 次提示確認，絕不靜默寫入"
+                            "首次拆打新词进入临时候选，累计使用满 3 次自动收录至个人词库",
+                            "Stage new phrases locally on 1st composition; auto-save after 3 uses",
+                            "首次拆打新詞進入臨時候選，累計使用滿 3 次自動收錄至個人詞庫"
                         ),
-                        checked = settings.phraseSuggestionL2Enabled,
+                        checked = settings.codetableTwoTierAutoPhraseEnabled,
                         onCheckedChange = { enabled ->
-                            repository.updateSettings { it.copy(phraseSuggestionL2Enabled = enabled) }
+                            repository.updateSettings { it.copy(codetableTwoTierAutoPhraseEnabled = enabled) }
+                        }
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    PreferenceSwitchRow(
+                        title = tr(
+                            "形码 Shift 大写临时英文",
+                            "Shift+Uppercase Temporary English",
+                            "形碼 Shift 大寫臨時英文"
+                        ),
+                        subtitle = tr(
+                            "空闲按 Shift+字母直接进入单次英文输入与补全（上屏保持中文）",
+                            "Start single-shot English input & completion with Shift+Letter",
+                            "空閒按 Shift+字母直接進入單次英文輸入與補全（上屏保持中文）"
+                        ),
+                        checked = settings.leadingUppercaseTempEnglishEnabled,
+                        onCheckedChange = { enabled ->
+                            repository.updateSettings { it.copy(leadingUppercaseTempEnglishEnabled = enabled) }
                         }
                     )
                 }
@@ -2021,18 +2044,37 @@ private fun KeyboardSchemeAndLayoutPane(
 
                     PreferenceSwitchRow(
                         title = tr(
-                            "常用词自动记忆提示",
-                            "Recurring Phrase Suggestions",
-                            "常用詞自動記憶提示"
+                            "双层自动造词",
+                            "2-Tier Auto Phrase Coining",
+                            "雙層自動造詞"
                         ),
                         subtitle = tr(
-                            "未收录词复现 3 次弹窗提示，绝不静默写盘",
-                            "Prompt after 3 repeats in RAM; never writes silently",
-                            "未收錄詞複現 3 次提示確認，絕不靜默寫入"
+                            "首次拆打新词进入临时候选，累计使用满 3 次自动收录至个人词库",
+                            "Stage new phrases locally on 1st composition; auto-save after 3 uses",
+                            "首次拆打新詞進入臨時候選，累計使用滿 3 次自動收錄至個人詞庫"
                         ),
-                        checked = settings.phraseSuggestionL2Enabled,
+                        checked = settings.codetableTwoTierAutoPhraseEnabled,
                         onCheckedChange = { enabled ->
-                            repository.updateSettings { it.copy(phraseSuggestionL2Enabled = enabled) }
+                            repository.updateSettings { it.copy(codetableTwoTierAutoPhraseEnabled = enabled) }
+                        }
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+                    PreferenceSwitchRow(
+                        title = tr(
+                            "形码 Shift 大写临时英文",
+                            "Shift+Uppercase Temporary English",
+                            "形碼 Shift 大寫臨時英文"
+                        ),
+                        subtitle = tr(
+                            "空闲按 Shift+字母直接进入单次英文输入与补全（上屏保持中文）",
+                            "Start single-shot English input & completion with Shift+Letter",
+                            "空閒按 Shift+字母直接進入單次英文輸入與補全（上屏保持中文）"
+                        ),
+                        checked = settings.leadingUppercaseTempEnglishEnabled,
+                        onCheckedChange = { enabled ->
+                            repository.updateSettings { it.copy(leadingUppercaseTempEnglishEnabled = enabled) }
                         }
                     )
                 }
@@ -2231,6 +2273,21 @@ private fun KeyboardSchemeAndLayoutPane(
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
 
             PreferenceSwitchRow(
+                title = tr("始终显示键帽字符", "Always Show Keycap Legends", "始終顯示鍵帽字元"),
+                subtitle = tr(
+                    "无障碍兜底：使用无刻或盲打定位点皮肤时仍强制显示键面字母",
+                    "Accessibility override: keep primary letters visible even on blank or homing-dots themes",
+                    "無障礙兜底：使用無刻或盲打定位點皮膚時仍強制顯示鍵面字母"
+                ),
+                checked = settings.forceShowKeyLegends,
+                onCheckedChange = { enabled ->
+                    repository.updateSettings { it.copy(forceShowKeyLegends = enabled) }
+                }
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            PreferenceSwitchRow(
                 title = tr(
                     "输入框内嵌编码（隐藏悬浮编码条）",
                     "Inline Preedit in Input Box",
@@ -2246,6 +2303,44 @@ private fun KeyboardSchemeAndLayoutPane(
                     repository.updateSettings { it.copy(inlinePreeditEnabled = enabled) }
                 },
                 modifier = Modifier.settingSearchAnchor(SettingAnchorId.KB_INLINE_PREEDIT)
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            PreferenceSwitchRow(
+                title = tr(
+                    "顶栏最右侧显示「收起键盘」按钮",
+                    "Show Hide-Keyboard Button on Top Bar",
+                    "頂欄最右側顯示「收起鍵盤」按鈕"
+                ),
+                subtitle = tr(
+                    "在顶栏语音键右侧常驻一键收起键盘图标，避免全面屏侧滑误触发页面返回",
+                    "Keep a 1-tap dismiss button to the right of Voice on the top bar",
+                    "在頂欄語音鍵右側常駐一鍵收起鍵盤圖示，避免全螢幕側滑誤觸返回"
+                ),
+                checked = settings.topBarShowHideKeyboard,
+                onCheckedChange = { enabled ->
+                    repository.updateSettings { it.copy(topBarShowHideKeyboard = enabled) }
+                }
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            PreferenceSwitchRow(
+                title = tr(
+                    "顶栏常驻显示 AI 按钮文字标签",
+                    "Always Show AI Button Text Labels",
+                    "頂欄常駐顯示 AI 按鈕文字標籤"
+                ),
+                subtitle = tr(
+                    "关闭时帮写仅显示无边框清爽大图标，输入或选中文字时自动展开「问AI / 改写」短胶囊",
+                    "When off, Write shows a clean borderless icon and dynamically expands 'Ask AI / Edit' on context",
+                    "關閉時幫寫僅顯示無邊框清爽大圖示，輸入或選中文字時自動展開「問AI / 改寫」短膠囊"
+                ),
+                checked = settings.topBarShowAiTextLabels,
+                onCheckedChange = { enabled ->
+                    repository.updateSettings { it.copy(topBarShowAiTextLabels = enabled) }
+                }
             )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
@@ -2292,6 +2387,36 @@ private fun KeyboardSchemeAndLayoutPane(
                 checked = settings.englishModeWordSuggestionEnabled,
                 onCheckedChange = { enabled ->
                     repository.updateSettings { it.copy(englishModeWordSuggestionEnabled = enabled) }
+                }
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            PreferenceSwitchRow(
+                title = tr("个人英文生词自动记忆", "Personal English Auto-Learn", "個人英文生詞自動記憶"),
+                subtitle = tr(
+                    "自动记住手打过的驼峰与专有英文词（如 WorkBuddy），在拼音与临时英文中补全",
+                    "Silently learn repeated mixed-case & custom English words for Pinyin & temp-English recall",
+                    "自動記住手打過的駝峰與專有英文詞（如 WorkBuddy），在拼音與臨時英文中補全"
+                ),
+                checked = settings.personalEnglishAutoLearnEnabled,
+                onCheckedChange = { enabled ->
+                    repository.updateSettings { it.copy(personalEnglishAutoLearnEnabled = enabled) }
+                }
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+
+            PreferenceSwitchRow(
+                title = tr("常用语免 / 内联展开", "Inline Common Phrases (No '/')", "常用語免 / 內聯展開"),
+                subtitle = tr(
+                    "直接输入短码即出常用语候选，大于 4 码短码自动豁免四码顶屏",
+                    "Trigger common phrases without leading '/'; >4-char codes bypass 4-code auto-commit",
+                    "直接輸入短碼即出常用語候選，大於 4 碼短碼自動豁免四碼頂屏"
+                ),
+                checked = settings.inlineSnippetCandidatesEnabled,
+                onCheckedChange = { enabled ->
+                    repository.updateSettings { it.copy(inlineSnippetCandidatesEnabled = enabled) }
                 }
             )
 
@@ -3886,6 +4011,50 @@ private fun KeyboardDictionaryPane(
                                                 ),
                                                 Toast.LENGTH_SHORT
                                             ).show()
+                                        },
+                                        onUpdateEntry = { entry, newWord, newCode, newWeight ->
+                                            val ok = rimeDataManager.updateCustomDictEntrySync(
+                                                isPinyin = true,
+                                                schemaId = "rime_ice",
+                                                dictIdOrStem = dictDesc.stem,
+                                                lineIndex = entry.lineIndex,
+                                                expectedWord = entry.word,
+                                                newWord = newWord,
+                                                newCode = newCode,
+                                                newWeight = newWeight,
+                                                currentScheme = settings.inputScheme,
+                                                doublePinyinLayout = settings.doublePinyinLayout
+                                            )
+                                            if (ok) refreshMountedPinyinDicts()
+                                            ok
+                                        },
+                                        onRemoveEntry = { entry ->
+                                            val ok = rimeDataManager.removeCustomDictEntrySync(
+                                                isPinyin = true,
+                                                schemaId = "rime_ice",
+                                                dictIdOrStem = dictDesc.stem,
+                                                lineIndex = entry.lineIndex,
+                                                expectedWord = entry.word,
+                                                currentScheme = settings.inputScheme,
+                                                doublePinyinLayout = settings.doublePinyinLayout
+                                            )
+                                            if (ok) refreshMountedPinyinDicts()
+                                            ok
+                                        },
+                                        onReadSource = {
+                                            rimeDataManager.readCustomDictEditableSourceSync(isPinyin = true, dictIdOrStem = dictDesc.stem)
+                                        },
+                                        onSaveSource = { rawText ->
+                                            val res = rimeDataManager.saveCustomDictEditableSourceSync(
+                                                isPinyin = true,
+                                                schemaId = "rime_ice",
+                                                dictIdOrStem = dictDesc.stem,
+                                                rawText = rawText,
+                                                currentScheme = settings.inputScheme,
+                                                doublePinyinLayout = settings.doublePinyinLayout
+                                            )
+                                            if (res.first) refreshMountedPinyinDicts()
+                                            res
                                         }
                                     )
                                 }
@@ -5477,13 +5646,24 @@ private fun LocalizedUserPhraseEditorSection(
 ) {
     val appLang = LocalAppLanguage.current
     val scope = rememberCoroutineScope()
+    var managePersonalEn by rememberSaveable { mutableStateOf(false) }
+    val targetSchemaId = if (managePersonalEn) "en_personal" else schemaId
+    // selectedTab: 0 = 置顶词 (_top.txt), 1 = 自造词/英文词 (_user.txt), 2 = 待转正临时词 (.temp_phrases.tsv / .staging.tsv)
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    val isTopPinned = selectedTab == 0
+    val isTempTab = selectedTab == 2
+    val isTopPinned = if (managePersonalEn || isTempTab) false else (selectedTab == 0)
 
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var displayLimit by remember(targetSchemaId, selectedTab, searchQuery) { mutableIntStateOf(100) }
     var showAddPhraseDialog by remember { mutableStateOf(false) }
+    var editingPhraseEntry by remember { mutableStateOf<CustomUserPhraseFileEditor.UserPhraseEntry?>(null) }
+    var showBatchTsvDialog by remember { mutableStateOf(false) }
     var entries by remember { mutableStateOf<List<CustomUserPhraseFileEditor.UserPhraseEntry>>(emptyList()) }
+    var tempEntries by remember {
+        mutableStateOf<List<com.typefree.core.ime.enhancer.PersistentCodetablePhraseLearner.TempPhraseSnapshot>>(emptyList())
+    }
     var isReloading by remember { mutableStateOf(false) }
-    val isXiaoheSchema = schemaId == "flypy"
+    val isXiaoheSchema = targetSchemaId == "flypy"
     var fallbackReverseMap by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
 
     val effectiveReverseMap = remember(isXiaoheSchema, rimeDataManager.activeReverseLookupMap, fallbackReverseMap, metadataVersion) {
@@ -5508,17 +5688,42 @@ private fun LocalizedUserPhraseEditorSection(
 
     fun reloadList() {
         scope.launch {
-            val loaded = withContext(Dispatchers.IO) {
-                runCatching {
-                    rimeDataManager.getUserPhraseEditor(schemaId).listPhrases(isTopPinned)
+            val (loadedActive, loadedTemp) = withContext(Dispatchers.IO) {
+                val active = runCatching {
+                    rimeDataManager.getUserPhraseEditor(targetSchemaId).listPhrases(isTopPinned)
                 }.getOrDefault(emptyList())
+                val temp = runCatching {
+                    rimeDataManager.listTempStagingPhrasesSync(targetSchemaId)
+                }.getOrDefault(emptyList())
+                active to temp
             }
-            entries = loaded
+            entries = loadedActive
+            tempEntries = loadedTemp
         }
     }
 
-    LaunchedEffect(schemaId, isTopPinned, deployState, metadataVersion) {
+    LaunchedEffect(targetSchemaId, isTopPinned, isTempTab, deployState, metadataVersion) {
         reloadList()
+    }
+
+    val normalizedQuery = remember(searchQuery) { searchQuery.trim().lowercase() }
+    val filteredEntries = remember(entries, normalizedQuery) {
+        if (normalizedQuery.isEmpty()) {
+            entries
+        } else {
+            entries.filter {
+                it.word.lowercase().contains(normalizedQuery) || it.code.lowercase().contains(normalizedQuery)
+            }
+        }
+    }
+    val filteredTempEntries = remember(tempEntries, normalizedQuery) {
+        if (normalizedQuery.isEmpty()) {
+            tempEntries
+        } else {
+            tempEntries.filter {
+                it.word.lowercase().contains(normalizedQuery) || it.code.lowercase().contains(normalizedQuery)
+            }
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -5535,53 +5740,283 @@ private fun LocalizedUserPhraseEditorSection(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 LocalizedCodetableSegmentTab(
-                    title = tr("置顶词 (${schemaId}_top.txt)", "Pinned (_top.txt)", "置頂詞 (${schemaId}_top.txt)"),
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
+                    title = tr("当前方案 ($schemaId)", "Active ($schemaId)", "目前方案 ($schemaId)"),
+                    selected = !managePersonalEn,
+                    onClick = {
+                        managePersonalEn = false
+                        if (selectedTab !in 0..2) selectedTab = 0
+                    },
                     modifier = Modifier.weight(1f)
                 )
                 LocalizedCodetableSegmentTab(
-                    title = tr("自造词 (${schemaId}_user.txt)", "User (_user.txt)", "自造詞 (${schemaId}_user.txt)"),
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
+                    title = tr("个人英文 (en_personal)", "Personal English", "個人英文 (en_personal)"),
+                    selected = managePersonalEn,
+                    onClick = {
+                        managePersonalEn = true
+                        if (selectedTab == 0) selectedTab = 1
+                    },
                     modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        Button(
-            onClick = { showAddPhraseDialog = true },
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(10.dp)
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
         ) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = when {
-                    isTopPinned && isXiaoheSchema -> tr(
-                        "添加置顶词条（支持自动算小鹤 4 码）",
-                        "Add Pinned Phrase (Auto Flypy 4-Code)",
-                        "新增置頂詞條（支援自動算小鶴 4 碼）"
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (!managePersonalEn) {
+                    LocalizedCodetableSegmentTab(
+                        title = tr("置顶词", "Pinned", "置頂詞"),
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        modifier = Modifier.weight(1f)
                     )
-                    isTopPinned -> tr("添加置顶词条", "Add Pinned Phrase", "新增置頂詞條")
-                    isXiaoheSchema -> tr(
-                        "添加自造词条（支持自动算小鹤 4 码）",
-                        "Add User Phrase (Auto Flypy 4-Code)",
-                        "新增自造詞條（支援自動算小鶴 4 碼）"
+                    LocalizedCodetableSegmentTab(
+                        title = tr("自造词", "User", "自造詞"),
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        modifier = Modifier.weight(1f)
                     )
-                    else -> tr("添加自造词条", "Add User Phrase", "新增自造詞條")
-                },
-                fontWeight = FontWeight.Bold
-            )
+                    LocalizedCodetableSegmentTab(
+                        title = tr("待转正 (${tempEntries.size})", "Staging (${tempEntries.size})", "待轉正 (${tempEntries.size})"),
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    LocalizedCodetableSegmentTab(
+                        title = tr("已生效英文词", "Active Words", "已生效英文詞"),
+                        selected = selectedTab != 2,
+                        onClick = { selectedTab = 1 },
+                        modifier = Modifier.weight(1f)
+                    )
+                    LocalizedCodetableSegmentTab(
+                        title = tr("待转正 (${tempEntries.size})", "Staging (${tempEntries.size})", "待轉正 (${tempEntries.size})"),
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
         }
 
-        if (entries.isEmpty()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = {
+                    editingPhraseEntry = null
+                    showAddPhraseDialog = true
+                },
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = when {
+                        managePersonalEn -> tr("添加英文词", "Add English Word", "新增英文詞")
+                        isTopPinned -> tr("添加置顶词条", "Add Pinned Phrase", "新增置頂詞條")
+                        else -> tr("添加自造词条", "Add User Phrase", "新增自造詞條")
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            OutlinedButton(
+                onClick = { showBatchTsvDialog = true },
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(
+                    text = tr("批量 TSV", "Batch TSV", "批次 TSV"),
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            shape = RoundedCornerShape(10.dp),
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.Search,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = tr("清空搜索", "Clear", "清空搜尋"),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            },
+            placeholder = {
+                Text(
+                    text = tr("搜索词条或编码…", "Search phrase or code…", "搜尋詞條或編碼…"),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        )
+
+        if (isTempTab) {
+            if (filteredTempEntries.isEmpty()) {
+                Text(
+                    text = if (normalizedQuery.isEmpty()) {
+                        tr(
+                            "暂无待转正临时词（开启双层自动造词或英文记忆后，未满转正次数的词条会显示在此处）",
+                            "No staging phrases yet",
+                            "尚無待轉正臨時詞（開啟雙層自動造詞或英文記憶後，未滿轉正次數的詞條會顯示在此處）"
+                        )
+                    } else {
+                        tr("没有匹配的待转正词条", "No matching staging phrases", "沒有符合的待轉正詞條")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
+            } else {
+                val visibleTemp = filteredTempEntries.take(displayLimit)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    visibleTemp.forEach { item ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    LocalizedCodetableBadgePill(
+                                        text = "${item.count}/${item.targetCount}",
+                                        highlight = false,
+                                        monospace = true
+                                    )
+                                    LocalizedCodetableBadgePill(text = item.code, highlight = true, monospace = true)
+                                    Text(
+                                        text = item.word,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    TextButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val ok = withContext(Dispatchers.IO) {
+                                                    rimeDataManager.promoteTempStagingPhraseSync(
+                                                        schemaId = targetSchemaId,
+                                                        word = item.word,
+                                                        code = item.code,
+                                                        isTopPinned = false
+                                                    )
+                                                }
+                                                if (ok) {
+                                                    reloadList()
+                                                    onFeedback(
+                                                        true,
+                                                        AppStrings.pick(
+                                                            appLang,
+                                                            "✓ 已提前转正「${item.word}」并立即生效",
+                                                            "✓ Promoted \"${item.word}\" · Active now",
+                                                            "✓ 已提前轉正「${item.word}」並立即生效"
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(tr("转正", "Promote", "轉正"), style = MaterialTheme.typography.labelMedium)
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val removed = withContext(Dispatchers.IO) {
+                                                    rimeDataManager.removeTempStagingPhraseSync(
+                                                        schemaId = targetSchemaId,
+                                                        word = item.word,
+                                                        code = item.code
+                                                    )
+                                                }
+                                                if (removed) {
+                                                    reloadList()
+                                                    onFeedback(
+                                                        true,
+                                                        AppStrings.pick(
+                                                            appLang,
+                                                            "✓ 已移除临时词「${item.word}」",
+                                                            "✓ Dismissed \"${item.word}\"",
+                                                            "✓ 已移除臨時詞「${item.word}」"
+                                                        )
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Delete,
+                                            contentDescription = tr("删除临时词", "Delete", "刪除臨時詞"),
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (filteredTempEntries.size > visibleTemp.size) {
+                        val remaining = filteredTempEntries.size - visibleTemp.size
+                        TextButton(
+                            onClick = { displayLimit += 100 },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(tr("显示更多（剩余 $remaining 条）", "Show More ($remaining left)", "顯示更多（剩餘 $remaining 條）"))
+                        }
+                    }
+                }
+            }
+        } else if (filteredEntries.isEmpty()) {
             Text(
-                text = if (isTopPinned) {
+                text = if (normalizedQuery.isNotEmpty()) {
+                    tr("没有匹配的词条", "No matching phrases", "沒有符合的詞條")
+                } else if (isTopPinned) {
                     tr("暂无置顶词记录", "No pinned phrases yet", "尚無置頂詞記錄")
                 } else {
                     tr("暂无自造词记录", "No user phrases yet", "尚無自造詞記錄")
@@ -5591,8 +6026,18 @@ private fun LocalizedUserPhraseEditorSection(
                 modifier = Modifier.padding(vertical = 4.dp)
             )
         } else {
+            val visibleActive = filteredEntries.take(displayLimit)
+            Text(
+                text = tr(
+                    "当前列表共 ${filteredEntries.size} 条（增删改与置顶切换均自动即时热生效）",
+                    "${filteredEntries.size} entries (edits hot-reload automatically)",
+                    "目前清單共 ${filteredEntries.size} 條（增刪改與置頂切換均自動即時熱生效）"
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                entries.forEach { item ->
+                visibleActive.forEach { item ->
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
@@ -5620,37 +6065,110 @@ private fun LocalizedUserPhraseEditorSection(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            IconButton(
-                                onClick = {
-                                    scope.launch {
-                                        val removed = withContext(Dispatchers.IO) {
-                                            rimeDataManager.getUserPhraseEditor(schemaId)
-                                                .removePhrase(item.word, item.code, item.isTopPinned)
-                                        }
-                                        if (removed) {
-                                            reloadList()
-                                            onFeedback(
-                                                true,
-                                                AppStrings.pick(
-                                                    appLang,
-                                                    "已删除「${item.word}」，重新部署后生效",
-                                                    "Removed \"${item.word}\" · Redeploy to apply",
-                                                    "已刪除「${item.word}」，重新部署後生效"
-                                                )
-                                            )
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.size(28.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Default.Delete,
-                                    contentDescription = tr("删除词条", "Delete", "刪除詞條"),
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                if (!managePersonalEn) {
+                                    TextButton(
+                                        onClick = {
+                                            scope.launch {
+                                                val toggledResult = withContext(Dispatchers.IO) {
+                                                    runCatching {
+                                                        rimeDataManager.updatePersonalPhraseSync(
+                                                            schemaId = targetSchemaId,
+                                                            oldWord = item.word,
+                                                            oldCode = item.code,
+                                                            oldIsTopPinned = item.isTopPinned,
+                                                            newWord = item.word,
+                                                            newCode = item.code,
+                                                            newIsTopPinned = !item.isTopPinned,
+                                                            fallbackReverseMap = effectiveReverseMap
+                                                        )
+                                                    }
+                                                }
+                                                toggledResult.onSuccess {
+                                                    reloadList()
+                                                    onFeedback(
+                                                        true,
+                                                        if (!item.isTopPinned) {
+                                                            AppStrings.pick(appLang, "✓ 已将「${item.word}」设为置顶词并生效", "✓ Pinned \"${item.word}\"", "✓ 已將「${item.word}」設為置頂詞並生效")
+                                                        } else {
+                                                            AppStrings.pick(appLang, "✓ 已将「${item.word}」转为普通自造词并生效", "✓ Unpinned \"${item.word}\"", "✓ 已將「${item.word}」轉為普通自造詞並生效")
+                                                        }
+                                                    )
+                                                }.onFailure { err ->
+                                                    onFeedback(false, err.message ?: "切换置顶失败")
+                                                }
+                                            }
+                                        },
+                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = if (item.isTopPinned) tr("取消置顶", "Unpin", "取消置頂") else tr("置顶", "Pin", "置頂"),
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = {
+                                        editingPhraseEntry = item
+                                        showAddPhraseDialog = true
+                                    },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = tr("编辑词条", "Edit", "編輯詞條"),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        scope.launch {
+                                            val removed = withContext(Dispatchers.IO) {
+                                                rimeDataManager.removePersonalPhraseSync(
+                                                    schemaId = targetSchemaId,
+                                                    word = item.word,
+                                                    code = item.code,
+                                                    isTopPinned = item.isTopPinned
+                                                )
+                                            }
+                                            if (removed) {
+                                                reloadList()
+                                                onFeedback(
+                                                    true,
+                                                    AppStrings.pick(
+                                                        appLang,
+                                                        "✓ 已删除「${item.word}」并立即生效",
+                                                        "✓ Removed \"${item.word}\" · Active now",
+                                                        "✓ 已刪除「${item.word}」並立即生效"
+                                                    )
+                                                )
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Delete,
+                                        contentDescription = tr("删除词条", "Delete", "刪除詞條"),
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
+                    }
+                }
+                if (filteredEntries.size > visibleActive.size) {
+                    val remaining = filteredEntries.size - visibleActive.size
+                    TextButton(
+                        onClick = { displayLimit += 100 },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(tr("显示更多词条（剩余 $remaining 条）", "Show More ($remaining left)", "顯示更多詞條（剩餘 $remaining 條）"))
                     }
                 }
             }
@@ -5701,48 +6219,84 @@ private fun LocalizedUserPhraseEditorSection(
             } else {
                 Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(tr("重新部署生效", "Redeploy to Apply", "重新部署生效"), fontWeight = FontWeight.SemiBold)
+                Text(tr("手动完整重部署词库", "Full Redeploy Lexicon", "手動完整重部署詞庫"), fontWeight = FontWeight.SemiBold)
             }
         }
     }
 
     if (showAddPhraseDialog) {
+        val editing = editingPhraseEntry
         LocalizedAddUserPhraseDialog(
-            schemaId = schemaId,
-            initialIsTopPinned = isTopPinned,
-            reverseLookupMap = effectiveReverseMap,
-            onDismiss = { showAddPhraseDialog = false },
+            schemaId = targetSchemaId,
+            initialIsTopPinned = editing?.isTopPinned ?: isTopPinned,
+            editingEntry = editing,
+            codeDeriver = { raw ->
+                rimeDataManager.derivePhraseCodeForSchema(targetSchemaId, raw, effectiveReverseMap)
+            },
+            onDismiss = {
+                showAddPhraseDialog = false
+                editingPhraseEntry = null
+            },
             onConfirmAdd = { cleanWord, cleanCode, targetTopPinned ->
                 scope.launch {
                     val outcome = withContext(Dispatchers.IO) {
                         runCatching {
-                            val cmdParsed = rimeDataManager.tryUpsertDirectCommandFromPhraseInput(
-                                rawWord = cleanWord,
-                                rawCode = cleanCode,
-                                schemaId = schemaId
-                            )
-                            when (cmdParsed) {
-                                is DdcmdParseResult.Accepted -> {
-                                    val cmd = cmdParsed.command
-                                    AppStrings.pick(
-                                        appLang,
-                                        "✓ 已自动识别为直通模板「${cmd.label}」(${cmd.code})，立即生效（支持换行与首部空格）",
-                                        "✓ Saved as direct template \"${cmd.label}\" (${cmd.code}) · Ready immediately",
-                                        "✓ 已自動識別為直通模板「${cmd.label}」(${cmd.code})，立即生效（支援換行與首部空格）"
+                            if (editing != null) {
+                                val resolved = rimeDataManager.updatePersonalPhraseSync(
+                                    schemaId = targetSchemaId,
+                                    oldWord = editing.word,
+                                    oldCode = editing.code,
+                                    oldIsTopPinned = editing.isTopPinned,
+                                    newWord = cleanWord,
+                                    newCode = cleanCode,
+                                    newIsTopPinned = if (managePersonalEn) false else targetTopPinned,
+                                    fallbackReverseMap = effectiveReverseMap
+                                )
+                                AppStrings.pick(
+                                    appLang,
+                                    "✓ 已修改为「$cleanWord ($resolved)」并立即生效",
+                                    "✓ Updated \"$cleanWord ($resolved)\" · Active now",
+                                    "✓ 已修改為「$cleanWord ($resolved)」並立即生效"
+                                )
+                            } else {
+                                val cmdParsed = if (managePersonalEn) {
+                                    null
+                                } else {
+                                    rimeDataManager.tryUpsertDirectCommandFromPhraseInput(
+                                        rawWord = cleanWord,
+                                        rawCode = cleanCode,
+                                        schemaId = targetSchemaId
                                     )
                                 }
-                                is DdcmdParseResult.Rejected -> {
-                                    throw IllegalArgumentException(cmdParsed.reason)
-                                }
-                                null -> {
-                                    rimeDataManager.getUserPhraseEditor(schemaId)
-                                        .addPhrase(cleanWord, cleanCode, targetTopPinned)
-                                    AppStrings.pick(
-                                        appLang,
-                                        "✓ 已写入「$cleanWord ($cleanCode)」，点击重新部署生效",
-                                        "✓ Saved \"$cleanWord ($cleanCode)\" · Tap Redeploy to apply",
-                                        "✓ 已寫入「$cleanWord ($cleanCode)」，點擊重新部署生效"
-                                    )
+                                when (cmdParsed) {
+                                    is DdcmdParseResult.Accepted -> {
+                                        val cmd = cmdParsed.command
+                                        AppStrings.pick(
+                                            appLang,
+                                            "✓ 已自动识别为直通模板「${cmd.label}」(${cmd.code})，立即生效（支持换行与首部空格）",
+                                            "✓ Saved as direct template \"${cmd.label}\" (${cmd.code}) · Ready immediately",
+                                            "✓ 已自動識別為直通模板「${cmd.label}」(${cmd.code})，立即生效（支援換行與首部空格）"
+                                        )
+                                    }
+                                    is DdcmdParseResult.Rejected -> {
+                                        throw IllegalArgumentException(cmdParsed.reason)
+                                    }
+                                    null -> {
+                                        val effectiveTop = if (managePersonalEn) false else targetTopPinned
+                                        val resolved = rimeDataManager.addPersonalPhraseSync(
+                                            schemaId = targetSchemaId,
+                                            word = cleanWord,
+                                            code = cleanCode,
+                                            isTopPinned = effectiveTop,
+                                            fallbackReverseMap = effectiveReverseMap
+                                        )
+                                        AppStrings.pick(
+                                            appLang,
+                                            "✓ 已写入「$cleanWord ($resolved)」并立即生效",
+                                            "✓ Saved \"$cleanWord ($resolved)\" · Active now",
+                                            "✓ 已寫入「$cleanWord ($resolved)」並立即生效"
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -5751,15 +6305,30 @@ private fun LocalizedUserPhraseEditorSection(
                     if (err != null) {
                         onFeedback(
                             false,
-                            AppStrings.pick(appLang, "添加失败: ${err.message ?: "输入不合法"}", "Failed to add: ${err.message ?: "Invalid input"}", "新增失敗: ${err.message ?: "輸入不合法"}")
+                            AppStrings.pick(appLang, "保存失败: ${err.message ?: "输入不合法"}", "Failed to save: ${err.message ?: "Invalid input"}", "儲存失敗: ${err.message ?: "輸入不合法"}")
                         )
                     } else {
-                        selectedTab = if (targetTopPinned) 0 else 1
+                        selectedTab = if (managePersonalEn) 1 else if (targetTopPinned) 0 else 1
                         showAddPhraseDialog = false
+                        editingPhraseEntry = null
                         reloadList()
                         onFeedback(true, outcome.getOrThrow())
                     }
                 }
+            }
+        )
+    }
+
+    if (showBatchTsvDialog) {
+        LocalizedBatchPhraseTsvDialog(
+            context = context,
+            rimeDataManager = rimeDataManager,
+            schemaId = targetSchemaId,
+            effectiveReverseMap = effectiveReverseMap,
+            onDismiss = { showBatchTsvDialog = false },
+            onImported = { summaryMsg ->
+                reloadList()
+                onFeedback(true, summaryMsg)
             }
         )
     }
@@ -5769,55 +6338,71 @@ private fun LocalizedUserPhraseEditorSection(
 private fun LocalizedAddUserPhraseDialog(
     schemaId: String,
     initialIsTopPinned: Boolean,
-    reverseLookupMap: Map<String, List<String>>,
+    editingEntry: CustomUserPhraseFileEditor.UserPhraseEntry? = null,
+    codeDeriver: (String) -> String?,
     onDismiss: () -> Unit,
     onConfirmAdd: (word: String, code: String, isTopPinned: Boolean) -> Unit
 ) {
-    var wordInput by rememberSaveable { mutableStateOf("") }
-    var codeInput by rememberSaveable { mutableStateOf("") }
-    var codeManuallyEdited by rememberSaveable { mutableStateOf(false) }
-    var targetTopPinned by rememberSaveable { mutableStateOf(initialIsTopPinned) }
+    var wordInput by rememberSaveable(editingEntry?.word) { mutableStateOf(editingEntry?.word.orEmpty()) }
+    var codeInput by rememberSaveable(editingEntry?.code) { mutableStateOf(editingEntry?.code.orEmpty()) }
+    var codeManuallyEdited by rememberSaveable(editingEntry?.code) { mutableStateOf(editingEntry != null) }
+    var targetTopPinned by rememberSaveable(editingEntry?.isTopPinned, initialIsTopPinned) {
+        mutableStateOf(editingEntry?.isTopPinned ?: initialIsTopPinned)
+    }
 
+    val isPersonalEn = schemaId == "en_personal"
     val isXiaoheSchema = schemaId == "flypy"
     val isCmdExprInput = remember(wordInput) {
         val trimmed = wordInput.trim()
-        DdcmdCompatibilityParser.isCmdExpression(trimmed) ||
-            (trimmed.contains('\t') && trimmed.split('\t').any { DdcmdCompatibilityParser.isCmdExpression(it) })
+        editingEntry == null && !isPersonalEn && (
+            DdcmdCompatibilityParser.isCmdExpression(trimmed) ||
+                (trimmed.contains('\t') && trimmed.split('\t').any { DdcmdCompatibilityParser.isCmdExpression(it) })
+            )
     }
-    val derivedCode = remember(isXiaoheSchema, wordInput, reverseLookupMap, isCmdExprInput) {
-        if (isXiaoheSchema && !isCmdExprInput) XiaohePhraseCodeHelper.deriveXiaohe4Code(wordInput, reverseLookupMap) else null
+    val derivedCode = remember(schemaId, wordInput, isCmdExprInput) {
+        if (!isCmdExprInput) codeDeriver(wordInput) else null
     }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr("添加个人词条 ($schemaId)", "Add Phrase ($schemaId)", "新增個人詞條 ($schemaId)")) },
+        title = {
+            Text(
+                if (editingEntry != null) {
+                    tr("编辑个人词条 ($schemaId)", "Edit Phrase ($schemaId)", "編輯個人詞條 ($schemaId)")
+                } else {
+                    tr("添加个人词条 ($schemaId)", "Add Phrase ($schemaId)", "新增個人詞條 ($schemaId)")
+                }
+            )
+        },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    LocalizedCodetableSegmentTab(
-                        title = tr("置顶词 (_top.txt)", "Pinned (_top)", "置頂詞 (_top.txt)"),
-                        selected = targetTopPinned,
-                        onClick = { targetTopPinned = true },
-                        modifier = Modifier.weight(1f)
-                    )
-                    LocalizedCodetableSegmentTab(
-                        title = tr("自造词 (_user.txt)", "User (_user)", "自造詞 (_user.txt)"),
-                        selected = !targetTopPinned,
-                        onClick = { targetTopPinned = false },
-                        modifier = Modifier.weight(1f)
-                    )
+                if (!isPersonalEn) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        LocalizedCodetableSegmentTab(
+                            title = tr("置顶词 (_top.txt)", "Pinned (_top)", "置頂詞 (_top.txt)"),
+                            selected = targetTopPinned,
+                            onClick = { targetTopPinned = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                        LocalizedCodetableSegmentTab(
+                            title = tr("自造词 (_user.txt)", "User (_user)", "自造詞 (_user.txt)"),
+                            selected = !targetTopPinned,
+                            onClick = { targetTopPinned = false },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
 
                 OutlinedTextField(
                     value = wordInput,
                     onValueChange = { next ->
-                        val tabParts = if (next.contains('\t')) {
+                        val tabParts = if (!isPersonalEn && next.contains('\t')) {
                             next.split('\t').map { it.trim() }.filter { it.isNotEmpty() }
                         } else {
                             emptyList()
@@ -5832,8 +6417,8 @@ private fun LocalizedAddUserPhraseDialog(
                             codeManuallyEdited = true
                         } else {
                             wordInput = next
-                            if (isXiaoheSchema && !codeManuallyEdited && !DdcmdCompatibilityParser.isCmdExpression(next)) {
-                                val auto = XiaohePhraseCodeHelper.deriveXiaohe4Code(next, reverseLookupMap)
+                            if (!codeManuallyEdited && (isPersonalEn || !DdcmdCompatibilityParser.isCmdExpression(next))) {
+                                val auto = codeDeriver(next)
                                 if (auto != null) {
                                     codeInput = auto
                                 } else if (next.trim().length < 2) {
@@ -5858,48 +6443,47 @@ private fun LocalizedAddUserPhraseDialog(
                     }
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = codeInput,
-                        onValueChange = {
-                            codeInput = it
-                            codeManuallyEdited = true
-                        },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
-                        label = { Text(tr("编码 *", "Code *", "編碼 *")) },
-                        placeholder = {
-                            Text(
-                                if (isXiaoheSchema) {
-                                    tr("如：uupb", "e.g. uupb", "如：uupb")
-                                } else {
-                                    tr("输入当前方案对应的编码", "Enter code for this schema", "輸入目前方案對應的編碼")
-                                }
-                            )
-                        }
-                    )
-                    if (isXiaoheSchema) {
-                        FilledTonalButton(
-                            onClick = {
-                                if (derivedCode != null) {
+                if (!isPersonalEn) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = codeInput,
+                            onValueChange = {
+                                codeInput = it
+                                codeManuallyEdited = true
+                            },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp),
+                            label = { Text(tr("编码 *", "Code *", "編碼 *")) },
+                            placeholder = {
+                                Text(
+                                    if (isXiaoheSchema) {
+                                        tr("如：uupb", "e.g. uupb", "如：uupb")
+                                    } else {
+                                        tr("输入当前方案对应的编码", "Enter code for this schema", "輸入目前方案對應的編碼")
+                                    }
+                                )
+                            }
+                        )
+                        if (derivedCode != null) {
+                            FilledTonalButton(
+                                onClick = {
                                     codeInput = derivedCode
                                     codeManuallyEdited = false
-                                }
-                            },
-                            enabled = derivedCode != null,
-                            shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp)
-                        ) {
-                            Text(
-                                text = tr("自动算码", "Auto 4-Code", "自動算碼"),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold
-                            )
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 14.dp)
+                            ) {
+                                Text(
+                                    text = tr("自动算码", "Auto Code", "自動算碼"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
@@ -5939,17 +6523,215 @@ private fun LocalizedAddUserPhraseDialog(
         },
         confirmButton = {
             Button(
-                enabled = wordInput.isNotBlank() && codeInput.isNotBlank(),
+                enabled = wordInput.isNotBlank() && (isPersonalEn || codeInput.isNotBlank() || derivedCode != null),
                 onClick = {
-                    onConfirmAdd(wordInput.trim(), codeInput.trim(), targetTopPinned)
+                    val finalCode = if (isPersonalEn) {
+                        wordInput.trim().lowercase()
+                    } else {
+                        codeInput.trim().ifEmpty { derivedCode.orEmpty() }
+                    }
+                    onConfirmAdd(wordInput.trim(), finalCode, targetTopPinned)
                 }
             ) {
-                Text(tr("写入词库", "Save Phrase", "寫入詞庫"))
+                Text(
+                    if (editingEntry != null) {
+                        tr("保存修改", "Save Changes", "儲存修改")
+                    } else {
+                        tr("写入词库", "Save Phrase", "寫入詞庫")
+                    }
+                )
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(tr("取消", "Cancel", "取消"))
+            }
+        }
+    )
+}
+
+@Composable
+private fun LocalizedBatchPhraseTsvDialog(
+    context: Context,
+    rimeDataManager: RimeDataManager,
+    schemaId: String,
+    effectiveReverseMap: Map<String, List<String>>,
+    onDismiss: () -> Unit,
+    onImported: (String) -> Unit
+) {
+    val appLang = LocalAppLanguage.current
+    val scope = rememberCoroutineScope()
+    val isPersonalEn = schemaId == "en_personal"
+    var tsvBuffer by remember { mutableStateOf("") }
+    var defaultTopPinned by rememberSaveable { mutableStateOf(false) }
+    var isWorking by remember { mutableStateOf(false) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
+
+    fun loadExport() {
+        scope.launch {
+            isWorking = true
+            val exported = withContext(Dispatchers.IO) {
+                runCatching { rimeDataManager.exportPersonalPhrasesTsvSync(schemaId) }.getOrDefault("")
+            }
+            tsvBuffer = exported
+            isError = false
+            statusMessage = if (exported.isBlank()) {
+                AppStrings.pick(appLang, "当前词库为空，可直接在下方粘贴多行词条导入", "Lexicon is empty — paste multi-line entries below", "目前詞庫為空，可直接在下方貼上多行詞條匯入")
+            } else {
+                val count = exported.lineSequence().count { it.isNotBlank() && !it.trim().startsWith("#") }
+                AppStrings.pick(appLang, "已加载当前词库共 $count 条记录", "Loaded $count entries", "已載入目前詞庫共 $count 條記錄")
+            }
+            isWorking = false
+        }
+    }
+
+    LaunchedEffect(schemaId) {
+        loadExport()
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!isWorking) onDismiss() },
+        title = {
+            Text(tr("批量粘贴 / 导出 TSV ($schemaId)", "Batch TSV ($schemaId)", "批次貼上 / 匯出 TSV ($schemaId)"))
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = if (isPersonalEn) {
+                        tr("每行一个 3~24 位纯英文单词，支持一键复制备份或粘贴批量导入。", "One 3–24 letter English word per line.", "每行一個 3~24 位純英文單詞，支援一鍵複製備份或貼上批次匯入。")
+                    } else {
+                        tr("支持「词条\t编码」「编码\t汉字词条」「词条 编码」或仅粘贴词条自动推码；支持 # [置顶词] / # [自造词] 分组。", "Supports 'word\\tcode', 'code\\tword', 'word code', or bare phrases with auto-derived codes.", "支援「詞條\t編碼」「編碼\t漢字詞條」「詞條 編碼」或僅貼上詞條自動推碼。")
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (!isPersonalEn) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        LocalizedCodetableSegmentTab(
+                            title = tr("默认入自造词", "Default: User", "預設入自造詞"),
+                            selected = !defaultTopPinned,
+                            onClick = { defaultTopPinned = false },
+                            modifier = Modifier.weight(1f)
+                        )
+                        LocalizedCodetableSegmentTab(
+                            title = tr("默认入置顶词", "Default: Pinned", "預設入置頂詞"),
+                            selected = defaultTopPinned,
+                            onClick = { defaultTopPinned = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { loadExport() },
+                        enabled = !isWorking,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Text(tr("读取词库", "Load TSV", "讀取詞庫"), style = MaterialTheme.typography.labelMedium)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("TypeFree Lexicon TSV", tsvBuffer))
+                            isError = false
+                            statusMessage = AppStrings.pick(appLang, "✓ 已复制到剪贴板", "✓ Copied to clipboard", "✓ 已複製到剪貼簿")
+                        },
+                        enabled = tsvBuffer.isNotBlank(),
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Text(tr("复制全部", "Copy All", "複製全部"), style = MaterialTheme.typography.labelMedium)
+                    }
+                    TextButton(
+                        onClick = {
+                            tsvBuffer = ""
+                            statusMessage = null
+                        },
+                        enabled = tsvBuffer.isNotEmpty()
+                    ) {
+                        Text(tr("清空", "Clear", "清空"), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+
+                OutlinedTextField(
+                    value = tsvBuffer,
+                    onValueChange = { tsvBuffer = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 160.dp, max = 240.dp),
+                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                    placeholder = {
+                        Text(
+                            text = if (isPersonalEn) "WorkBuddy\nTypeFree" else "双拼输入\tuupb\n反重力\tfzli",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                        )
+                    }
+                )
+
+                if (!statusMessage.isNullOrBlank()) {
+                    Text(
+                        text = statusMessage.orEmpty(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isError) MaterialTheme.colorScheme.error else TypeFreeEmerald,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !isWorking && tsvBuffer.isNotBlank(),
+                onClick = {
+                    scope.launch {
+                        isWorking = true
+                        val outcome = withContext(Dispatchers.IO) {
+                            runCatching {
+                                rimeDataManager.importPersonalPhrasesTsvSync(
+                                    schemaId = schemaId,
+                                    rawText = tsvBuffer,
+                                    defaultIsTopPinned = defaultTopPinned,
+                                    fallbackReverseMap = effectiveReverseMap
+                                )
+                            }
+                        }
+                        isWorking = false
+                        outcome.onSuccess { res ->
+                            val msg = AppStrings.pick(
+                                appLang,
+                                "✓ 批量导入完成：新增 ${res.totalAdded} 条，跳过重复 ${res.skippedDuplicateCount} 条" +
+                                    if (res.invalidLineCount > 0) "，忽略无效行 ${res.invalidLineCount} 条" else "",
+                                "✓ Imported ${res.totalAdded} entries (${res.skippedDuplicateCount} duplicates skipped)",
+                                "✓ 批次匯入完成：新增 ${res.totalAdded} 條，跳過重複 ${res.skippedDuplicateCount} 條"
+                            )
+                            isError = false
+                            statusMessage = msg
+                            onImported(msg)
+                        }.onFailure { err ->
+                            isError = true
+                            statusMessage = err.message ?: "导入失败"
+                        }
+                    }
+                }
+            ) {
+                Text(tr("执行导入", "Import", "執行匯入"))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isWorking) {
+                Text(tr("关闭", "Close", "關閉"))
             }
         }
     )
@@ -6042,15 +6824,16 @@ private fun LocalizedSubDictManagerSection(
         } else {
             subDicts.forEach { desc ->
                 val openPreview = {
+                    val isEditableExt = !desc.isBuiltIn
                     previewSpec = CustomDictPreviewSpec(
                         title = desc.displayName,
                         relativePath = desc.relativePath,
                         isPinyin = false,
-                        canDelete = !desc.isBuiltIn,
+                        canDelete = isEditableExt,
                         loadPage = { query, limit ->
                             rimeDataManager.getSubDictToggleManager().previewSubDict(desc.name, query, limit)
                         },
-                        onDelete = if (!desc.isBuiltIn) {
+                        onDelete = if (isEditableExt) {
                             {
                                 rimeDataManager.removeExtSubDictionary(desc.name, schemaId)
                                 refreshSubDicts()
@@ -6065,7 +6848,51 @@ private fun LocalizedSubDictManagerSection(
                             }
                         } else {
                             null
-                        }
+                        },
+                        onUpdateEntry = if (isEditableExt) {
+                            { entry, newWord, newCode, newWeight ->
+                                val ok = rimeDataManager.updateCustomDictEntrySync(
+                                    isPinyin = false,
+                                    schemaId = schemaId,
+                                    dictIdOrStem = desc.name,
+                                    lineIndex = entry.lineIndex,
+                                    expectedWord = entry.word,
+                                    newWord = newWord,
+                                    newCode = newCode,
+                                    newWeight = newWeight
+                                )
+                                if (ok) refreshSubDicts()
+                                ok
+                            }
+                        } else null,
+                        onRemoveEntry = if (isEditableExt) {
+                            { entry ->
+                                val ok = rimeDataManager.removeCustomDictEntrySync(
+                                    isPinyin = false,
+                                    schemaId = schemaId,
+                                    dictIdOrStem = desc.name,
+                                    lineIndex = entry.lineIndex,
+                                    expectedWord = entry.word
+                                )
+                                if (ok) refreshSubDicts()
+                                ok
+                            }
+                        } else null,
+                        onReadSource = if (isEditableExt) {
+                            { rimeDataManager.readCustomDictEditableSourceSync(isPinyin = false, dictIdOrStem = desc.name) }
+                        } else null,
+                        onSaveSource = if (isEditableExt) {
+                            { rawText ->
+                                val res = rimeDataManager.saveCustomDictEditableSourceSync(
+                                    isPinyin = false,
+                                    schemaId = schemaId,
+                                    dictIdOrStem = desc.name,
+                                    rawText = rawText
+                                )
+                                if (res.first) refreshSubDicts()
+                                res
+                            }
+                        } else null
                     )
                 }
                 Surface(

@@ -100,6 +100,19 @@ data class PangWorkspaceApplyReport(
     val summaryMessage: String = ""
 )
 
+data class ContextTriggerRulePage(
+    val totalCount: Int,
+    val matchedCount: Int,
+    val rules: List<ContextTriggerRule>
+)
+
+data class ContextTriggerTextSaveResult(
+    val ok: Boolean,
+    val activeRuleCount: Int,
+    val rejectedLineNumber: Int? = null,
+    val errorMessage: String? = null
+)
+
 /**
  * Manages PangIME-compatible context-trigger (`暗词库`) and dual-lookup (`双检`) rules persisted
  * per schema at `<schemaDir>/<schemaId>.context_triggers.txt` in UTF-8.
@@ -154,7 +167,7 @@ class ContextTriggerDictManager(
         rulesByTriggerCode[""]?.isNotEmpty() == true
 
     @Synchronized
-    fun loadFromDisk(): List<ContextTriggerRule> {
+    fun loadFromDisk(force: Boolean = false): List<ContextTriggerRule> {
         val f = rulesFile ?: return allRules
         if (!f.exists() || !f.isFile) {
             updateIndex(emptyList())
@@ -164,18 +177,270 @@ class ContextTriggerDictManager(
         }
         val mtime = f.lastModified()
         val len = f.length()
-        if (mtime == lastLoadedModifiedMs && len == lastLoadedLength && allRules.isNotEmpty()) {
+        if (!force && mtime == lastLoadedModifiedMs && len == lastLoadedLength && allRules.isNotEmpty()) {
             return allRules
         }
         val parsed = runCatching {
-            f.bufferedReader(StandardCharsets.UTF_8).useLines { seq ->
-                parseMixedDictLines(seq, boundSchemaId = schemaId).contextRules
-            }
+            val decoded = decodeTextAutoCharset(f.readBytes())
+            parseMixedDictLines(decoded.lineSequence(), boundSchemaId = schemaId).contextRules
         }.getOrDefault(emptyList())
         updateIndex(parsed)
         lastLoadedModifiedMs = mtime
         lastLoadedLength = len
         return allRules
+    }
+
+    @Synchronized
+    fun searchRules(
+        query: String = "",
+        offset: Int = 0,
+        limit: Int = 100
+    ): ContextTriggerRulePage {
+        loadFromDisk()
+        val q = query.trim().lowercase(Locale.ROOT)
+        val matched = if (q.isEmpty()) {
+            allRules
+        } else {
+            allRules.filter { rule ->
+                rule.rawLine.lowercase(Locale.ROOT).contains(q) ||
+                    rule.triggerCode.lowercase(Locale.ROOT).contains(q) ||
+                    rule.prefixSpecs.any { it.lowercase(Locale.ROOT).contains(q) } ||
+                    rule.targets.any {
+                        it.displayLabel.lowercase(Locale.ROOT).contains(q) ||
+                            it.commitText.lowercase(Locale.ROOT).contains(q)
+                    }
+            }
+        }
+        val safeOffset = offset.coerceAtLeast(0).coerceAtMost(matched.size)
+        val safeEnd = (safeOffset + limit.coerceAtLeast(1)).coerceAtMost(matched.size)
+        return ContextTriggerRulePage(
+            totalCount = allRules.size,
+            matchedCount = matched.size,
+            rules = matched.subList(safeOffset, safeEnd)
+        )
+    }
+
+    @Synchronized
+    fun removeRule(
+        orderIndex: Int,
+        expectedRawLine: String? = null
+    ): Boolean {
+        loadFromDisk()
+        val current = allRules.toMutableList()
+        if (current.isEmpty()) return false
+        val cleanExpected = expectedRawLine?.trim().orEmpty()
+        val targetIdx = when {
+            orderIndex in current.indices &&
+                (cleanExpected.isEmpty() || current[orderIndex].rawLine.trim() == cleanExpected) -> orderIndex
+            cleanExpected.isNotEmpty() -> current.indexOfFirst { it.rawLine.trim() == cleanExpected }
+            else -> -1
+        }
+        if (targetIdx < 0) return false
+        current.removeAt(targetIdx)
+        replaceRules(current, persist = true)
+        return true
+    }
+
+    @Synchronized
+    fun updateRule(
+        orderIndex: Int,
+        expectedRawLine: String? = null,
+        newRawLine: String
+    ): ContextTriggerRule {
+        val cleanNew = newRawLine.trim()
+        require(cleanNew.isNotEmpty() && !cleanNew.contains('\n') && !cleanNew.contains('\r')) {
+            "请输入单行双检/暗词库规则（如：前缀#后缀#编码#1#1）"
+        }
+        val parsedBundle = parseMixedDictLines(sequenceOf(cleanNew), boundSchemaId = schemaId)
+        val parsedRule = parsedBundle.contextRules.singleOrNull()
+            ?: throw IllegalArgumentException(
+                parsedBundle.rejectedLines.firstOrNull()?.second
+                    ?: "非有效的五段式暗词库或双检规则（需使用 # 或 & 分隔五段）"
+            )
+
+        loadFromDisk()
+        val current = allRules.toMutableList()
+        val cleanExpected = expectedRawLine?.trim().orEmpty()
+        val targetIdx = when {
+            orderIndex in current.indices &&
+                (cleanExpected.isEmpty() || current[orderIndex].rawLine.trim() == cleanExpected) -> orderIndex
+            cleanExpected.isNotEmpty() -> current.indexOfFirst { it.rawLine.trim() == cleanExpected }
+            else -> -1
+        }
+        require(targetIdx >= 0) { "未找到待修改的原双检规则" }
+        current[targetIdx] = parsedRule.copy(orderIndex = targetIdx)
+        replaceRules(current, persist = true)
+        return allRules[targetIdx]
+    }
+
+    @Synchronized
+    fun exportSourceText(): String {
+        loadFromDisk()
+        val f = rulesFile
+        if (f != null && f.isFile) {
+            val raw = runCatching { decodeTextAutoCharset(f.readBytes()) }.getOrNull()
+            if (!raw.isNullOrBlank()) {
+                return raw.replace("\r\n", "\n").trimEnd()
+            }
+        }
+        if (allRules.isEmpty()) return ""
+        return buildString {
+            appendLine("# TypeFree 暗词库与双检规则 (兼容小胖语法, UTF-8)")
+            for (r in allRules) {
+                appendLine(r.rawLine)
+            }
+        }.trimEnd()
+    }
+
+    @Synchronized
+    fun ensureEditableFileOnDisk(): File {
+        val dir = requireNotNull(schemaDir) { "未配置词库目录" }
+        dir.mkdirs()
+        val target = File(dir, "$schemaId.context_triggers.txt")
+        if (!target.isFile) {
+            val template = buildString {
+                appendLine("# TypeFree 暗词库与双检规则（方案：$schemaId，保存为 UTF-8 后自动热生效）")
+                appendLine("# 语法示例 1（前词上屏无码自动展开）：阿莫西林#[阿莫西林胶囊|阿莫西林片]##1#1")
+                appendLine("# 语法示例 2（敲 ocul 触发双检配液/模板）：检测#监测血压#ocul#1#1")
+                appendLine()
+            }
+            target.writeText(template, StandardCharsets.UTF_8)
+            lastLoadedModifiedMs = target.lastModified()
+            lastLoadedLength = target.length()
+        } else {
+            // Normalize to UTF-8 if externally created in GBK
+            runCatching {
+                val decoded = decodeTextAutoCharset(target.readBytes())
+                val utf8Bytes = decoded.toByteArray(StandardCharsets.UTF_8)
+                if (!target.readBytes().contentEquals(utf8Bytes)) {
+                    target.writeBytes(utf8Bytes)
+                }
+            }
+        }
+        return target
+    }
+
+    @Synchronized
+    fun saveSourceTextStrict(rawText: String): ContextTriggerTextSaveResult {
+        val normalized = rawText.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n')
+        val nonCommentLines = normalized.lineSequence()
+            .mapIndexed { idx, line -> (idx + 1) to line.trim() }
+            .filter { (_, t) -> t.isNotEmpty() && !t.startsWith("#") && !t.startsWith("//") && !t.startsWith(";") }
+            .toList()
+
+        if (nonCommentLines.isEmpty()) {
+            clearAll(persist = true)
+            return ContextTriggerTextSaveResult(ok = true, activeRuleCount = 0)
+        }
+
+        // Validate line-by-line so exact 1-based line number in the editor is reported on syntax error
+        val validatedRules = ArrayList<ContextTriggerRule>(nonCommentLines.size)
+        for ((lineNo, cleanLine) in nonCommentLines) {
+            val single = parseMixedDictLines(sequenceOf(cleanLine), boundSchemaId = schemaId)
+            val rule = single.contextRules.singleOrNull()
+            if (rule == null) {
+                val reason = single.rejectedLines.firstOrNull()?.second
+                    ?: "该行不是有效的五段式暗词库或双检规则（普通词条请在个人词库中添加）"
+                return ContextTriggerTextSaveResult(
+                    ok = false,
+                    activeRuleCount = allRules.size,
+                    rejectedLineNumber = lineNo,
+                    errorMessage = "第 $lineNo 行语法有误：$reason"
+                )
+            }
+            validatedRules.add(rule.copy(orderIndex = validatedRules.size))
+        }
+
+        val dir = schemaDir
+        val target = rulesFile
+        updateIndex(validatedRules)
+        if (dir != null && target != null) {
+            dir.mkdirs()
+            val contentToWrite = if (normalized.endsWith("\n")) normalized else "$normalized\n"
+            atomicWriteRawText(dir, target, contentToWrite)
+            lastLoadedModifiedMs = target.lastModified()
+            lastLoadedLength = target.length()
+        }
+        return ContextTriggerTextSaveResult(
+            ok = true,
+            activeRuleCount = allRules.size
+        )
+    }
+
+    /**
+     * Checks whether `<schemaId>.context_triggers.txt` was modified externally (e.g. via VS Code / Notepad
+     * on Desktop or MT Manager via `DocumentsProvider` on Android). Auto-normalizes GBK to UTF-8 and
+     * preserves the existing in-memory index if the external save introduced a syntax error.
+     *
+     * @return `(reloadedChanged, warningOrErrorMessage)`
+     */
+    @Synchronized
+    fun reloadIfModifiedExternally(force: Boolean = false): Pair<Boolean, String?> {
+        val dir = schemaDir ?: return false to null
+        val f = rulesFile ?: return false to null
+        if (!f.exists() || !f.isFile) {
+            if (force || allRules.isNotEmpty() || lastLoadedModifiedMs != -1L) {
+                updateIndex(emptyList())
+                lastLoadedModifiedMs = -1L
+                lastLoadedLength = -1L
+                return true to null
+            }
+            return false to null
+        }
+        val mtime = f.lastModified()
+        val len = f.length()
+        if (!force && mtime == lastLoadedModifiedMs && len == lastLoadedLength) {
+            return false to null
+        }
+
+        val rawBytes = runCatching { f.readBytes() }.getOrNull() ?: return false to null
+        val decoded = decodeTextAutoCharset(rawBytes)
+        val normalized = decoded.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n')
+
+        val nonCommentLines = normalized.lineSequence()
+            .mapIndexed { idx, line -> (idx + 1) to line.trim() }
+            .filter { (_, t) -> t.isNotEmpty() && !t.startsWith("#") && !t.startsWith("//") && !t.startsWith(";") }
+            .toList()
+
+        if (nonCommentLines.isEmpty()) {
+            updateIndex(emptyList())
+            lastLoadedModifiedMs = mtime
+            lastLoadedLength = len
+            return true to null
+        }
+
+        val parsedRules = ArrayList<ContextTriggerRule>(nonCommentLines.size)
+        var firstError: Pair<Int, String>? = null
+        for ((lineNo, cleanLine) in nonCommentLines) {
+            val single = parseMixedDictLines(sequenceOf(cleanLine), boundSchemaId = schemaId)
+            val rule = single.contextRules.singleOrNull()
+            if (rule == null) {
+                if (firstError == null) {
+                    val reason = single.rejectedLines.firstOrNull()?.second ?: "非有效五段式暗词库/双检规则"
+                    firstError = lineNo to reason
+                }
+            } else {
+                parsedRules.add(rule.copy(orderIndex = parsedRules.size))
+            }
+        }
+
+        if (firstError != null && parsedRules.isEmpty()) {
+            // Keep existing active rules untouched so broken intermediate save never breaks typing!
+            lastLoadedModifiedMs = mtime
+            lastLoadedLength = len
+            return false to "外部保存未生效（第 ${firstError.first} 行格式有误：${firstError.second}）"
+        }
+
+        // Rewrite as clean UTF-8 if external editor wrote GBK or UTF-8 BOM
+        val cleanUtf8 = (if (normalized.endsWith("\n")) normalized else "$normalized\n").toByteArray(StandardCharsets.UTF_8)
+        if (!rawBytes.contentEquals(cleanUtf8)) {
+            atomicWriteRawText(dir, f, String(cleanUtf8, StandardCharsets.UTF_8))
+        }
+        updateIndex(parsedRules)
+        lastLoadedModifiedMs = f.lastModified()
+        lastLoadedLength = f.length()
+        val warn = firstError?.let { "已跳过格式有误的第 ${it.first} 行（${it.second}）" }
+        return true to warn
     }
 
     @Synchronized
@@ -256,7 +521,13 @@ class ContextTriggerDictManager(
                 appendLine(rule.rawLine)
             }
         }
-        val tmp = File(dir, "$schemaId.context_triggers.txt.tmp.${System.nanoTime()}")
+        atomicWriteRawText(dir, target, content)
+        lastLoadedModifiedMs = target.lastModified()
+        lastLoadedLength = target.length()
+    }
+
+    private fun atomicWriteRawText(dir: File, target: File, content: String) {
+        val tmp = File(dir, "${target.name}.tmp.${System.nanoTime()}")
         tmp.writeText(content, StandardCharsets.UTF_8)
         try {
             Files.move(
@@ -276,8 +547,6 @@ class ContextTriggerDictManager(
                 }
             }
         }
-        lastLoadedModifiedMs = target.lastModified()
-        lastLoadedLength = target.length()
     }
 
     /**

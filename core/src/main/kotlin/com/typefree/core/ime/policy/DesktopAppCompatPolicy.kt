@@ -18,7 +18,18 @@ enum class DesktopHostCategory {
     CHROMIUM_WEBVIEW,
 
     /** Code IDEs, terminals, and developer launchers. */
-    IDE_OR_TERMINAL
+    IDE_OR_TERMINAL;
+
+    companion object {
+        fun fromWireToken(token: String?): DesktopHostCategory? {
+            return when (token?.trim()?.lowercase(Locale.ROOT)) {
+                "chromium_webview", "chromium", "webview" -> CHROMIUM_WEBVIEW
+                "ide_or_terminal", "ide", "terminal" -> IDE_OR_TERMINAL
+                "native_standard", "native" -> NATIVE_STANDARD
+                else -> null
+            }
+        }
+    }
 }
 
 /**
@@ -120,9 +131,18 @@ class DesktopAppCompatPolicy private constructor(
         val rule: DesktopAppCompatRule
     )
 
-    fun resolve(rawHostId: String?): DesktopAppCompatRule {
+    fun resolve(
+        rawHostId: String?,
+        runtimeCategoryHint: DesktopHostCategory? = null
+    ): DesktopAppCompatRule {
         val norm = normalizeHostId(rawHostId)
-        if (norm.isEmpty()) return DesktopAppCompatRule.NATIVE_STANDARD_DEFAULT
+        if (norm.isEmpty()) {
+            return if (runtimeCategoryHint == DesktopHostCategory.CHROMIUM_WEBVIEW) {
+                DesktopAppCompatRule.CHROMIUM_WEBVIEW_DEFAULT
+            } else {
+                DesktopAppCompatRule.NATIVE_STANDARD_DEFAULT
+            }
+        }
 
         userExactOverrides[norm]?.let { return it }
 
@@ -139,10 +159,13 @@ class DesktopAppCompatPolicy private constructor(
         }
         if (bestUserWildcard != null) return bestUserWildcard.rule
 
-        return resolveBuiltIn(norm)
+        return resolveBuiltIn(norm, runtimeCategoryHint)
     }
 
-    fun isDefaultEnglishHost(rawHostId: String?): Boolean = resolve(rawHostId).defaultEnglishMode
+    fun isDefaultEnglishHost(
+        rawHostId: String?,
+        runtimeCategoryHint: DesktopHostCategory? = null
+    ): Boolean = resolve(rawHostId, runtimeCategoryHint).defaultEnglishMode
 
     fun overrideCount(): Int = userExactOverrides.size + userWildcardOverrides.size
 
@@ -231,15 +254,25 @@ class DesktopAppCompatPolicy private constructor(
             "com.operasoftware.opera",
             "com.alibaba.dingtalkmac",
             "com.bytedance.feishu",
+            "com.bytedance.doubao",
             "com.larksuite.lark",
             "com.tencent.xinwechat",
             "com.tencent.qq",
+            "com.tencent.yuanbao",
+            "com.moonshot.kimi",
             "com.tinyspeck.slackmacgap",
             "com.hnc.discord",
             "notion.id",
             "md.obsidian",
+            "net.cozic.joplin-desktop",
+            "abnerworks.typora",
+            "org.b3log.siyuan",
+            "com.electron.logseq",
+            "com.github.marktext.marktext",
             "com.figma.desktop",
             "com.openai.codex",
+            "com.openai.chat",
+            "com.anthropic.claudefordesktop",
             // Windows browsers, Electron & WebView hosts (`hostExeName_`)
             "chrome.exe",
             "msedge.exe",
@@ -250,8 +283,15 @@ class DesktopAppCompatPolicy private constructor(
             "arc.exe",
             "dingtalk.exe",
             "feishu.exe",
+            "doubao.exe",
+            "yuanbao.exe",
+            "kimi.exe",
+            "chatgpt.exe",
+            "claude.exe",
             "lark.exe",
             "qq.exe",
+            "qqnt.exe",
+            "tim.exe",
             "wechat.exe",
             "weixin.exe",
             "wxwork.exe",
@@ -259,6 +299,11 @@ class DesktopAppCompatPolicy private constructor(
             "discord.exe",
             "notion.exe",
             "obsidian.exe",
+            "joplin.exe",
+            "typora.exe",
+            "marktext.exe",
+            "logseq.exe",
+            "siyuan.exe",
             "figma.exe",
             "teams.exe",
             "ms-teams.exe",
@@ -294,8 +339,17 @@ class DesktopAppCompatPolicy private constructor(
             return leaf.trim().lowercase(Locale.ROOT)
         }
 
-        fun resolveBuiltIn(normalizedHostId: String): DesktopAppCompatRule {
-            if (normalizedHostId.isEmpty()) return DesktopAppCompatRule.NATIVE_STANDARD_DEFAULT
+        fun resolveBuiltIn(
+            normalizedHostId: String,
+            runtimeCategoryHint: DesktopHostCategory? = null
+        ): DesktopAppCompatRule {
+            if (normalizedHostId.isEmpty()) {
+                return if (runtimeCategoryHint == DesktopHostCategory.CHROMIUM_WEBVIEW) {
+                    DesktopAppCompatRule.CHROMIUM_WEBVIEW_DEFAULT
+                } else {
+                    DesktopAppCompatRule.NATIVE_STANDARD_DEFAULT
+                }
+            }
             if (normalizedHostId in BUILTIN_IDE_TERMINAL_EXACT ||
                 BUILTIN_IDE_TERMINAL_PREFIXES.any { normalizedHostId.startsWith(it) }
             ) {
@@ -304,6 +358,9 @@ class DesktopAppCompatPolicy private constructor(
             if (normalizedHostId in BUILTIN_CHROMIUM_WEBVIEW_EXACT ||
                 BUILTIN_CHROMIUM_WEBVIEW_PREFIXES.any { normalizedHostId.startsWith(it) }
             ) {
+                return DesktopAppCompatRule.CHROMIUM_WEBVIEW_DEFAULT
+            }
+            if (runtimeCategoryHint == DesktopHostCategory.CHROMIUM_WEBVIEW) {
                 return DesktopAppCompatRule.CHROMIUM_WEBVIEW_DEFAULT
             }
             return DesktopAppCompatRule.NATIVE_STANDARD_DEFAULT

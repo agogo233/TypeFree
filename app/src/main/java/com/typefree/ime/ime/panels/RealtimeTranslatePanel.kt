@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.typefree.ime.data.AppSettings
 import com.typefree.ime.data.DefaultPresets
+import com.typefree.ime.i18n.tr
 import com.typefree.ime.ime.ImeLogic
 import com.typefree.ime.ime.ImeUiAction
 import com.typefree.ime.ime.ImeUiState
@@ -137,9 +138,17 @@ fun RealtimeTranslatePanel(
             ) {
                 Text(
                     text = when {
-                        isRecording -> "${ImeLogic.formatElapsedTimer(elapsedMs)} · 译为 $activeLang"
+                        isRecording -> tr(
+                            "${ImeLogic.formatElapsedTimer(elapsedMs)} · 译为 $activeLang",
+                            "${ImeLogic.formatElapsedTimer(elapsedMs)} · To $activeLang",
+                            "${ImeLogic.formatElapsedTimer(elapsedMs)} · 譯為 $activeLang"
+                        )
                         phase is VoicePhase.Processing -> phase.stageText
-                        else -> "说任意语言，自动直译为 $activeLang"
+                        else -> tr(
+                            "说任意语言，自动直译为 $activeLang",
+                            "Speak any language · auto-translate to $activeLang",
+                            "說任意語言，自動直譯為 $activeLang"
+                        )
                     },
                     color = palette.keyTextMuted,
                     fontSize = 12.sp,
@@ -219,7 +228,7 @@ fun RealtimeTranslatePanel(
                             else -> {
                                 Icon(
                                     imageVector = TypeFreeIcons.Mic,
-                                    contentDescription = "说话快译",
+                                    contentDescription = tr("说话快译", "Speak to Translate", "說話快譯"),
                                     tint = palette.onPrimaryMic,
                                     modifier = Modifier.size((25f * s).dp)
                                 )
@@ -234,7 +243,7 @@ fun RealtimeTranslatePanel(
                         ) {
                             Icon(
                                 imageVector = TypeFreeIcons.Close,
-                                contentDescription = "取消快译",
+                                contentDescription = tr("取消快译", "Cancel Translation", "取消快譯"),
                                 tint = palette.keyTextPrimary,
                                 modifier = Modifier.size((15f * s).dp)
                             )

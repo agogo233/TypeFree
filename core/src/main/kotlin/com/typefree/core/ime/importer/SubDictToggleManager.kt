@@ -41,7 +41,16 @@ class SubDictToggleManager(
     data class DictEntryPreview(
         val word: String,
         val code: String,
-        val weight: String? = null
+        val weight: String? = null,
+        val lineIndex: Int = -1
+    )
+
+    data class EditableDictSourcePayload(
+        val ok: Boolean,
+        val content: String,
+        val lineCount: Int,
+        val tooLarge: Boolean = false,
+        val message: String? = null
     )
 
     data class DictPreviewPage(
@@ -280,6 +289,22 @@ class SubDictToggleManager(
         writeCustomYamlPatch(schemaId)
         onReloadSession(schemaId)
         return deleted
+    }
+
+    fun resolveEditableExtDictFile(subDictName: String): File? {
+        val clean = subDictName.trim()
+        if (!clean.startsWith("ext/")) return null
+        val stem = clean.removePrefix("ext/").removeSuffix(".dict.yaml").trim()
+        if (stem.isEmpty() || stem.contains('/') || stem.contains('\\') || stem.contains("..")) return null
+        val yamlFile = File(schemaRootDir, "ext/$stem.dict.yaml")
+        return yamlFile.takeIf { it.isFile }
+    }
+
+    fun syncExtDictStableDbAfterEdit(subDictName: String) {
+        val clean = subDictName.trim().removeSuffix(".dict.yaml")
+        if (clean.startsWith("ext/")) {
+            writeStableDbTxtForExtDict(clean)
+        }
     }
 
     fun loadEnabledExtReverseLookup(schemaId: String = "flypy"): Map<String, List<String>> {
@@ -1133,7 +1158,7 @@ class SubDictToggleManager(
             var totalCount = 0
             var matchedCount = 0
 
-            fun emitEntry(word: String, code: String, weight: String?) {
+            fun emitEntry(word: String, code: String, weight: String?, lineIndex: Int) {
                 if (word.isEmpty()) return
                 totalCount++
                 val matches = q.isEmpty() ||
@@ -1142,7 +1167,7 @@ class SubDictToggleManager(
                 if (matches) {
                     matchedCount++
                     if (entries.size < limit) {
-                        entries.add(DictEntryPreview(word = word, code = code, weight = weight))
+                        entries.add(DictEntryPreview(word = word, code = code, weight = weight, lineIndex = lineIndex))
                     }
                 }
             }
@@ -1154,48 +1179,47 @@ class SubDictToggleManager(
             }
 
             runCatching {
-                file.bufferedReader(StandardCharsets.UTF_8).useLines { lines ->
-                    var inYamlHeader = false
-                    var isRimeDictYaml = false
-                    for (raw in lines) {
-                        val clean = raw.removePrefix("\uFEFF")
-                        val trimmed = clean.trim()
-                        if (trimmed == "---") {
-                            inYamlHeader = true
-                            isRimeDictYaml = true
-                            continue
-                        }
-                        if (inYamlHeader) {
-                            if (trimmed == "...") inYamlHeader = false
-                            continue
-                        }
-                        if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
-                        val cols = clean.split('\t')
-                        if (cols.size == 1) {
-                            emitEntry(word = cols[0].trim(), code = "", weight = null)
-                            continue
-                        }
-                        val c0 = cols[0].trim()
-                        val c1 = cols[1].trim()
-                        if (isRimeDictYaml) {
-                            val weight = cols.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
-                            emitEntry(word = c0, code = c1, weight = weight)
-                        } else if (isAsciiCodeToken(c0) && !isAsciiCodeToken(c1)) {
-                            val c2 = cols.getOrNull(2)?.trim()
-                            if (cols.size == 3 && !c2.isNullOrEmpty() && c2.all(Char::isDigit)) {
-                                emitEntry(word = c1, code = c0.lowercase(), weight = c2)
-                            } else {
-                                for (w in cols.drop(1)) {
-                                    val wt = w.trim()
-                                    if (wt.isNotEmpty()) {
-                                        emitEntry(word = wt, code = c0.lowercase(), weight = null)
-                                    }
+                val decodedText = decodeUtf8OrGb18030Static(file.readBytes())
+                var inYamlHeader = false
+                var isRimeDictYaml = false
+                decodedText.lines().forEachIndexed { rawIdx, raw ->
+                    val clean = raw.removePrefix("\uFEFF")
+                    val trimmed = clean.trim()
+                    if (trimmed == "---") {
+                        inYamlHeader = true
+                        isRimeDictYaml = true
+                        return@forEachIndexed
+                    }
+                    if (inYamlHeader) {
+                        if (trimmed == "...") inYamlHeader = false
+                        return@forEachIndexed
+                    }
+                    if (trimmed.isEmpty() || trimmed.startsWith("#")) return@forEachIndexed
+                    val cols = clean.split('\t')
+                    if (cols.size == 1) {
+                        emitEntry(word = cols[0].trim(), code = "", weight = null, lineIndex = rawIdx)
+                        return@forEachIndexed
+                    }
+                    val c0 = cols[0].trim()
+                    val c1 = cols[1].trim()
+                    if (isRimeDictYaml) {
+                        val weight = cols.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
+                        emitEntry(word = c0, code = c1, weight = weight, lineIndex = rawIdx)
+                    } else if (isAsciiCodeToken(c0) && !isAsciiCodeToken(c1)) {
+                        val c2 = cols.getOrNull(2)?.trim()
+                        if (cols.size == 3 && !c2.isNullOrEmpty() && c2.all(Char::isDigit)) {
+                            emitEntry(word = c1, code = c0.lowercase(), weight = c2, lineIndex = rawIdx)
+                        } else {
+                            for (w in cols.drop(1)) {
+                                val wt = w.trim()
+                                if (wt.isNotEmpty()) {
+                                    emitEntry(word = wt, code = c0.lowercase(), weight = null, lineIndex = rawIdx)
                                 }
                             }
-                        } else {
-                            val weight = cols.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
-                            emitEntry(word = c0, code = c1, weight = weight)
                         }
+                    } else {
+                        val weight = cols.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() }
+                        emitEntry(word = c0, code = c1, weight = weight, lineIndex = rawIdx)
                     }
                 }
             }
@@ -1205,6 +1229,277 @@ class SubDictToggleManager(
                 matchedCount = matchedCount,
                 entries = entries
             )
+        }
+
+        const val DEFAULT_MAX_EDITABLE_LINES: Int = 5_000
+        const val DEFAULT_MAX_EDITABLE_BYTES: Long = 512L * 1024L
+
+        fun readEditableDictSource(
+            file: File,
+            maxLines: Int = DEFAULT_MAX_EDITABLE_LINES,
+            maxBytes: Long = DEFAULT_MAX_EDITABLE_BYTES
+        ): EditableDictSourcePayload {
+            if (!file.isFile) {
+                return EditableDictSourcePayload(
+                    ok = false,
+                    content = "",
+                    lineCount = 0,
+                    message = "未找到词库文件：${file.name}"
+                )
+            }
+            if (file.length() > maxBytes) {
+                return EditableDictSourcePayload(
+                    ok = false,
+                    content = "",
+                    lineCount = -1,
+                    tooLarge = true,
+                    message = "当前词库体积较大（${file.length() / 1024} KB），为避免界面卡顿，请通过上方搜索框定位单条修改/删除，或用外部编辑器打开文件"
+                )
+            }
+            val decoded = decodeUtf8OrGb18030Static(file.readBytes())
+                .replace("\r\n", "\n")
+                .replace('\r', '\n')
+            val lineCount = decoded.lines().size
+            if (lineCount > maxLines) {
+                return EditableDictSourcePayload(
+                    ok = false,
+                    content = "",
+                    lineCount = lineCount,
+                    tooLarge = true,
+                    message = "当前词库共 $lineCount 行（超过 $maxLines 行内建全量编辑上限），请通过搜索框定位单条修改/删除，或用外部编辑器打开文件"
+                )
+            }
+            return EditableDictSourcePayload(
+                ok = true,
+                content = decoded.trimEnd(),
+                lineCount = lineCount,
+                tooLarge = false
+            )
+        }
+
+        fun updateDictFileEntry(
+            file: File,
+            lineIndex: Int,
+            expectedWord: String,
+            newWord: String,
+            newCode: String,
+            newWeight: String? = null,
+            isPinyin: Boolean = false
+        ): Boolean {
+            if (!file.isFile) return false
+            val cleanExpected = expectedWord.trim()
+            val cleanNewWord = newWord.trim()
+            val cleanNewCode = newCode.trim().lowercase()
+            val cleanNewWeight = newWeight?.trim()?.takeIf { it.isNotEmpty() }
+            require(cleanNewWord.isNotEmpty() && !cleanNewWord.contains('\t') && !cleanNewWord.contains('\n') && !cleanNewWord.contains('\r')) {
+                "词条不能为空且不能包含制表符或换行"
+            }
+            if (!isPinyin) {
+                require(cleanNewCode.isNotEmpty() && !cleanNewCode.contains('\t') && !cleanNewCode.contains('\n') && !cleanNewCode.contains('\r')) {
+                    "形码扩展词条编码不能为空"
+                }
+            } else {
+                require(!cleanNewCode.contains('\t') && !cleanNewCode.contains('\n') && !cleanNewCode.contains('\r')) {
+                    "编码不能包含制表符或换行"
+                }
+            }
+            if (cleanNewWeight != null) {
+                require(cleanNewWeight.all(Char::isDigit)) { "权重需为非负整数" }
+            }
+
+            val lines = decodeUtf8OrGb18030Static(file.readBytes())
+                .replace("\r\n", "\n")
+                .replace('\r', '\n')
+                .lines()
+                .toMutableList()
+
+            val targetIdx = resolveMatchingBodyLineIndex(lines, lineIndex, cleanExpected)
+            if (targetIdx < 0) return false
+
+            val formatted = when {
+                cleanNewCode.isEmpty() && cleanNewWeight != null -> "$cleanNewWord\t\t$cleanNewWeight"
+                cleanNewCode.isEmpty() -> cleanNewWord
+                cleanNewWeight != null -> "$cleanNewWord\t$cleanNewCode\t$cleanNewWeight"
+                else -> "$cleanNewWord\t$cleanNewCode"
+            }
+            lines[targetIdx] = formatted
+            atomicWriteUtf8Lines(file, lines)
+            return true
+        }
+
+        fun removeDictFileEntry(
+            file: File,
+            lineIndex: Int,
+            expectedWord: String
+        ): Boolean {
+            if (!file.isFile) return false
+            val cleanExpected = expectedWord.trim()
+            if (cleanExpected.isEmpty()) return false
+
+            val lines = decodeUtf8OrGb18030Static(file.readBytes())
+                .replace("\r\n", "\n")
+                .replace('\r', '\n')
+                .lines()
+                .toMutableList()
+
+            val targetIdx = resolveMatchingBodyLineIndex(lines, lineIndex, cleanExpected)
+            if (targetIdx < 0) return false
+            lines.removeAt(targetIdx)
+            atomicWriteUtf8Lines(file, lines)
+            return true
+        }
+
+        /**
+         * Validates and atomically writes user-edited `.dict.yaml` (or bare TSV / word-list) source text,
+         * normalizing GBK/CRLF to UTF-8 LF and returning `(ok, messageOrLineError)`.
+         */
+        fun saveEditableDictSourceStrict(
+            file: File,
+            rawText: String,
+            defaultDictName: String,
+            isPinyin: Boolean
+        ): Pair<Boolean, String> {
+            val normalized = rawText.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n')
+            if (normalized.isBlank()) {
+                return false to "词库内容不能为空；如需删除整份扩展词库，请使用词库移除按钮"
+            }
+            val allLines = normalized.lines()
+            val dashIdx = allLines.indexOfFirst { it.trim() == "---" }
+            val ellipsisIdx = allLines.indexOfFirst { it.trim() == "..." }
+            if (dashIdx >= 0 && ellipsisIdx < dashIdx) {
+                return false to "YAML 表头错误：包含 `---` 但缺少独立的 `...` 表头结束行"
+            }
+
+            val bodyStart = if (ellipsisIdx >= 0) ellipsisIdx + 1 else 0
+            var validRows = 0
+            for (i in bodyStart until allLines.size) {
+                val trimmed = allLines[i].trim()
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+                val lineNo = i + 1
+                if (!isPinyin) {
+                    val cols = allLines[i].split('\t').map { it.trim() }
+                    if (cols.size < 2 || cols[0].isEmpty() || cols[1].isEmpty()) {
+                        return false to "第 $lineNo 行格式有误：形码扩展词表需使用制表符（Tab）分隔『词条\\t编码』"
+                    }
+                } else {
+                    val cols = allLines[i].split('\t')
+                    if (cols[0].trim().isEmpty()) {
+                        return false to "第 $lineNo 行格式有误：词条列不能为空"
+                    }
+                }
+                validRows++
+            }
+            if (validRows == 0) {
+                return false to "未检测到任何有效词条行"
+            }
+
+            val finalContent = if (ellipsisIdx >= 0) {
+                runCatching {
+                    normalizeRimeDictYamlStatic(normalized, defaultDictName, file.name, isPinyinMode = isPinyin)
+                }.getOrElse { err ->
+                    return false to (err.message ?: "YAML 表头校验未通过")
+                }
+            } else {
+                runCatching {
+                    convertTsvToRimeDictYamlStatic(normalized, defaultDictName, file.name, isPinyinMode = isPinyin)
+                }.getOrElse { err ->
+                    return false to (err.message ?: "词条格式校验未通过")
+                }
+            }
+
+            file.parentFile?.mkdirs()
+            val tmp = File(file.parentFile ?: file.absoluteFile.parentFile, "${file.name}.tmp.${System.nanoTime()}")
+            tmp.writeText(finalContent, StandardCharsets.UTF_8)
+            if (!tmp.renameTo(file)) {
+                file.writeText(finalContent, StandardCharsets.UTF_8)
+                tmp.delete()
+            }
+            return true to "已保存并校验通过（共 $validRows 条词条）"
+        }
+
+        /**
+         * Ensures an external edit on a `.dict.yaml` file is valid UTF-8 and syntactically sound
+         * before triggering Rime incremental compilation.
+         */
+        fun validateAndNormalizeExternalDictFile(
+            file: File,
+            defaultDictName: String,
+            isPinyin: Boolean
+        ): Pair<Boolean, String?> {
+            if (!file.isFile) return true to null
+            val rawBytes = runCatching { file.readBytes() }.getOrNull() ?: return false to "无法读取文件 ${file.name}"
+            val decoded = decodeUtf8OrGb18030Static(rawBytes)
+            val normalized = decoded.removePrefix("\uFEFF").replace("\r\n", "\n").replace('\r', '\n')
+            val allLines = normalized.lines()
+            val dashIdx = allLines.indexOfFirst { it.trim() == "---" }
+            val ellipsisIdx = allLines.indexOfFirst { it.trim() == "..." }
+            if (dashIdx >= 0 && ellipsisIdx < dashIdx) {
+                return false to "${file.name} 缺少独立的 `...` 表头结束行"
+            }
+            val bodyStart = if (ellipsisIdx >= 0) ellipsisIdx + 1 else 0
+            for (i in bodyStart until allLines.size) {
+                val trimmed = allLines[i].trim()
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+                if (!isPinyin) {
+                    val cols = allLines[i].split('\t').map { it.trim() }
+                    if (cols.size < 2 || cols[0].isEmpty() || cols[1].isEmpty()) {
+                        return false to "${file.name} 第 ${i + 1} 行缺少制表符分隔的词条与编码"
+                    }
+                }
+            }
+            val cleanUtf8 = (if (normalized.endsWith("\n")) normalized else "$normalized\n").toByteArray(StandardCharsets.UTF_8)
+            if (!rawBytes.contentEquals(cleanUtf8)) {
+                file.writeBytes(cleanUtf8)
+            }
+            return true to null
+        }
+
+        private fun resolveMatchingBodyLineIndex(
+            lines: List<String>,
+            preferredIndex: Int,
+            expectedWord: String
+        ): Int {
+            fun lineMatchesWord(raw: String): Boolean {
+                val clean = raw.removePrefix("\uFEFF").trim()
+                if (clean.isEmpty() || clean.startsWith("#") || clean == "---" || clean == "...") return false
+                val cols = raw.removePrefix("\uFEFF").split('\t').map { it.trim() }
+                return cols.getOrNull(0) == expectedWord || cols.getOrNull(1) == expectedWord
+            }
+
+            if (preferredIndex in lines.indices && lineMatchesWord(lines[preferredIndex])) {
+                return preferredIndex
+            }
+            var inHeader = false
+            for (i in lines.indices) {
+                val t = lines[i].removePrefix("\uFEFF").trim()
+                if (t == "---") {
+                    inHeader = true
+                    continue
+                }
+                if (inHeader) {
+                    if (t == "...") inHeader = false
+                    continue
+                }
+                if (lineMatchesWord(lines[i])) return i
+            }
+            return -1
+        }
+
+        private fun atomicWriteUtf8Lines(file: File, lines: List<String>) {
+            val content = buildString {
+                lines.forEachIndexed { idx, line ->
+                    if (idx < lines.lastIndex || line.isNotEmpty()) {
+                        appendLine(line)
+                    }
+                }
+            }
+            file.parentFile?.mkdirs()
+            val tmp = File(file.parentFile ?: file.absoluteFile.parentFile, "${file.name}.tmp.${System.nanoTime()}")
+            tmp.writeText(content, StandardCharsets.UTF_8)
+            if (!tmp.renameTo(file)) {
+                file.writeText(content, StandardCharsets.UTF_8)
+                tmp.delete()
+            }
         }
     }
 }

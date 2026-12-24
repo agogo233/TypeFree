@@ -1,6 +1,7 @@
 package com.typefree.ime.ime.predict
 
 import com.typefree.core.ime.enhancer.EnglishWordTrie
+import com.typefree.core.ime.enhancer.UserEnglishLexiconStore
 import com.typefree.ime.ime.EnglishSmartTyper
 import java.util.Locale
 
@@ -14,9 +15,14 @@ data class EnglishSuggestionResult(
  * Extracts a trailing ASCII English prefix (length `2..24`, preceded by start/whitespace/punctuation)
  * and produces case-adapted word completions backed by [EnglishWordTrie].
  */
-class EnglishWordSuggester(
-    private val customTrie: EnglishWordTrie? = null
+class EnglishWordSuggester @JvmOverloads constructor(
+    private val customTrie: EnglishWordTrie? = null,
+    private var userEnglishStore: UserEnglishLexiconStore? = null
 ) {
+
+    fun setUserEnglishLexiconStore(store: UserEnglishLexiconStore?) {
+        userEnglishStore = store
+    }
 
     fun suggestForBeforeCursor(
         textBeforeCursor: String,
@@ -42,6 +48,11 @@ class EnglishWordSuggester(
         val lowerPrefix = trimmed.lowercase(Locale.ROOT)
         val smartReplacement = EnglishSmartTyper.resolveReplacement(trimmed)
             ?.takeIf { it != trimmed }
+        val personalWords = userEnglishStore?.suggestWords(
+            prefix = trimmed,
+            limit = limit,
+            minPrefixLen = MIN_PREFIX_LEN
+        ).orEmpty()
         val rawCandidates = LinkedHashSet<String>(limit * 2)
 
         if (customTrie != null) {
@@ -53,17 +64,25 @@ class EnglishWordSuggester(
             }
         }
 
-        if (rawCandidates.isEmpty() && smartReplacement == null) return emptyList()
+        if (rawCandidates.isEmpty() && personalWords.isEmpty() && smartReplacement == null) return emptyList()
 
         val result = ArrayList<String>(limit)
+        val seenLower = HashSet<String>(limit * 2)
         if (smartReplacement != null) {
             result.add(smartReplacement)
+            seenLower.add(smartReplacement.lowercase(Locale.ROOT))
+        }
+        for (pw in personalWords) {
+            if (seenLower.add(pw.lowercase(Locale.ROOT))) {
+                result.add(pw)
+                if (result.size >= limit) return result
+            }
         }
         rawCandidates
             .asSequence()
             .sortedWith(compareBy<String>({ it == lowerPrefix }, { it.length }, { it }))
             .map { adaptCase(word = it, prefix = trimmed) }
-            .filter { it != smartReplacement }
+            .filter { seenLower.add(it.lowercase(Locale.ROOT)) }
             .take((limit - result.size).coerceAtLeast(0))
             .forEach { result.add(it) }
         return result
@@ -111,8 +130,9 @@ class EnglishWordSuggester(
 
         fun adaptCase(word: String, prefix: String): String {
             if (prefix.isEmpty() || word.isEmpty()) return word
-            val allUpper = prefix.all { it in 'A'..'Z' }
+            val allUpper = prefix.length >= 2 && prefix.all { it in 'A'..'Z' }
             if (allUpper) return word.uppercase(Locale.ROOT)
+            if (word.any { it in 'A'..'Z' }) return word
             val titleCase = prefix[0] in 'A'..'Z' && prefix.drop(1).all { it in 'a'..'z' }
             if (titleCase) {
                 return word.replaceFirstChar { it.uppercaseChar() }

@@ -23,10 +23,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -65,7 +68,11 @@ internal data class CustomDictPreviewSpec(
     val isPinyin: Boolean,
     val canDelete: Boolean = false,
     val loadPage: suspend (query: String, limit: Int) -> SubDictToggleManager.DictPreviewPage,
-    val onDelete: (suspend () -> Unit)? = null
+    val onDelete: (suspend () -> Unit)? = null,
+    val onUpdateEntry: (suspend (entry: SubDictToggleManager.DictEntryPreview, newWord: String, newCode: String, newWeight: String?) -> Boolean)? = null,
+    val onRemoveEntry: (suspend (entry: SubDictToggleManager.DictEntryPreview) -> Boolean)? = null,
+    val onReadSource: (suspend () -> SubDictToggleManager.EditableDictSourcePayload)? = null,
+    val onSaveSource: (suspend (rawText: String) -> Pair<Boolean, String>)? = null
 )
 
 private const val PINYIN_TXT_TEMPLATE = """# TypeFree 自定义拼音词库 (.txt 纯词表样例)
@@ -115,12 +122,17 @@ internal fun CustomDictEntriesPreviewDialog(
     onDismiss: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val appLang = LocalAppLanguage.current
     var searchQuery by rememberSaveable(spec.relativePath) { mutableStateOf("") }
+    var reloadNonce by remember { mutableStateOf(0) }
     var page by remember(spec.relativePath) { mutableStateOf<SubDictToggleManager.DictPreviewPage?>(null) }
     var isLoading by remember(spec.relativePath) { mutableStateOf(true) }
     var isDeleting by remember(spec.relativePath) { mutableStateOf(false) }
+    var editingEntry by remember { mutableStateOf<SubDictToggleManager.DictEntryPreview?>(null) }
+    var showSourceEditor by remember { mutableStateOf(false) }
+    var feedbackMsg by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
 
-    LaunchedEffect(spec, searchQuery) {
+    LaunchedEffect(spec, searchQuery, reloadNonce) {
         isLoading = true
         val loaded = withContext(Dispatchers.IO) {
             runCatching { spec.loadPage(searchQuery, 500) }
@@ -221,6 +233,34 @@ internal fun CustomDictEntriesPreviewDialog(
                         },
                         shape = RoundedCornerShape(10.dp)
                     )
+                    if (spec.onReadSource != null && spec.onSaveSource != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = tr("支持单条改删或源码直编（保存自动热生效）", "Edit rows or raw text (hot-reloads automatically)", "支援單條改刪或原始碼直編"),
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedButton(
+                                onClick = { showSourceEditor = true },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(tr("编辑源码文本", "Edit Raw Text", "編輯原始碼文字"), fontSize = 11.5.sp)
+                            }
+                        }
+                    }
+                    feedbackMsg?.let { (ok, msg) ->
+                        Text(
+                            text = msg,
+                            fontSize = 11.5.sp,
+                            color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
 
                 when {
@@ -333,6 +373,47 @@ internal fun CustomDictEntriesPreviewDialog(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
+                                            if (spec.onUpdateEntry != null) {
+                                                IconButton(
+                                                    onClick = { editingEntry = entry },
+                                                    modifier = Modifier.size(26.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Edit,
+                                                        contentDescription = tr("编辑词条", "Edit", "編輯詞條"),
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
+                                                }
+                                            }
+                                            if (spec.onRemoveEntry != null) {
+                                                IconButton(
+                                                    onClick = {
+                                                        scope.launch {
+                                                            val ok = withContext(Dispatchers.IO) {
+                                                                runCatching { spec.onRemoveEntry.invoke(entry) }.getOrDefault(false)
+                                                            }
+                                                            if (ok) {
+                                                                feedbackMsg = true to AppStrings.pick(
+                                                                    appLang,
+                                                                    "✓ 已删除「${entry.word}」并立即生效",
+                                                                    "✓ Removed \"${entry.word}\"",
+                                                                    "✓ 已刪除「${entry.word}」並立即生效"
+                                                                )
+                                                                reloadNonce++
+                                                            }
+                                                        }
+                                                    },
+                                                    modifier = Modifier.size(26.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Delete,
+                                                        contentDescription = tr("删除词条", "Delete", "刪除詞條"),
+                                                        tint = MaterialTheme.colorScheme.error,
+                                                        modifier = Modifier.size(15.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -389,6 +470,281 @@ internal fun CustomDictEntriesPreviewDialog(
             }
         } else {
             null
+        }
+    )
+
+    editingEntry?.let { targetEntry ->
+        var editWord by rememberSaveable(targetEntry.lineIndex, targetEntry.word) { mutableStateOf(targetEntry.word) }
+        var editCode by rememberSaveable(targetEntry.lineIndex, targetEntry.code) { mutableStateOf(targetEntry.code) }
+        var editWeight by rememberSaveable(targetEntry.lineIndex, targetEntry.weight) { mutableStateOf(targetEntry.weight.orEmpty()) }
+        var editErr by remember { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            onDismissRequest = { editingEntry = null },
+            title = { Text(tr("编辑扩展词条", "Edit Dictionary Entry", "編輯擴充詞條")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = editWord,
+                        onValueChange = { editWord = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(tr("词条 *", "Word *", "詞條 *")) }
+                    )
+                    OutlinedTextField(
+                        value = editCode,
+                        onValueChange = { editCode = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = {
+                            Text(
+                                if (spec.isPinyin) {
+                                    tr("拼音编码（留空则自动注音）", "Pinyin (optional)", "拼音編碼（留空自動注音）")
+                                } else {
+                                    tr("编码 *", "Code *", "編碼 *")
+                                }
+                            )
+                        }
+                    )
+                    OutlinedTextField(
+                        value = editWeight,
+                        onValueChange = { editWeight = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(tr("权重（可选整数）", "Weight (optional)", "權重（可選整數）")) }
+                    )
+                    if (!editErr.isNullOrBlank()) {
+                        Text(editErr.orEmpty(), color = MaterialTheme.colorScheme.error, fontSize = 11.5.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = editWord.isNotBlank() && (spec.isPinyin || editCode.isNotBlank()),
+                    onClick = {
+                        scope.launch {
+                            val res = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    spec.onUpdateEntry?.invoke(
+                                        targetEntry,
+                                        editWord.trim(),
+                                        editCode.trim(),
+                                        editWeight.trim().ifEmpty { null }
+                                    ) ?: false
+                                }
+                            }
+                            res.fold(
+                                onSuccess = { ok ->
+                                    if (ok) {
+                                        editingEntry = null
+                                        feedbackMsg = true to AppStrings.pick(
+                                            appLang,
+                                            "✓ 已修改为「${editWord.trim()}」并生效",
+                                            "✓ Updated \"${editWord.trim()}\"",
+                                            "✓ 已修改為「${editWord.trim()}」並生效"
+                                        )
+                                        reloadNonce++
+                                    } else {
+                                        editErr = "未找到待修改的原词条行"
+                                    }
+                                },
+                                onFailure = { err ->
+                                    editErr = err.message ?: "输入格式有误"
+                                }
+                            )
+                        }
+                    }
+                ) {
+                    Text(tr("保存并生效", "Save", "儲存並生效"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingEntry = null }) {
+                    Text(tr("取消", "Cancel", "取消"))
+                }
+            }
+        )
+    }
+
+    if (showSourceEditor && spec.onReadSource != null && spec.onSaveSource != null) {
+        LexiconSourceEditorDialog(
+            title = "${spec.title} (${spec.relativePath})",
+            loadPayload = spec.onReadSource,
+            savePayload = spec.onSaveSource,
+            onDismiss = { showSourceEditor = false },
+            onSaved = { msg ->
+                showSourceEditor = false
+                feedbackMsg = true to msg
+                reloadNonce++
+            }
+        )
+    }
+}
+
+@Composable
+internal fun LexiconSourceEditorDialog(
+    title: String,
+    loadPayload: suspend () -> SubDictToggleManager.EditableDictSourcePayload,
+    savePayload: suspend (String) -> Pair<Boolean, String>,
+    onDismiss: () -> Unit,
+    onSaved: (String) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isLoading by remember { mutableStateOf(true) }
+    var isSaving by remember { mutableStateOf(false) }
+    var tooLargeMsg by remember { mutableStateOf<String?>(null) }
+    var textBuffer by remember { mutableStateOf("") }
+    var filterKeyword by remember { mutableStateOf("") }
+    var statusText by remember { mutableStateOf<String?>(null) }
+    var isError by remember { mutableStateOf(false) }
+
+    LaunchedEffect(title) {
+        isLoading = true
+        val payload = withContext(Dispatchers.IO) {
+            runCatching { loadPayload() }.getOrElse { err ->
+                SubDictToggleManager.EditableDictSourcePayload(false, "", 0, message = err.message)
+            }
+        }
+        if (payload.tooLarge || (!payload.ok && payload.lineCount < 0)) {
+            tooLargeMsg = payload.message ?: "当前文件过大，请通过列表搜索单条修改"
+        } else {
+            tooLargeMsg = null
+            textBuffer = payload.content
+            statusText = if (payload.content.isEmpty()) {
+                "当前文件为空，可直接输入或粘贴明文内容后保存"
+            } else {
+                "共 ${payload.lineCount} 行 · 保存后自动校验语法并立即热生效"
+            }
+            isError = false
+        }
+        isLoading = false
+    }
+
+    val matchedLineHint = remember(textBuffer, filterKeyword) {
+        val kw = filterKeyword.trim()
+        if (kw.isEmpty() || textBuffer.isEmpty()) {
+            null
+        } else {
+            val hits = textBuffer.lineSequence()
+                .mapIndexedNotNull { idx, l -> if (l.contains(kw, ignoreCase = true)) (idx + 1) else null }
+                .take(8)
+                .toList()
+            if (hits.isEmpty()) "未找到包含「$kw」的行" else "命中行号：第 ${hits.joinToString(", ")} 行"
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        title = {
+            Text(
+                text = tr("源码文本编辑 · $title", "Edit Raw Text · $title", "原始碼文字編輯 · $title"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                when {
+                    isLoading -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 160.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(26.dp), strokeWidth = 2.5.dp)
+                        }
+                    }
+                    tooLargeMsg != null -> {
+                        Text(
+                            text = tooLargeMsg.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    else -> {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = filterKeyword,
+                                onValueChange = { filterKeyword = it },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                placeholder = { Text(tr("查找定位行号…", "Find line…", "尋找定位行號…"), fontSize = 11.5.sp) }
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    copyTemplateToClipboard(context, title, textBuffer, "✓ 已复制全文到剪贴板")
+                                },
+                                enabled = textBuffer.isNotEmpty(),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Text(tr("复制全文", "Copy All", "複製全文"), fontSize = 11.5.sp)
+                            }
+                        }
+                        if (!matchedLineHint.isNullOrBlank()) {
+                            Text(
+                                text = matchedLineHint,
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        OutlinedTextField(
+                            value = textBuffer,
+                            onValueChange = { textBuffer = it },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 210.dp, max = 330.dp),
+                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                        )
+                        if (!statusText.isNullOrBlank()) {
+                            Text(
+                                text = statusText.orEmpty(),
+                                fontSize = 11.5.sp,
+                                color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = if (isError) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (tooLargeMsg == null && !isLoading) {
+                Button(
+                    enabled = !isSaving,
+                    onClick = {
+                        isSaving = true
+                        scope.launch {
+                            val (ok, msg) = withContext(Dispatchers.IO) {
+                                runCatching { savePayload(textBuffer) }
+                                    .getOrElse { err -> false to (err.message ?: "保存失败") }
+                            }
+                            isSaving = false
+                            if (ok) {
+                                onSaved(msg)
+                            } else {
+                                isError = true
+                                statusText = msg
+                            }
+                        }
+                    }
+                ) {
+                    Text(if (isSaving) tr("保存中…", "Saving…", "儲存中…") else tr("保存并生效", "Save & Apply", "儲存並生效"))
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !isSaving) {
+                Text(tr("关闭", "Close", "關閉"))
+            }
         }
     )
 }

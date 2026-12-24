@@ -50,10 +50,18 @@ class DesktopAppCompatPolicyTest {
             "com.alibaba.DingTalkMac",
             "com.electron.mycustomapp",
             "com.bytedance.feishu",
+            "com.bytedance.doubao",
+            "net.cozic.joplin-desktop",
             "chrome.exe",
             "MSEdge.EXE",
             "dingtalk.exe",
             "feishu.exe",
+            "Doubao.exe",
+            "yuanbao.exe",
+            "kimi.exe",
+            "joplin.exe",
+            "siyuan.exe",
+            "typora.exe",
             "QQ.exe",
             "WeChat.exe",
             "zcode.exe",
@@ -71,6 +79,17 @@ class DesktopAppCompatPolicyTest {
             assertTrue(rule.allowAutoSpaceCjkLatin)
             assertTrue(rule.allowEnglishCompletionPopup)
         }
+        // Unknown future Electron / WebView2 app automatically classifies as CHROMIUM_WEBVIEW via runtime hint,
+        // while Electron IDEs (VS Code / Cursor) still keep IDE_OR_TERMINAL (defaultEnglishMode = true)!
+        val unknownTauri = policy.resolve("BrandNewUnknownAiClient.exe", DesktopHostCategory.fromWireToken("chromium_webview"))
+        assertEquals(DesktopHostCategory.CHROMIUM_WEBVIEW, unknownTauri.category)
+        assertFalse(unknownTauri.defaultEnglishMode)
+        assertFalse(unknownTauri.allowAutoBackspaceReedit)
+        assertTrue(unknownTauri.requireConfirmedPairForDoubleDelete)
+
+        val vscodeWithWebViewHint = policy.resolve("code.exe", DesktopHostCategory.CHROMIUM_WEBVIEW)
+        assertEquals(DesktopHostCategory.IDE_OR_TERMINAL, vscodeWithWebViewHint.category)
+        assertTrue(vscodeWithWebViewHint.defaultEnglishMode)
     }
 
     @Test

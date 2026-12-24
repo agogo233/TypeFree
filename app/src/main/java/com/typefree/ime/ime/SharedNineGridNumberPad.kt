@@ -178,6 +178,8 @@ fun SharedNineGridNumberPad(
     onSwipeDownBackspaceUndo: () -> Unit = onSwipeUpBackspaceUndo,
     swipeUpBackspaceBadge: String? = null,
     swipeDownBackspaceBadge: String? = null,
+    sideSymbols: List<String> = NineGridErgonomicsPolicy.NINE_GRID_SIDE_SYMBOLS,
+    onInsertPairedSymbol: ((String, String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
@@ -202,16 +204,23 @@ fun SharedNineGridNumberPad(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     itemsIndexed(
-                        items = NineGridErgonomicsPolicy.NINE_GRID_SIDE_SYMBOLS,
+                        items = sideSymbols.ifEmpty { NineGridErgonomicsPolicy.NINE_GRID_SIDE_SYMBOLS },
                         key = { idx, sym -> "ng_sym_${idx}_$sym" }
                     ) { idx, sym ->
+                        val paired = com.typefree.ime.data.T9LeftRailSymbols.resolvePairedParts(sym)
                         T93dRailKeycapItem(
                             label = sym,
                             keyId = "ng_rail_$idx",
                             fontSize = railFontSize,
                             isHighlighted = false,
                             applyOpticalSymbolCenter = true,
-                            onClick = { onCommitDigitOrSymbol(sym) },
+                            onClick = {
+                                if (paired != null && onInsertPairedSymbol != null) {
+                                    onInsertPairedSymbol(paired.first, paired.second)
+                                } else {
+                                    onCommitDigitOrSymbol(sym)
+                                }
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(itemCellHeight)

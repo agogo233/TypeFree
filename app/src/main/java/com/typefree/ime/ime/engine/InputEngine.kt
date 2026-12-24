@@ -33,7 +33,7 @@ sealed interface KeyInput {
 
     data class CommaOrPeriod(
         val isComma: Boolean,
-        val commaPeriodQuickSelect: Boolean = true
+        val commaPeriodQuickSelect: Boolean = false
     ) : KeyInput
 }
 

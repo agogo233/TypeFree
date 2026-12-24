@@ -294,27 +294,12 @@ class BriefPrefixIndex(
                 addBriefCandidate(code, word, prepend = true)
             }
 
-            // 2. Main `.dict.yaml`
-            var inYamlHeader = false
-            for (rawLine in mainDictLines) {
-                val trimmed = rawLine.trim()
-                if (trimmed == "---") {
-                    inYamlHeader = true
-                    continue
-                }
-                if (inYamlHeader) {
-                    if (trimmed == "...") inYamlHeader = false
-                    continue
-                }
-                if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
-                val tab1 = rawLine.indexOf('\t')
-                if (tab1 <= 0 || tab1 >= rawLine.length - 1) continue
-                val word = rawLine.substring(0, tab1).trim()
-                val rest = rawLine.substring(tab1 + 1)
-                val tab2 = rest.indexOf('\t')
-                val code = (if (tab2 >= 0) rest.substring(0, tab2) else rest).trim()
+            // 2. Main `.dict.yaml` (header-aware so `[text, weight, code, stem]` tables like `tigress` parse `code` accurately)
+            RimeDictTableParser.forEachRow(mainDictLines) { row ->
+                val word = row.text
+                val code = row.code
 
-                if (code.isEmpty()) continue
+                if (code.isEmpty()) return@forEachRow
                 if (code.length <= 2) {
                     addBriefCandidate(code, word, prepend = false)
                 }

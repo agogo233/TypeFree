@@ -925,44 +925,12 @@ class DirectCommandEngine(
         private val HMS_CN_FMT = DateTimeFormatter.ofPattern("HH时mm分ss秒", Locale.CHINA)
 
         /**
-         * Loads `flypydz.dict.yaml` or `flypy_dz.tsv` via standard UTF-8 (`Charsets.UTF_8`),
-         * preserving all CJK Extension B~I 4-byte characters (e.g. `𩽾` -> `anan`).
+         * Loads `flypydz.dict.yaml`, `tigress.dict.yaml`, `wubi86.dict.yaml`, or `flypy_dz.tsv`
+         * via standard UTF-8 (`Charsets.UTF_8`), respecting `columns:` header declarations
+         * (including `[text, weight, code, stem]`) and preserving CJK Extension B~I 4-byte characters.
          */
         fun loadReverseLookupFromDictLines(lines: Sequence<String>): Map<String, List<String>> {
-            val map = LinkedHashMap<String, MutableList<String>>(9600)
-            var inYamlHeader = false
-            var isRimeDictYaml = false
-
-            for (raw in lines) {
-                val trimmed = raw.trim()
-                if (trimmed == "---") {
-                    inYamlHeader = true
-                    isRimeDictYaml = true
-                    continue
-                }
-                if (inYamlHeader) {
-                    if (trimmed == "...") inYamlHeader = false
-                    continue
-                }
-                if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
-                val tab = raw.indexOf('\t')
-                if (tab <= 0 || tab >= raw.length - 1) continue
-                val col0 = raw.substring(0, tab).trim()
-                val col1 = raw.substring(tab + 1).substringBefore('\t').trim()
-
-                val (charText, rawCode) = if (isRimeDictYaml || !col0.all { it in 'a'..'z' || it == '\'' }) {
-                    col0 to col1
-                } else {
-                    col1 to col0
-                }
-                val cleanCode = rawCode.trimEnd('\'')
-                if (charText.isEmpty() || cleanCode.isEmpty() || cleanCode.startsWith("ok")) continue
-                val list = map.getOrPut(charText) { ArrayList(2) }
-                if (cleanCode !in list) {
-                    list.add(cleanCode)
-                }
-            }
-            return map
+            return RimeDictTableParser.parseTable(lines).reverseLookupMap
         }
     }
 }

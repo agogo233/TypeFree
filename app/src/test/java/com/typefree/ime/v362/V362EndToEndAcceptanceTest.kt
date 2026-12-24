@@ -233,7 +233,9 @@ class V362EndToEndAcceptanceTest {
                         ImeLogic.isPasswordEditorInputType(host.stateFlow.value.currentInputType)
                 },
                 onPhraseSuggestion = { s -> controller.onL2PhraseSuggestion(s) }
-            )
+            ).apply {
+                setPhraseSuggestionL2Enabled(true)
+            }
             controller = TypingController(
                 host = host,
                 predictionStore = PredictionStore.inMemory(),

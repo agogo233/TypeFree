@@ -75,7 +75,6 @@ import com.typefree.ime.i18n.LocalAppLanguage
 import com.typefree.ime.i18n.tr
 import com.typefree.ime.ui.components.TypeFreeIcons
 import com.typefree.ime.ui.theme.LocalTypeFreeKeyboardPalette
-import com.typefree.ime.ui.theme.TypeFreeEmerald
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -351,7 +350,8 @@ fun BuiltInQwertyKeyboard(
     onNumberLayerStateChanged: (isNumberLayer: Boolean, isNineGrid: Boolean) -> Unit = { _, _ -> },
     externalNineGridOverride: Boolean? = null,
     spaceLeftSymbol: String? = null,
-    spaceRightSymbol: String? = null
+    spaceRightSymbol: String? = null,
+    nineGridSideSymbols: List<String> = NineGridErgonomicsPolicy.NINE_GRID_SIDE_SYMBOLS
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
     val metrics = LocalKeyboardMetrics.current
@@ -475,6 +475,9 @@ fun BuiltInQwertyKeyboard(
             KeyGestureActionType.REPEAT_LAST -> Unit
             KeyGestureActionType.EDITOR_SHORTCUT -> binding.editorShortcut?.let(onEditorShortcutAction)
             KeyGestureActionType.HIDE_KEYBOARD -> onHideKeyboard()
+            KeyGestureActionType.DUAL_LOOKUP_OCUL -> if (binding.text.isNotEmpty()) {
+                onCommitSecondarySymbol(binding.text)
+            }
         }
     }
 
@@ -520,6 +523,8 @@ fun BuiltInQwertyKeyboard(
                     onSwipeDownBackspaceUndo = onSwipeUpBackspaceUndo,
                     swipeUpBackspaceBadge = if (backspaceSwipeUpClearEnabled) tr("清", "Clr", "清") else tr("撤", "Undo", "撤"),
                     swipeDownBackspaceBadge = if (backspaceSwipeUpClearEnabled) tr("撤", "Undo", "撤") else null,
+                    sideSymbols = nineGridSideSymbols,
+                    onInsertPairedSymbol = onInsertPairedSymbol,
                     onEnterOrNewline = onEnterOrNewline,
                     onReturnToMain = {
                         activeLayer = QwertyKeyboardLayer.MAIN
@@ -1896,12 +1901,12 @@ private fun QwertySpaceBarKey(
     ) {
         val activeSpaceVoice = isVoiceHolding && isInPlaceVoiceActive
         val faceColor = when {
-            activeSpaceVoice -> TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
+            activeSpaceVoice -> palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
             isPressed -> palette.keyCapSecondaryBg
             else -> palette.keyCapBg
         }
         val borderColor = if (activeSpaceVoice) {
-            TypeFreeEmerald.copy(alpha = 0.68f)
+            palette.panelAccentSolid.copy(alpha = 0.68f)
         } else {
             palette.keyBorder.copy(alpha = if (palette.isDark) 0.58f else 0.50f)
         }
@@ -1936,7 +1941,7 @@ private fun QwertySpaceBarKey(
                 )
             }
             val labelColor = when {
-                activeSpaceVoice -> if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                activeSpaceVoice -> palette.panelAccent
                 hasComposing || isCursorSliding -> palette.keyTextPrimary
                 else -> palette.keyTextMuted
             }

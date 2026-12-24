@@ -4,7 +4,7 @@ import com.typefree.ime.data.AppSettings
 import com.typefree.ime.data.DefaultPresets
 import com.typefree.ime.data.ToneStyle
 import com.typefree.ime.ime.ImeLogic
-import com.typefree.ime.ime.clipboard.ClipboardBigBangTokenizer
+import com.typefree.core.ime.clipboard.ClipboardBigBangTokenizer
 import com.typefree.ime.ime.clipboard.ClipboardSmartExtractor
 import com.typefree.ime.ime.clipboard.SmartClipKind
 import com.typefree.ime.network.PromptBuilder

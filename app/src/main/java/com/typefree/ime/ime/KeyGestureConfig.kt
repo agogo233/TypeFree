@@ -11,7 +11,8 @@ enum class KeyGestureActionType {
     EDITOR_SHORTCUT,
     T9_LETTER_STRIP,
     SPACE_DEFAULT_HOLD,
-    HIDE_KEYBOARD
+    HIDE_KEYBOARD,
+    DUAL_LOOKUP_OCUL
 }
 
 data class KeyGestureBinding(
@@ -46,6 +47,7 @@ data class KeyGestureBinding(
             type == KeyGestureActionType.T9_LETTER_STRIP -> "滑选"
             type == KeyGestureActionType.SPACE_DEFAULT_HOLD -> "语音"
             type == KeyGestureActionType.HIDE_KEYBOARD -> "收起"
+            type == KeyGestureActionType.DUAL_LOOKUP_OCUL -> text.ifEmpty { "双检" }
             else -> ""
         }
         return if (raw.length > maxChars) raw.take(maxChars) else raw
@@ -91,6 +93,10 @@ data class KeyGestureBinding(
             KeyGestureActionType.COMMIT_PAIRED -> {
                 val pair = label.ifEmpty { "$text$rightText" }
                 if (pair.length > 2) pair.take(2) else pair
+            }
+            KeyGestureActionType.DUAL_LOOKUP_OCUL -> {
+                val base = label.ifEmpty { text.ifEmpty { "检" } }
+                if (base.length > 2) base.take(2) else base
             }
             KeyGestureActionType.NONE -> ""
         }

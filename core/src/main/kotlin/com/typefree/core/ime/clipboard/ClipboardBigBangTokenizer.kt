@@ -1,4 +1,4 @@
-package com.typefree.ime.ime.clipboard
+package com.typefree.core.ime.clipboard
 
 data class BigBangToken(
     val index: Int,
@@ -14,7 +14,7 @@ data class BigBangToken(
  * 1. Intact entities (URLs, emails, hyphenated pickup codes like `3-2-1048`, phone numbers, alphanumeric words)
  *    are preserved as single tokens (`isEntity = true`).
  * 2. Chinese text spans are segmented via Maximum Forward Matching (up to 4 chars) using both the built-in
- *    common vocabulary and an optional caller-supplied lexicon lookup (e.g. `FlypyDictionary` / user phrases).
+ *    common vocabulary and an optional caller-supplied lexicon lookup.
  * 3. Punctuation marks are tagged with `isPunctuation = true` so users can toggle or skip punctuation in one tap.
  */
 object ClipboardBigBangTokenizer {
@@ -106,7 +106,7 @@ object ClipboardBigBangTokenizer {
                 val maxLen = minOf(4, n - i)
                 for (len in maxLen downTo 2) {
                     val candidate = span.substring(i, i + len)
-                    if ( candidate.all { isChineseChar(it) } &&
+                    if (candidate.all { isChineseChar(it) } &&
                         (COMMON_CN_WORDS.contains(candidate) || wordLookup?.invoke(candidate) == true)
                     ) {
                         matchedLen = len

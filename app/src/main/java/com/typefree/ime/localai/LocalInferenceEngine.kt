@@ -297,6 +297,55 @@ class MockLocalAsrEngine(
 }
 
 /**
+ * Optional download source descriptor injected at runtime by a proprietary Pro overlay so
+ * commercial/fine-tuned SLM weights (base GGUF + optional LoRA GGUF) can be fetched via the
+ * standard HTTPS resumable downloader without embedding private URLs in the open-source repo.
+ */
+data class SlmDownloadSource(
+    val baseUrl: String,
+    val baseMirrorUrls: List<String> = emptyList(),
+    val baseSizeBytes: Long = 0L,
+    val baseExpectedSha256: String = "",
+    val loraUrl: String = "",
+    val loraMirrorUrls: List<String> = emptyList(),
+    val loraSizeBytes: Long = 0L,
+    val loraExpectedSha256: String = "",
+    val merged: Boolean = false,
+    val promptTemplateVersion: Int = 1
+) {
+    val totalSizeBytes: Long
+        get() = baseSizeBytes.coerceAtLeast(0L) + loraSizeBytes.coerceAtLeast(0L)
+}
+
+/**
+ * Per-directory manifest (`manifest.json`) guarding against double-LoRA stacking on merged weights
+ * or mismatched adapter/base pairing across app upgrades and manual imports.
+ */
+data class SlmModelManifest(
+    val schemaVersion: Int = 1,
+    val modelId: String = "",
+    val baseFileName: String = "model.gguf",
+    val baseSizeBytes: Long = 0L,
+    val baseSha256: String = "",
+    val loraFileName: String? = null,
+    val loraSizeBytes: Long = 0L,
+    val loraSha256: String? = null,
+    val merged: Boolean = false,
+    val promptTemplateVersion: Int = 1
+) {
+    companion object {
+        const val FILE_NAME: String = "manifest.json"
+    }
+}
+
+data class AsrDownloadSource(
+    val url: String,
+    val mirrorUrls: List<String> = emptyList(),
+    val sizeBytes: Long = 0L,
+    val expectedSha256: String = ""
+)
+
+/**
  * SPI factory registry allowing proprietary Pro flavors to bind a real [LocalSlmEngine]
  * without introducing any Pro code into the open-source repository.
  */
@@ -311,6 +360,9 @@ object LocalInferenceEngineRegistry {
     @Volatile
     private var slmAvailableFlag: Boolean = false
 
+    private val slmDownloadSources = java.util.concurrent.ConcurrentHashMap<String, SlmDownloadSource>()
+    private val asrDownloadSources = java.util.concurrent.ConcurrentHashMap<String, AsrDownloadSource>()
+
     val isSlmEngineAvailable: Boolean
         get() = slmAvailableFlag
 
@@ -323,6 +375,24 @@ object LocalInferenceEngineRegistry {
         slmFactory = factory
     }
 
+    fun registerSlmDownloadSource(modelId: String, source: SlmDownloadSource) {
+        if (modelId.isNotBlank() && source.baseUrl.isNotBlank()) {
+            slmDownloadSources[modelId] = source
+        }
+    }
+
+    fun getSlmDownloadSource(modelId: String): SlmDownloadSource? = slmDownloadSources[modelId]
+
+    fun hasDownloadableSlmSource(modelId: String): Boolean = slmDownloadSources.containsKey(modelId)
+
+    fun registerAsrDownloadSource(modelId: String, source: AsrDownloadSource) {
+        if (modelId.isNotBlank() && source.url.isNotBlank()) {
+            asrDownloadSources[modelId] = source
+        }
+    }
+
+    fun getAsrDownloadSource(modelId: String): AsrDownloadSource? = asrDownloadSources[modelId]
+
     fun createAsrEngine(): LocalAsrEngine = asrFactory()
 
     fun createSlmEngine(): LocalSlmEngine = slmFactory()
@@ -331,6 +401,8 @@ object LocalInferenceEngineRegistry {
         asrFactory = { MockLocalAsrEngine() }
         slmFactory = { NoOpLocalSlmEngine }
         slmAvailableFlag = false
+        slmDownloadSources.clear()
+        asrDownloadSources.clear()
     }
 }
 

@@ -190,6 +190,8 @@ class XiaoheCodetableAcceptanceTest {
         val options = HashMap<String, Boolean>()
         val schemaSelectHistory = ArrayList<String>()
         private val rawBuf = StringBuilder()
+        var autoCommit4CodeMap: Map<String, String> = emptyMap()
+        private var pendingAutoCommit: String? = null
 
         var schemaTables: Map<String, Map<String, List<String>>> = mapOf(
             "flypy" to mapOf(
@@ -232,6 +234,13 @@ class XiaoheCodetableAcceptanceTest {
             val ch = keyCode.toChar()
             if (ch in 'a'..'z' || ch == '\'') {
                 rawBuf.append(ch)
+                if (rawBuf.length == 4) {
+                    val auto = autoCommit4CodeMap[rawBuf.toString()]
+                    if (auto != null) {
+                        pendingAutoCommit = auto
+                        rawBuf.clear()
+                    }
+                }
                 return true
             }
             return false
@@ -269,7 +278,11 @@ class XiaoheCodetableAcceptanceTest {
             return top
         }
 
-        override fun getCommit(): String? = null
+        override fun getCommit(): String? {
+            val out = pendingAutoCommit
+            pendingAutoCommit = null
+            return out
+        }
         override fun clearComposition() { rawBuf.clear() }
         override fun probeCandidatesForCode(code: String, maxCount: Int): List<String> =
             schemaTables[activeSchemaId]?.get(code).orEmpty().take(maxCount)
@@ -1225,6 +1238,104 @@ class XiaoheCodetableAcceptanceTest {
             val rimeSpaceSemi = rimeEngine.onKey(KeyInput.Space) as EngineResult.Commit
             assertEquals("；", rimeSpaceSemi.text)
         } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `AndroidCommitExecutor reentrant recordExternalCommit does not double recentCommittedContext on split commits for 4-code autoCommit dual lookup`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val tempRoot = java.nio.file.Files.createTempDirectory("tf_android_dual_reentrant_").toFile()
+        try {
+            val sharedDir = java.io.File(tempRoot, "shared").apply { mkdirs() }
+            val userDir = java.io.File(tempRoot, "user").apply { mkdirs() }
+            val mockIc = MockBufferInputConnection()
+            val host = TestImeHost(
+                scope,
+                mockIc,
+                AppSettings(inputScheme = InputScheme.RIME_CUSTOM, useSurroundingContext = true)
+            )
+            val fakeBridge = FakeHostRimeClient().apply {
+                schemaTables = mapOf(
+                    "flypy" to mapOf(
+                        "wu" to listOf("无"),
+                        "ke" to listOf("可"),
+                        "hzfw" to listOf("胡作非为")
+                    )
+                )
+                autoCommit4CodeMap = mapOf("hzfw" to "胡作非为")
+                selectSchema("flypy")
+            }
+            val dm = RimeDataManager(sharedDir, userDir, fakeBridge)
+            val report = dm.importPangMixedDictSync(
+                rawText = "无可#厚非#hzfw#1#0",
+                schemaId = "flypy",
+                overwriteContextRules = true
+            )
+            assertTrue(report.ok)
+
+            lateinit var controller: TypingController
+            val executor = AndroidCommitExecutor(
+                connectionProvider = { mockIc },
+                onTextCommitted = { text, _ ->
+                    // Mirrors TypeFreeInputMethodService.onEnhancedEngineCommitted
+                    controller.recordExternalCommit(text)
+                    host.syncEditorTextFromMock()
+                }
+            )
+            val enhanced = CodetableEnhancedInputEngine(
+                rimeClient = fakeBridge,
+                initialProfile = SchemaProfile.defaultXiaoheFlypy(),
+                symbolTrie = SymbolTrie.defaultXiaohe(),
+                schemaDir = sharedDir,
+                userDir = userDir,
+                commitExecutor = executor
+            )
+            controller = TypingController(
+                host = host,
+                predictionStore = PredictionStore.inMemory(),
+                staticPredictor = StaticPredictor(),
+                settingsOverride = { host.currentSettings }
+            ).apply {
+                isRimeReady = true
+                enhancedSchemePredicate = { it == InputScheme.FLYPY_TABLE || it == InputScheme.RIME_CUSTOM }
+                codetableEnhancedEngine = enhanced
+            }
+
+            // Type "无" (`wu` + Space) then "可" (`ke` + Space) separately
+            controller.commitQwertyChar("w")
+            controller.commitQwertyChar("u")
+            controller.insertSpace()
+            assertEquals("无", mockIc.buffer.toString())
+            assertEquals("无", enhanced.coordinator.recentCommittedContext)
+
+            controller.commitQwertyChar("k")
+            controller.commitQwertyChar("e")
+            controller.insertSpace()
+            assertEquals("无可", mockIc.buffer.toString())
+            assertEquals("无可", enhanced.coordinator.recentCommittedContext)
+
+            // Immediately type `hzfw` (< 1.2s): context trigger "厚非" must override 4-code autoCommit "胡作非为"
+            for (c in listOf("h", "z", "f", "w")) controller.commitQwertyChar(c)
+            assertEquals("无可", mockIc.buffer.toString())
+            assertEquals(listOf("厚非", "胡作非为"), host.stateFlow.value.flypyCandidates.map { it.text })
+            controller.insertSpace()
+            assertEquals("无可厚非", mockIc.buffer.toString())
+
+            // Single-char mode filters out 4-char Rime word "胡作非为", leaving "厚非" as the unique 4-code match -> auto-commits immediately on 'w'!
+            mockIc.buffer.clear()
+            mockIc.selectionStart = 0
+            mockIc.selectionEnd = 0
+            enhanced.coordinator.onFocusChanged()
+            enhanced.setSingleCharModeEnabled(true)
+            for (c in listOf("w", "u")) controller.commitQwertyChar(c)
+            controller.insertSpace()
+            for (c in listOf("k", "e")) controller.commitQwertyChar(c)
+            controller.insertSpace()
+            for (c in listOf("h", "z", "f", "w")) controller.commitQwertyChar(c)
+            assertEquals("无可厚非", mockIc.buffer.toString())
+        } finally {
+            scope.cancel()
             tempRoot.deleteRecursively()
         }
     }

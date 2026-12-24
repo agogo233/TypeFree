@@ -62,7 +62,6 @@ import com.typefree.ime.ime.chrome.TopBarToolPanelButton
 import com.typefree.ime.ime.flypy.FlypyCandidate
 import com.typefree.ime.ui.components.TypeFreeIcons
 import com.typefree.ime.ui.theme.LocalTypeFreeKeyboardPalette
-import com.typefree.ime.ui.theme.TypeFreeEmerald
 import com.typefree.ime.ui.theme.TypeFreeRose
 
 /**
@@ -162,7 +161,7 @@ fun PredictionCandidateBar(
     val palette = LocalTypeFreeKeyboardPalette.current
     val metrics = LocalKeyboardMetrics.current
     val scrollState = rememberScrollState()
-    val emeraldAccentText = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+    val emeraldAccentText = palette.panelAccent
 
     Row(
         modifier = Modifier
@@ -193,8 +192,8 @@ fun PredictionCandidateBar(
                     modifier = Modifier
                         .height(metrics.candidateChipHeight)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.16f else 0.12f))
-                        .border(1.dp, TypeFreeEmerald.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
+                        .background(palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.16f else 0.12f))
+                        .border(1.dp, palette.panelAccentSolid.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
                         .clickable { onSelectPassiveMath?.invoke(cleanMath) }
                         .padding(horizontal = 9.dp),
                     contentAlignment = Alignment.Center
@@ -225,7 +224,7 @@ fun PredictionCandidateBar(
                         .height(metrics.candidateChipHeight)
                         .clip(RoundedCornerShape(8.dp))
                         .background(palette.capsuleSelectedBg)
-                        .border(1.dp, TypeFreeEmerald.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
+                        .border(1.dp, palette.panelAccentSolid.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
                         .padding(start = 8.dp, end = if (onDismissPhraseSuggestion != null) 4.dp else 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -348,7 +347,7 @@ fun PredictionCandidateBar(
             }
         }
 
-        // 3. Pinned Right-Side L3 AI Completion Chip (TypeFreeEmerald border + `✦` prefix + max 12 chars)
+        // 3. Pinned Right-Side L3 AI Completion Chip (palette.panelAccentSolid border + `✦` prefix + max 12 chars)
         val cleanAiText = aiCompletion?.trim().orEmpty()
         if (cleanAiText.isNotEmpty()) {
             val singleLineAi = cleanAiText.replace('\n', '↵')
@@ -361,15 +360,15 @@ fun PredictionCandidateBar(
                 modifier = Modifier
                     .height(metrics.candidateChipHeight)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.16f else 0.12f))
-                    .border(1.dp, TypeFreeEmerald.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
+                    .background(palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.16f else 0.12f))
+                    .border(1.dp, palette.panelAccentSolid.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
                     .clickable { onSelectAiCompletion(cleanAiText) }
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "✦ $truncatedAi",
-                    color = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                    color = palette.panelAccent,
                     fontSize = (metrics.candidateFontSizeSp - 1.5f).sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1
@@ -453,7 +452,7 @@ fun FloatingPreeditCapsule(
                 .width(1.5.dp)
                 .height((12f * metrics.widthScale).dp)
                 .clip(RoundedCornerShape(1.dp))
-                .background(TypeFreeEmerald)
+                .background(palette.panelAccentSolid)
         )
     }
 }
@@ -629,7 +628,7 @@ fun CandidateStrip(
         // 2.5 Optional `orq` Date Offset Stepper Buttons (`[-1天]` `[+1天]`)
         if (isOrqDateActive) {
             val stepActiveBorder = if (orqDateOffsetDays != 0) {
-                TypeFreeEmerald.copy(alpha = 0.72f)
+                palette.panelAccentSolid.copy(alpha = 0.72f)
             } else {
                 palette.keyBorder
             }
@@ -735,10 +734,10 @@ private fun EmojiSuggestionChip(
             .height(metrics.candidateChipHeight)
             .widthIn(min = 36.dp)
             .clip(chipShape)
-            .background(TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.13f else 0.08f))
+            .background(palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.13f else 0.08f))
             .border(
                 width = 1.dp,
-                color = TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.42f else 0.34f),
+                color = palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.42f else 0.34f),
                 shape = chipShape
             )
             .clickable {
@@ -1157,7 +1156,7 @@ fun T9QuickPunctuationBar(
     val palette = LocalTypeFreeKeyboardPalette.current
     val metrics = LocalKeyboardMetrics.current
     val scrollState = rememberScrollState()
-    val emeraldText = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+    val emeraldText = palette.panelAccent
 
     Row(
         modifier = Modifier
@@ -1187,14 +1186,14 @@ fun T9QuickPunctuationBar(
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             if (isSelected) {
-                                TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.20f else 0.14f)
+                                palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.20f else 0.14f)
                             } else {
                                 palette.keyCapBg
                             }
                         )
                         .border(
                             width = 1.dp,
-                            color = if (isSelected) TypeFreeEmerald.copy(alpha = 0.75f) else palette.keyBorder,
+                            color = if (isSelected) palette.panelAccentSolid.copy(alpha = 0.75f) else palette.keyBorder,
                             shape = RoundedCornerShape(8.dp)
                         )
                         .clickable { onSelectSymbol(sym) }

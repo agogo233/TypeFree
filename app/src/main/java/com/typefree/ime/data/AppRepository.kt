@@ -93,6 +93,7 @@ class AppRepository(
         val raw = publicStore.getString(KEY_SETTINGS, null)
         if (raw == null) {
             publicStore.putBoolean(KEY_MIGRATED_V340_COMPACT_4ROW_AND_LIFT, true)
+            publicStore.putBoolean(KEY_MIGRATED_V409_FLYPY_COMMA_TOPUP, true)
             if (com.typefree.ime.BuildConfig.IS_XIAOHE_FLAVOR) {
                 publicStore.putBoolean(KEY_MIGRATED_V360_XIAOHE_SCHEME, true)
             }
@@ -130,10 +131,13 @@ class AppRepository(
             } else {
                 true
             }
-            val resolvedCommaPeriodQuickSelect = if (raw.contains("\"flypyCommaPeriodQuickSelect\"")) {
+            val migratedV409CommaTopUp = publicStore.getBoolean(KEY_MIGRATED_V409_FLYPY_COMMA_TOPUP, false)
+            val resolvedCommaPeriodQuickSelect = if (!migratedV409CommaTopUp) {
+                false
+            } else if (raw.contains("\"flypyCommaPeriodQuickSelect\"")) {
                 parsed.flypyCommaPeriodQuickSelect
             } else {
-                true
+                false
             }
             val resolvedRememberLastKeyboard = if (raw.contains("\"rememberLastKeyboardMode\"")) {
                 parsed.rememberLastKeyboardMode
@@ -396,6 +400,26 @@ class AppRepository(
             } else {
                 true
             }
+            val resolvedCodetableTwoTierAutoPhraseEnabled = if (raw.contains("\"codetableTwoTierAutoPhraseEnabled\"")) {
+                parsed.codetableTwoTierAutoPhraseEnabled
+            } else {
+                false
+            }
+            val resolvedPersonalEnglishAutoLearnEnabled = if (raw.contains("\"personalEnglishAutoLearnEnabled\"")) {
+                parsed.personalEnglishAutoLearnEnabled
+            } else {
+                false
+            }
+            val resolvedLeadingUppercaseTempEnglishEnabled = if (raw.contains("\"leadingUppercaseTempEnglishEnabled\"")) {
+                parsed.leadingUppercaseTempEnglishEnabled
+            } else {
+                true
+            }
+            val resolvedInlineSnippetCandidatesEnabled = if (raw.contains("\"inlineSnippetCandidatesEnabled\"")) {
+                parsed.inlineSnippetCandidatesEnabled
+            } else {
+                false
+            }
             val resolvedCustomKeyGesturesJson = (parsed.customKeyGesturesJson ?: "").trim()
             val resolvedCustomT9KeyGesturesJson = (parsed.customT9KeyGesturesJson ?: "").trim()
             val resolvedPredictionEnabled = if (raw.contains("\"predictionEnabled\"")) {
@@ -504,6 +528,7 @@ class AppRepository(
                     slmSlotOn = if (hasOfflineObj && raw.contains("\"slmSlotOn\"")) rawOffline.slmSlotOn else true,
                     selectedAsrModelId = rawOffline.selectedAsrModelId?.trim()?.takeIf { it.isNotEmpty() },
                     selectedSlmModelId = rawOffline.selectedSlmModelId?.trim()?.takeIf { it.isNotEmpty() },
+                    gpuAccelerationEnabled = if (hasOfflineObj && raw.contains("\"gpuAccelerationEnabled\"")) rawOffline.gpuAccelerationEnabled else true,
                     schemaVersion = rawOffline.schemaVersion.coerceAtLeast(1)
                 )
             }
@@ -591,6 +616,10 @@ class AppRepository(
                 englishAutoCap = resolvedEnglishAutoCap,
                 englishAutoCorrect = resolvedEnglishAutoCorrect,
                 phraseSuggestionL2Enabled = resolvedPhraseSuggestionL2Enabled,
+                codetableTwoTierAutoPhraseEnabled = resolvedCodetableTwoTierAutoPhraseEnabled,
+                personalEnglishAutoLearnEnabled = resolvedPersonalEnglishAutoLearnEnabled,
+                leadingUppercaseTempEnglishEnabled = resolvedLeadingUppercaseTempEnglishEnabled,
+                inlineSnippetCandidatesEnabled = resolvedInlineSnippetCandidatesEnabled,
                 customKeyGesturesJson = resolvedCustomKeyGesturesJson,
                 customT9KeyGesturesJson = resolvedCustomT9KeyGesturesJson,
                 keycapBadgeMode = parsed.keycapBadgeMode ?: KeycapBadgeMode.SWIPE_UP,
@@ -604,6 +633,8 @@ class AppRepository(
                     true
                 },
                 replyAttitudePresets = safeReplyAttitudes,
+                aiActionPresets = parsed.safeAiActionPresets(),
+                microTypography = parsed.safeMicroTypography(),
                 providerVault = safeVault,
                 snippets = safeSnippets,
                 historyRetention = parsed.historyRetention ?: HistoryRetention.FOREVER,
@@ -616,16 +647,20 @@ class AppRepository(
                 dictionary = safeDict,
                 clipboardHidePinnedInAll = if (raw.contains("\"clipboardHidePinnedInAll\"")) parsed.clipboardHidePinnedInAll else false,
                 clipboardBottomSymbols = if (raw.contains("\"clipboardBottomSymbols\"")) parsed.resolvedClipboardBottomSymbols() else null,
+                t9LeftRailSymbols = if (raw.contains("\"t9LeftRailSymbols\"")) parsed.resolvedT9LeftRailSymbols() else null,
+                nineGridLeftRailSymbols = if (raw.contains("\"nineGridLeftRailSymbols\"")) parsed.resolvedNineGridLeftRailSymbols() else null,
                 inlinePreeditEnabled = if (raw.contains("\"inlinePreeditEnabled\"")) parsed.inlinePreeditEnabled else false,
                 qwertySpaceLeftCnSymbol = (parsed.qwertySpaceLeftCnSymbol ?: "").trim().take(4),
                 qwertySpaceLeftEnSymbol = (parsed.qwertySpaceLeftEnSymbol ?: "").trim().take(4),
                 qwertySpaceRightCnSymbol = (parsed.qwertySpaceRightCnSymbol ?: "").trim().take(4),
                 qwertySpaceRightEnSymbol = (parsed.qwertySpaceRightEnSymbol ?: "").trim().take(4),
                 topBarLeftToolsCsv = (parsed.topBarLeftToolsCsv ?: TopBarToolIds.DEFAULT_LEFT_CSV).trim().ifBlank { TopBarToolIds.DEFAULT_LEFT_CSV },
-                topBarShowWritePill = if (raw.contains("\"topBarShowWritePill\"")) parsed.topBarShowWritePill else true
+                topBarShowWritePill = if (raw.contains("\"topBarShowWritePill\"")) parsed.topBarShowWritePill else true,
+                topBarShowHideKeyboard = if (raw.contains("\"topBarShowHideKeyboard\"")) parsed.topBarShowHideKeyboard else true,
+                topBarShowAiTextLabels = if (raw.contains("\"topBarShowAiTextLabels\"")) parsed.topBarShowAiTextLabels else false
             )
             val hydrated = secretVault.hydrateSettingsWithSecrets(preliminary)
-            if (SecretVault.containsPlaintextSecrets(preliminary) || !migratedV340CompactLift || !migratedXiaoheScheme) {
+            if (SecretVault.containsPlaintextSecrets(preliminary) || !migratedV340CompactLift || !migratedXiaoheScheme || !migratedV409CommaTopUp) {
                 secretVault.saveSecretsFromSettings(hydrated)
                 val sanitized = secretVault.stripSecretsForPublicPersistence(hydrated)
                 publicStore.putString(KEY_SETTINGS, gson.toJson(sanitized))
@@ -634,6 +669,9 @@ class AppRepository(
                 }
                 if (!migratedXiaoheScheme) {
                     publicStore.putBoolean(KEY_MIGRATED_V360_XIAOHE_SCHEME, true)
+                }
+                if (!migratedV409CommaTopUp) {
+                    publicStore.putBoolean(KEY_MIGRATED_V409_FLYPY_COMMA_TOPUP, true)
                 }
             }
             hydrated
@@ -1302,6 +1340,7 @@ class AppRepository(
         private const val KEY_MIGRATED_V30_LIVE_WRITE_DEFAULT = "migrated_v30_live_write_default"
         internal const val KEY_MIGRATED_V340_COMPACT_4ROW_AND_LIFT = "mig_v340_compact_4row_and_lift"
         internal const val KEY_MIGRATED_V360_XIAOHE_SCHEME = "mig_v360_xiaohe_scheme"
+        internal const val KEY_MIGRATED_V409_FLYPY_COMMA_TOPUP = "mig_v409_flypy_comma_topup"
         internal const val KEY_DAILY_STATS_BACKFILLED = "daily_stats_backfilled_v1"
         private const val MAX_HISTORY_ITEMS = 200
         private const val MAX_CLIPBOARD_UNPINNED = 200

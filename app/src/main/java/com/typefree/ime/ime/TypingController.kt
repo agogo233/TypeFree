@@ -12,6 +12,7 @@ import com.typefree.core.ime.coordinator.CommitAction
 import com.typefree.core.ime.coordinator.DirectCommandType
 import com.typefree.core.ime.enhancer.CodetableCodeDeriver
 import com.typefree.core.ime.enhancer.PhraseSuggestion
+import com.typefree.core.ime.enhancer.UserEnglishLexiconStore
 import com.typefree.core.ime.enhancer.SafeMathEvaluator
 import com.typefree.core.ime.enhancer.Utf8Safety
 import com.typefree.ime.data.AppRepository
@@ -35,7 +36,7 @@ import com.typefree.ime.ime.expression.ExpressionCatalog
 import com.typefree.ime.ime.flypy.FlypyDictionary
 import com.typefree.ime.ime.predict.AiSentenceCompleter
 import com.typefree.ime.ime.predict.EnglishWordSuggester
-import com.typefree.ime.ime.predict.PassiveCalculatorHelper
+import com.typefree.core.ime.predict.PassiveCalculatorHelper
 import com.typefree.ime.ime.predict.PredictionCoordinator
 import com.typefree.ime.ime.predict.PredictionStore
 import com.typefree.ime.ime.predict.StaticPredictor
@@ -75,6 +76,31 @@ interface ImeHostCallbacks {
         playFeedback: Boolean = true
     ) {
         commitDirectText(text, recordUndo, markManualEdit, playFeedback)
+    }
+
+    fun commitToAiInlineBufferIfActive(
+        text: String,
+        cursorLeftOffset: Int = 0,
+        playFeedback: Boolean = true
+    ): Boolean {
+        val curr = stateFlow.value
+        if (!curr.isAiInlineInputActive) return false
+        if (playFeedback) {
+            performKeyFeedback(strong = false)
+        }
+        stateFlow.update { st ->
+            val (nextBuf, nextCur) = AiInlineInputEditor.insertText(
+                buffer = st.aiInlineInputBuffer,
+                cursor = st.aiInlineInputCursor,
+                text = text,
+                cursorLeftOffset = cursorLeftOffset
+            )
+            st.copy(
+                aiInlineInputBuffer = nextBuf,
+                aiInlineInputCursor = nextCur
+            )
+        }
+        return true
     }
 
     fun executeDirectCommand(commandType: DirectCommandType) {}
@@ -154,11 +180,18 @@ class TypingController(
     var isRimeReady: Boolean = false
 
     val englishWordSuggester: EnglishWordSuggester = EnglishWordSuggester()
+    var userEnglishLexiconStore: UserEnglishLexiconStore? = null
+        set(value) {
+            field = value
+            englishWordSuggester.setUserEnglishLexiconStore(value)
+        }
+    var personalEnglishAutoLearnEnabled: Boolean = false
     val englishSmartTyper: EnglishSmartTyper = EnglishSmartTyper()
     var reverseLookupMapProvider: () -> Map<String, List<String>> = { emptyMap() }
     var onSaveUserPhrase: ((word: String, code: String) -> Unit)? = null
     var onUndoRequested: (() -> Unit)? = null
     var onHideKeyboardRequested: (() -> Unit)? = null
+    var onSubmitAiInlineInput: (() -> Unit)? = null
     private var lastCommittedForRepeat: String = ""
     private var lastCommitDuringDispatch: String = ""
     private var lastOptimisticBeforeCursor: String = ""
@@ -536,6 +569,7 @@ class TypingController(
     ): Boolean {
         val ic = host.currentInputConnection()
         val shouldUseInline = settingsSnap.inlinePreeditEnabled &&
+            !currUi.isAiInlineInputActive &&
             effectiveComposing &&
             inlineText.isNotEmpty() &&
             currUi.tabMode == KeyboardTabMode.QWERTY &&
@@ -745,6 +779,35 @@ class TypingController(
             KeyGestureActionType.HIDE_KEYBOARD -> {
                 onHideKeyboardRequested?.invoke()
             }
+            KeyGestureActionType.DUAL_LOOKUP_OCUL -> {
+                handleDualLookupOculGesture(binding.text)
+            }
+        }
+    }
+
+    private fun handleDualLookupOculGesture(fallbackText: String) {
+        dismissT9QuickPunctuation()
+        val curr = host.stateFlow.value
+        val eng = codetableEnhancedEngine
+        if (eng != null && activeEngine === eng && curr.isFlypyChineseMode) {
+            if (isComposing) {
+                selectFlypyCandidate(0)
+            } else if (
+                safeSettings().useSurroundingContext &&
+                !ImeLogic.isPasswordEditorInputType(curr.currentInputType)
+            ) {
+                eng.coordinator.syncExternalCursorContext(host.readSurroundingBeforeCursor(48))
+            }
+            if (eng.coordinator.hasMatchingDualLookup("ocul")) {
+                host.performKeyFeedback(strong = false)
+                lastCommitDuringDispatch = ""
+                val result = eng.triggerDualLookup("ocul")
+                handleEngineResult(result)
+                return
+            }
+        }
+        if (fallbackText.isNotEmpty()) {
+            commitSecondarySymbol(fallbackText, fromKeyGesture = true)
         }
     }
 
@@ -875,6 +938,21 @@ class TypingController(
             it.copy(englishSuggestions = emptyList(), englishSuggestionReplaceLength = 0)
         }
         host.performKeyFeedback(strong = false)
+        if (host.stateFlow.value.isAiInlineInputActive) {
+            host.stateFlow.update { st ->
+                val (nextBuf, nextCur) = AiInlineInputEditor.replaceBeforeCursor(
+                    buffer = st.aiInlineInputBuffer,
+                    cursor = st.aiInlineInputCursor,
+                    deleteBeforeLength = replaceLen,
+                    insertText = "$clean "
+                )
+                st.copy(aiInlineInputBuffer = nextBuf, aiInlineInputCursor = nextCur)
+            }
+            englishSmartTyper.onRegularInputCommitted()
+            refreshPassiveMathSuggestion()
+            refreshEnglishAutoCapState()
+            return
+        }
         val ic = host.currentInputConnection()
         if (ic != null) {
             ic.beginBatchEdit()
@@ -898,6 +976,7 @@ class TypingController(
             )
         }
         englishSmartTyper.onRegularInputCommitted()
+        observeCommittedEnglishTokenIfEligible(clean)
         refreshPassiveMathSuggestion()
         refreshEnglishAutoCapState()
     }
@@ -950,6 +1029,24 @@ class TypingController(
             englishAutoCorrectEnabled = settings.englishAutoCorrect
         ) ?: return false
 
+        if (curr.isAiInlineInputActive) {
+            host.performKeyFeedback(strong = false)
+            host.stateFlow.update { st ->
+                val (nextBuf, nextCur) = AiInlineInputEditor.replaceBeforeCursor(
+                    buffer = st.aiInlineInputBuffer,
+                    cursor = st.aiInlineInputCursor,
+                    deleteBeforeLength = commit.deleteBeforeLength,
+                    insertText = commit.textToCommit
+                )
+                st.copy(aiInlineInputBuffer = nextBuf, aiInlineInputCursor = nextCur)
+            }
+            val updatedBefore = before.dropLast(commit.deleteBeforeLength.coerceAtMost(before.length)) + commit.textToCommit
+            refreshEnglishWordSuggestions()
+            refreshPassiveMathSuggestion()
+            refreshEnglishAutoCapState(overrideBeforeCursor = updatedBefore)
+            return true
+        }
+
         val ic = host.currentInputConnection() ?: run {
             englishSmartTyper.resetSession()
             return false
@@ -969,10 +1066,70 @@ class TypingController(
             return false
         }
         val updatedBefore = before.dropLast(commit.deleteBeforeLength.coerceAtMost(before.length)) + commit.textToCommit
+        observeCommittedEnglishTokenIfEligible(commit.replacementText)
         refreshEnglishWordSuggestions()
         refreshPassiveMathSuggestion()
         refreshEnglishAutoCapState(overrideBeforeCursor = updatedBefore)
         return true
+    }
+
+    private fun observeCommittedEnglishTokenIfEligible(token: String) {
+        if (!personalEnglishAutoLearnEnabled) return
+        val store = userEnglishLexiconStore ?: return
+        val curr = host.stateFlow.value
+        if (isIncognitoMode ||
+            curr.isIncognitoMode ||
+            ImeLogic.isPasswordEditorInputType(curr.currentInputType)
+        ) {
+            return
+        }
+        val clean = token.trim()
+        if (clean.length in 3..24 && clean.all { it in 'a'..'z' || it in 'A'..'Z' }) {
+            store.observeCommittedText(
+                rawText = clean,
+                fromChineseRawEnter = false
+            )
+        }
+    }
+
+    private fun observeTrailingEnglishBeforeDelimiterIfEligible() {
+        if (!personalEnglishAutoLearnEnabled) return
+        val store = userEnglishLexiconStore ?: return
+        val curr = host.stateFlow.value
+        if (curr.tabMode != KeyboardTabMode.QWERTY ||
+            curr.isFlypyChineseMode ||
+            isIncognitoMode ||
+            curr.isIncognitoMode ||
+            ImeLogic.isPasswordEditorInputType(curr.currentInputType)
+        ) {
+            return
+        }
+        val rawBefore = host.readSurroundingBeforeCursor(48)
+        val before = if (
+            lastOptimisticBeforeCursor.isNotEmpty() &&
+            (System.currentTimeMillis() - lastOptimisticAtMs) <= 600L &&
+            lastOptimisticBeforeCursor.length > rawBefore.length &&
+            lastOptimisticBeforeCursor.startsWith(rawBefore)
+        ) {
+            lastOptimisticBeforeCursor
+        } else {
+            rawBefore
+        }
+        var end = before.length
+        while (end > 0 && (before[end - 1] in 'a'..'z' || before[end - 1] in 'A'..'Z')) {
+            end--
+        }
+        if (end < before.length) {
+            val token = before.substring(end)
+            val precededByBoundary = end == 0 ||
+                (!before[end - 1].isLetterOrDigit() && before[end - 1] != '@' && before[end - 1] != '/' && before[end - 1] != '.')
+            if (precededByBoundary && token.length in 3..24) {
+                store.observeCommittedText(
+                    rawText = token,
+                    fromChineseRawEnter = false
+                )
+            }
+        }
     }
 
     fun togglePhraseRecording() {
@@ -1037,7 +1194,8 @@ class TypingController(
 
         val combinedChars = Utf8Safety.extractHanziCodePoints(curr.recordedPhraseBuffer + trimmed, limit = 8)
         val nextPhrase = combinedChars.joinToString("")
-        val derivedCode = CodetableCodeDeriver.deriveXiaohe4Code(nextPhrase, reverseLookupMapProvider())
+        val derivedCode = codetableEnhancedEngine?.deriveXiaohe4Code(nextPhrase)
+            ?: CodetableCodeDeriver.deriveXiaohe4Code(nextPhrase, reverseLookupMapProvider())
         host.stateFlow.update {
             it.copy(
                 recordedPhraseBuffer = nextPhrase,
@@ -1293,6 +1451,7 @@ class TypingController(
         if (tryCommitEnglishAutoCorrectDelimiter(punct)) {
             return
         }
+        observeTrailingEnglishBeforeDelimiterIfEligible()
         host.commitDirectText(
             text = punct,
             recordUndo = true,
@@ -1422,6 +1581,20 @@ class TypingController(
 
     private fun replaceT9CyclePunctuationInEditor(prevSym: String, nextSym: String) {
         host.performKeyFeedback(strong = false)
+        if (host.stateFlow.value.isAiInlineInputActive) {
+            host.stateFlow.update { st ->
+                val before = AiInlineInputEditor.textBeforeCursor(st.aiInlineInputBuffer, st.aiInlineInputCursor, prevSym.length)
+                val delLen = if (before == prevSym) prevSym.length else 0
+                val (nextBuf, nextCur) = AiInlineInputEditor.replaceBeforeCursor(
+                    buffer = st.aiInlineInputBuffer,
+                    cursor = st.aiInlineInputCursor,
+                    deleteBeforeLength = delLen,
+                    insertText = nextSym
+                )
+                st.copy(aiInlineInputBuffer = nextBuf, aiInlineInputCursor = nextCur)
+            }
+            return
+        }
         val ic = host.currentInputConnection()
         if (ic != null) {
             ic.beginBatchEdit()
@@ -1593,6 +1766,7 @@ class TypingController(
             return
         }
         host.tryAutoLearnFromRecentEdit()
+        observeTrailingEnglishBeforeDelimiterIfEligible()
         host.commitDirectText(" ", recordUndo = false, markManualEdit = false)
         (activeEngine as? CodetableEnhancedInputEngine)?.coordinator?.onIdleTextPassthrough(" ")
         refreshEnglishAutoCapState()
@@ -1617,6 +1791,37 @@ class TypingController(
             syncEngineStateToUi()
         }
         host.performKeyFeedback(strong = false)
+        if (curr.isAiInlineInputActive) {
+            if (!curr.isFlypyChineseMode) {
+                val beforeForRevert = AiInlineInputEditor.textBeforeCursor(curr.aiInlineInputBuffer, curr.aiInlineInputCursor, 48)
+                val revert = englishSmartTyper.onBackspace(beforeForRevert)
+                if (revert != null) {
+                    host.stateFlow.update { st ->
+                        val (nextBuf, nextCur) = AiInlineInputEditor.replaceBeforeCursor(
+                            buffer = st.aiInlineInputBuffer,
+                            cursor = st.aiInlineInputCursor,
+                            deleteBeforeLength = revert.deleteBeforeLength,
+                            insertText = revert.restoredToken
+                        )
+                        st.copy(aiInlineInputBuffer = nextBuf, aiInlineInputCursor = nextCur)
+                    }
+                    refreshEnglishWordSuggestions()
+                    refreshPassiveMathSuggestion()
+                    refreshEnglishAutoCapState()
+                    return
+                }
+            } else {
+                englishSmartTyper.resetSession()
+            }
+            host.stateFlow.update { st ->
+                val (nextBuf, nextCur) = AiInlineInputEditor.deleteBeforeCursor(st.aiInlineInputBuffer, st.aiInlineInputCursor)
+                st.copy(aiInlineInputBuffer = nextBuf, aiInlineInputCursor = nextCur)
+            }
+            refreshEnglishWordSuggestions()
+            refreshPassiveMathSuggestion()
+            refreshEnglishAutoCapState()
+            return
+        }
         val ic = host.currentInputConnection() ?: return
         try {
             val selected = ic.getSelectedText(0)?.toString().orEmpty()
@@ -1721,8 +1926,15 @@ class TypingController(
             }
         }
 
+        observeTrailingEnglishBeforeDelimiterIfEligible()
         predictionCoordinator.dismissPredictions(resetChain = true)
         englishSmartTyper.resetSession()
+
+        if (host.stateFlow.value.isAiInlineInputActive) {
+            host.performKeyFeedback(strong = false)
+            onSubmitAiInlineInput?.invoke()
+            return
+        }
 
         host.performKeyFeedback(strong = false)
         host.tryAutoLearnFromRecentEdit()
@@ -1844,6 +2056,9 @@ class TypingController(
             flushFlypyComposing()
         }
         predictionCoordinator.onPunctuationCommitted()
+        if (host.commitToAiInlineBufferIfActive("$open$close", cursorLeftOffset = close.length, playFeedback = true)) {
+            return
+        }
         host.performKeyFeedback(strong = false)
         val ic = host.currentInputConnection() ?: return
         val selected = host.readSelectedTextSafely()
@@ -1890,6 +2105,12 @@ class TypingController(
             flushFlypyComposing()
         }
         host.performTieredHaptic(HapticTier.CURSOR_TICK)
+        if (host.stateFlow.value.isAiInlineInputActive) {
+            host.stateFlow.update { st ->
+                st.copy(aiInlineInputCursor = AiInlineInputEditor.moveCursor(st.aiInlineInputBuffer, st.aiInlineInputCursor, delta))
+            }
+            return
+        }
         val ic = host.currentInputConnection() ?: return
         val extracted = runCatching {
             ic.getExtractedText(ExtractedTextRequest(), 0)

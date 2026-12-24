@@ -8,18 +8,24 @@ import com.typefree.core.ime.coordinator.RimeDecodeFrame
 import com.typefree.core.ime.coordinator.SlashSnippetEntry
 import com.typefree.core.ime.coordinator.TypeFreeKeyCoordinator
 import com.typefree.core.ime.enhancer.BriefPrefixIndex
+import com.typefree.core.ime.enhancer.CodetableAutoPhraseCollisionPolicy
 import com.typefree.core.ime.enhancer.CodetableCodeDeriver
 import com.typefree.core.ime.enhancer.ContextTriggerDictManager
 import com.typefree.core.ime.enhancer.DirectCommandEngine
+import com.typefree.core.ime.enhancer.ParsedRimeDictTable
+import com.typefree.core.ime.enhancer.PersistentCodetablePhraseLearner
 import com.typefree.core.ime.enhancer.PhraseSuggestion
 import com.typefree.core.ime.enhancer.PhraseSuggestionTracker
 import com.typefree.core.ime.enhancer.ReverseSplitEngine
+import com.typefree.core.ime.enhancer.RimeDictTableParser
 import com.typefree.core.ime.enhancer.ShadowDictManager
 import com.typefree.core.ime.enhancer.ShadowRuleMutationEvent
 import com.typefree.core.ime.enhancer.UserDirectCommandRegistry
+import com.typefree.core.ime.enhancer.UserEnglishLexiconStore
 import com.typefree.core.ime.importer.SubDictToggleManager
 import com.typefree.core.ime.overlay.OverlaySymbolController
 import com.typefree.core.ime.overlay.SymbolTrie
+import com.typefree.core.ime.profile.SchemaArchetype
 import com.typefree.core.ime.profile.SchemaProfile
 import com.typefree.ime.commit.AndroidCommitExecutor
 import com.typefree.ime.data.SnippetEntry
@@ -126,7 +132,10 @@ class CodetableEnhancedInputEngine(
     var onUiStateSynced: ((EngineState, Boolean, Set<String>) -> Unit)? = null,
     naturalContinuationLimit: Int = DEFAULT_NATURAL_CONTINUATION_LIMIT,
     liveContinuationWordFrequencyLookup: ((String) -> Int)? = null,
-    private val onShadowRuleMutated: ((ShadowRuleMutationEvent) -> Unit)? = null
+    private val onShadowRuleMutated: ((ShadowRuleMutationEvent) -> Unit)? = null,
+    private val silentAutoPromotePhrases: Boolean = false,
+    private val userEnglishLexiconStore: UserEnglishLexiconStore? = null,
+    private val onPhraseMutated: ((fileName: String, code: String, word: String, added: Boolean) -> Unit)? = null
 ) : InputEngine {
 
     private val portAdapter = RimeSessionClientPortAdapter(rimeClient)
@@ -141,8 +150,11 @@ class CodetableEnhancedInputEngine(
     private var naturalContinuationLimit: Int =
         naturalContinuationLimit.coerceIn(1, BriefPrefixIndex.MAX_NATURAL_CONTINUATIONS)
     private var liveContinuationWordFrequencyLookup: ((String) -> Int)? = liveContinuationWordFrequencyLookup
-    var phraseSuggestionL2Enabled: Boolean = true
+    var phraseSuggestionL2Enabled: Boolean = false
         private set
+    var personalEnglishAutoLearnEnabled: Boolean = false
+    private var leadingUppercaseTempEnglishEnabled: Boolean = true
+    private var inlineSnippetCandidatesEnabled: Boolean = false
     private var currentSlashSnippets: List<SlashSnippetEntry> = emptyList()
     private val userWordsLock = Any()
     private val knownUserWords: MutableSet<String> = HashSet()
@@ -155,6 +167,18 @@ class CodetableEnhancedInputEngine(
     private var uniqueSingleChar4Codes: Set<String> = buildUniqueSingleChar4Codes(reverseLookupMap)
 
     val phraseSuggestionTracker: PhraseSuggestionTracker = PhraseSuggestionTracker()
+    var persistentPhraseLearner: PersistentCodetablePhraseLearner? =
+        if (silentAutoPromotePhrases && schemaDir != null) {
+            PersistentCodetablePhraseLearner(
+                schemaDir = schemaDir,
+                schemaId = initialProfile.schemaId,
+                onPhraseMutated = onPhraseMutated
+            )
+        } else {
+            null
+        }
+        private set
+    private var activeCodetableDictMeta: ParsedRimeDictTable? = null
 
     val subDictToggleManager: SubDictToggleManager? = schemaDir?.let { dir ->
         SubDictToggleManager(dir, userDir) { schemaId ->
@@ -269,6 +293,12 @@ class CodetableEnhancedInputEngine(
         if (runtimeUserWordsByCode.isNotEmpty()) {
             created.updateExtraUserWordsByCode(snapshotRuntimeUserWords())
         }
+        created.setUserEnglishLexiconStore(userEnglishLexiconStore)
+        created.leadingUppercaseTempEnglishEnabled = leadingUppercaseTempEnglishEnabled
+        created.setInlineSnippetCandidatesEnabled(inlineSnippetCandidatesEnabled)
+        persistentPhraseLearner?.let { learner ->
+            created.updateTempUserWordsByCode(learner.snapshotTempWordsByCode())
+        }
         return created
     }
 
@@ -291,6 +321,21 @@ class CodetableEnhancedInputEngine(
         )
         coordinator.updateSlashSnippets(currentSlashSnippets)
         coordinator.updateExtraUserWordsByCode(snapshotRuntimeUserWords())
+        coordinator.setUserEnglishLexiconStore(userEnglishLexiconStore)
+        coordinator.leadingUppercaseTempEnglishEnabled = leadingUppercaseTempEnglishEnabled
+        coordinator.setInlineSnippetCandidatesEnabled(inlineSnippetCandidatesEnabled)
+        coordinator.updateTempUserWordsByCode(persistentPhraseLearner?.snapshotTempWordsByCode().orEmpty())
+    }
+
+    private fun loadActiveCodetableDictMeta(schemaId: String) {
+        val dir = schemaDir
+        if (dir == null || baseProfile.archetype == SchemaArchetype.SENTENCE_PINYIN) {
+            activeCodetableDictMeta = null
+            return
+        }
+        activeCodetableDictMeta = runCatching {
+            RimeDictTableParser.loadSchemaDictMetadataFromDir(dir, schemaId)
+        }.getOrNull()
     }
 
     fun refreshFromMetadata(
@@ -317,6 +362,14 @@ class CodetableEnhancedInputEngine(
             val prevSingleChar = coordinator.singleCharMode
             shadowDictManager = ShadowDictManager(schemaDir, profile.schemaId, onShadowRuleMutated)
             contextTriggerManager = ContextTriggerDictManager(schemaDir, profile.schemaId)
+            if (silentAutoPromotePhrases) {
+                persistentPhraseLearner = PersistentCodetablePhraseLearner(
+                    schemaDir = schemaDir,
+                    schemaId = profile.schemaId,
+                    onPhraseMutated = onPhraseMutated
+                )
+            }
+            loadActiveCodetableDictMeta(profile.schemaId)
             phraseSuggestionTracker.resetWindow()
             if (isActiveEnginePredicate()) {
                 rimeClient.pageSize = currentMaxCandidates
@@ -402,6 +455,11 @@ class CodetableEnhancedInputEngine(
             copy
         }
         coordinator.updateExtraUserWordsByCode(snapshot)
+        loadActiveCodetableDictMeta(schemaId)
+        persistentPhraseLearner?.reloadFromDisk()
+        coordinator.updateTempUserWordsByCode(persistentPhraseLearner?.snapshotTempWordsByCode().orEmpty())
+        userEnglishLexiconStore?.reloadFromDisk()
+        coordinator.setUserEnglishLexiconStore(userEnglishLexiconStore)
         userDirectCommandRegistry?.loadFromDisk()
     }
 
@@ -461,8 +519,20 @@ class CodetableEnhancedInputEngine(
         phraseSuggestionL2Enabled = enabled
         if (!enabled) {
             phraseSuggestionTracker.resetWindow()
+            persistentPhraseLearner?.resetWindow()
             onPhraseSuggestion?.invoke(null)
         }
+    }
+
+    fun setLeadingUppercaseTempEnglishEnabled(enabled: Boolean) {
+        leadingUppercaseTempEnglishEnabled = enabled
+        coordinator.leadingUppercaseTempEnglishEnabled = enabled
+    }
+
+    fun setInlineSnippetCandidatesEnabled(enabled: Boolean) {
+        inlineSnippetCandidatesEnabled = enabled
+        coordinator.setInlineSnippetCandidatesEnabled(enabled)
+        if (coordinator.isComposing) syncUiState()
     }
 
     fun markPhraseSuggestionAccepted(word: String) {
@@ -480,10 +550,20 @@ class CodetableEnhancedInputEngine(
 
     fun resetPhraseSuggestionWindow() {
         phraseSuggestionTracker.resetWindow()
+        persistentPhraseLearner?.resetWindow()
     }
 
     fun deriveXiaohe4Code(phrase: String): String? {
-        return CodetableCodeDeriver.deriveXiaohe4Code(phrase, currentReverseLookupMap)
+        val meta = activeCodetableDictMeta
+        val fullDictReverse = meta?.reverseLookupMap.orEmpty()
+        return CodetableCodeDeriver.derivePhraseCode(
+            phrase = phrase,
+            reverseLookupMap = currentReverseLookupMap.ifEmpty { fullDictReverse },
+            stemByChar = meta?.stemByChar.orEmpty(),
+            encoderRules = meta?.encoderRules.orEmpty(),
+            excludeCodePrefixes = meta?.excludeCodePrefixes.orEmpty(),
+            fallbackReverseLookupMap = fullDictReverse
+        )
     }
 
     fun adjustOrqDateOffset(deltaDays: Int, nowMillis: Long = System.currentTimeMillis()) {
@@ -530,12 +610,31 @@ class CodetableEnhancedInputEngine(
 
     fun blockCandidate(word: String) {
         if (word.isBlank()) return
-        shadowDictManager?.blockWord(word)
+        val clean = word.trim()
+        userEnglishLexiconStore?.removeAndTombstoneWord(clean)
+        if (persistentPhraseLearner?.removeOrDismissPhrase(clean) == true) {
+            coordinator.updateTempUserWordsByCode(persistentPhraseLearner?.snapshotTempWordsByCode().orEmpty())
+        }
+        shadowDictManager?.blockWord(clean)
         coordinator.reloadShadowRules()
         syncUiState()
     }
 
+    fun ensureRimeSessionAligned(forceReapplyIsolation: Boolean = false) {
+        val expectedSchema = coordinator.profile.schemaId
+        if (expectedSchema.isBlank()) return
+        val mismatched = rimeClient.activeSchemaId != expectedSchema
+        if (mismatched || forceReapplyIsolation) {
+            rimeClient.pageSize = currentMaxCandidates
+            if (mismatched) {
+                rimeClient.selectSchema(expectedSchema)
+            }
+            coordinator.updateProfile(coordinator.profile)
+        }
+    }
+
     override fun onKey(key: KeyInput): EngineResult {
+        ensureRimeSessionAligned()
         return when (key) {
             is KeyInput.CharKey -> {
                 val snapBefore = coordinator.snapshotUi()
@@ -585,7 +684,10 @@ class CodetableEnhancedInputEngine(
                 val code = if (rawBefore.isNotEmpty() && rawBefore.all { it in 'a'..'z' }) rawBefore else ""
                 dispatchOutcome(coordinator.onSpace(), code)
             }
-            KeyInput.Enter -> dispatchOutcome(coordinator.onEnter())
+            KeyInput.Enter -> {
+                val fromChineseRawEnter = !coordinator.isQuoteGuideActive
+                dispatchOutcome(coordinator.onEnter(), fromChineseRawEnter = fromChineseRawEnter)
+            }
             is KeyInput.CommaOrPeriod -> {
                 val ch = if (key.isComma) ',' else '.'
                 if (coordinator.isComposing && key.commaPeriodQuickSelect) {
@@ -637,6 +739,7 @@ class CodetableEnhancedInputEngine(
     }
 
     override fun recordExternalCommit(text: String) {
+        if (commitExecutor?.isInternalCommitInProgress == true) return
         coordinator.recordCommittedPreview(text)
         commitExecutor?.recordExternalCommit(text)
     }
@@ -661,6 +764,7 @@ class CodetableEnhancedInputEngine(
     override fun setIncognitoMode(incognito: Boolean) {
         if (incognito) {
             phraseSuggestionTracker.resetWindow()
+            persistentPhraseLearner?.resetWindow()
         }
         if (!isActiveEnginePredicate()) return
         if (coordinator.profile.lockNaturalOrder) {
@@ -686,7 +790,8 @@ class CodetableEnhancedInputEngine(
             SlashSnippetEntry(
                 code = cleanCode,
                 title = entry.title.trim(),
-                content = entry.content
+                content = entry.content,
+                allowAiSlot = entry.isAiSlotAllowed
             )
         }
         coordinator.updateSlashSnippets(currentSlashSnippets)
@@ -697,7 +802,8 @@ class CodetableEnhancedInputEngine(
 
     private fun dispatchOutcome(
         outcome: CoordinatorKeyOutcome,
-        commitSourceCode: String = ""
+        commitSourceCode: String = "",
+        fromChineseRawEnter: Boolean = false
     ): EngineResult {
         return when (outcome) {
             CoordinatorKeyOutcome.PassThrough -> {
@@ -710,22 +816,88 @@ class CodetableEnhancedInputEngine(
             }
             is CoordinatorKeyOutcome.Commit -> {
                 syncUiState()
+                observeAsciiEnglishCommitIfEligible(outcome.action, fromChineseRawEnter)
                 trackPhraseSuggestionIfEligible(outcome.action, commitSourceCode)
                 handleCommitAction(outcome.action, outcome.feedToAutoLearn, outcome.ui.isComposing)
             }
         }
     }
 
+    private fun observeAsciiEnglishCommitIfEligible(action: CommitAction, fromChineseRawEnter: Boolean) {
+        if (!personalEnglishAutoLearnEnabled) return
+        val store = userEnglishLexiconStore ?: return
+        if (isIncognitoPredicate()) return
+        val plain = action as? CommitAction.PlainText ?: return
+        val token = plain.text.trim()
+        if (token.length in 3..24 && token.all { it in 'a'..'z' || it in 'A'..'Z' }) {
+            store.observeCommittedText(
+                rawText = token,
+                fromChineseRawEnter = fromChineseRawEnter
+            )
+        }
+    }
+
     private fun trackPhraseSuggestionIfEligible(action: CommitAction, commitSourceCode: String) {
-        if (!phraseSuggestionL2Enabled || isIncognitoPredicate()) {
+        if (!phraseSuggestionL2Enabled ||
+            isIncognitoPredicate() ||
+            coordinator.profile.archetype == SchemaArchetype.SENTENCE_PINYIN
+        ) {
             phraseSuggestionTracker.resetWindow()
+            persistentPhraseLearner?.resetWindow()
             return
         }
         val plain = action as? CommitAction.PlainText
         if (plain == null || commitSourceCode.isEmpty() || !commitSourceCode.all { it in 'a'..'z' }) {
             phraseSuggestionTracker.resetWindow()
+            persistentPhraseLearner?.resetWindow()
             return
         }
+
+        val learner = persistentPhraseLearner
+        if (silentAutoPromotePhrases && learner != null) {
+            val promotedFromTemp = learner.recordTempCandidateCommitted(
+                word = plain.text,
+                code = commitSourceCode
+            )
+            if (promotedFromTemp != null) {
+                addRuntimeUserPhrase(promotedFromTemp.word, promotedFromTemp.code)
+            }
+            val dictMeta = activeCodetableDictMeta
+            val fullDictReverse = dictMeta?.reverseLookupMap.orEmpty()
+            val step = learner.recordCommittedUnit(
+                text = plain.text,
+                code = commitSourceCode,
+                autoCommitUniqueFull = coordinator.profile.autoCommitUniqueFull,
+                collisionPolicy = CodetableAutoPhraseCollisionPolicy.PROTECT_UNIQUE_FULL,
+                reverseLookupMap = currentReverseLookupMap.ifEmpty { fullDictReverse },
+                stemByChar = dictMeta?.stemByChar.orEmpty(),
+                encoderRules = dictMeta?.encoderRules.orEmpty(),
+                excludeCodePrefixes = dictMeta?.excludeCodePrefixes.orEmpty(),
+                fallbackReverseLookupMap = fullDictReverse,
+                existsInPermanentDict = { candidateWord, phraseCode ->
+                    wordExistsInKnownDict(candidateWord, phraseCode)
+                },
+                existingMainCandidateCount = { targetCode ->
+                    val baseCount = dictMeta?.existingCodeCounts?.get(targetCode) ?: 0
+                    when {
+                        baseCount > 0 -> baseCount
+                        targetCode in uniqueSingleChar4Codes -> 1
+                        else -> runCatching {
+                            rimeClient.probeBatchCandidatesForCodes(listOf(targetCode), maxCount = 6)
+                                .firstOrNull()?.size ?: 0
+                        }.getOrDefault(0)
+                    }
+                }
+            )
+            for (p in step.promoted) {
+                addRuntimeUserPhrase(p.word, p.code)
+            }
+            if (step.tempSnapshotChanged || promotedFromTemp != null) {
+                coordinator.updateTempUserWordsByCode(learner.snapshotTempWordsByCode())
+            }
+            return
+        }
+
         val suggestion = phraseSuggestionTracker.recordCommittedUnitWithCodeCheck(
             text = plain.text,
             code = commitSourceCode,
@@ -739,7 +911,13 @@ class CodetableEnhancedInputEngine(
     }
 
     private fun bestSingleCharCodeForAutoEncode(ch: String): String? {
-        val codes = currentReverseLookupMap[ch] ?: return null
+        val meta = activeCodetableDictMeta
+        val stem = meta?.stemByChar?.get(ch)?.trim()?.lowercase()
+        if (!stem.isNullOrEmpty() && stem.length >= 2 && stem.all { it in 'a'..'z' }) {
+            return stem
+        }
+        val codes = currentReverseLookupMap[ch].orEmpty() + meta?.reverseLookupMap?.get(ch).orEmpty()
+        if (codes.isEmpty()) return null
         var best: String? = null
         for (raw in codes) {
             val clean = raw.trim().lowercase()
@@ -764,7 +942,7 @@ class CodetableEnhancedInputEngine(
         if (cleanSuggested != null && cleanSuggested.all { it in 'a'..'z' }) {
             candidateFullCodes.add(cleanSuggested)
         }
-        CodetableCodeDeriver.deriveXiaohe4Code(word, currentReverseLookupMap)
+        deriveXiaohe4Code(word)
             ?.takeIf { it.length == 4 }
             ?.let { candidateFullCodes.add(it) }
 
@@ -923,8 +1101,16 @@ class CodetableEnhancedInputEngine(
         userDirectCommandRegistry?.loadFromDisk()
     }
 
+    fun reloadContextTriggersIfModified() {
+        val (reloaded, _) = contextTriggerManager?.reloadIfModifiedExternally(force = false) ?: (false to null)
+        if (reloaded) {
+            coordinator.contextTriggerManager = contextTriggerManager
+            syncUiState()
+        }
+    }
+
     fun reloadContextTriggers() {
-        contextTriggerManager?.loadFromDisk()
+        contextTriggerManager?.loadFromDisk(force = true)
         coordinator.contextTriggerManager = contextTriggerManager
         coordinator.reloadShadowRules()
         userDirectCommandRegistry?.loadFromDisk()

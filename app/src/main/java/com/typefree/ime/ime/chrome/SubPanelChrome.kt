@@ -54,9 +54,12 @@ import androidx.compose.ui.unit.sp
 import com.typefree.ime.i18n.AppLang
 import com.typefree.ime.i18n.LocalAppLanguage
 import com.typefree.ime.i18n.tr
+import com.typefree.ime.ime.AiInlineInputTarget
 import com.typefree.ime.ime.BackspaceVerticalSwipe
 import com.typefree.ime.ime.HapticTier
 import com.typefree.ime.ime.ImeLogic
+import com.typefree.ime.ime.ImeUiAction
+import com.typefree.ime.ime.ImeUiState
 import com.typefree.ime.ime.KeySoundType
 import com.typefree.ime.ime.LocalKeyFeedbackTrigger
 import com.typefree.ime.ime.LocalKeyboardMetrics
@@ -64,7 +67,6 @@ import com.typefree.ime.ime.VoicePhase
 import com.typefree.ime.ui.components.TypeFreeIcons
 import com.typefree.ime.ui.theme.LocalTypeFreeKeyboardPalette
 import com.typefree.ime.ui.theme.TypeFreeAmber
-import com.typefree.ime.ui.theme.TypeFreeEmerald
 import com.typefree.ime.ui.theme.TypeFreeRose
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -140,7 +142,7 @@ fun SubPanelHeaderBridgeBar(
                         .padding(2.5.dp)
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(TypeFreeEmerald)
+                        .background(palette.panelAccentSolid)
                 )
             }
         }
@@ -202,6 +204,8 @@ fun SubPanelVoiceTriggerRow(
     recordingTitle: String,
     directActionLabel: String? = null,
     onDirectActionClick: () -> Unit = {},
+    inlineTypeActionLabel: String? = null,
+    onInlineTypeClick: (() -> Unit)? = null,
     onStartRecording: () -> Unit,
     onReleaseRecording: () -> Unit,
     onFinishHandsFree: () -> Unit,
@@ -353,23 +357,50 @@ fun SubPanelVoiceTriggerRow(
                     modifier = Modifier.size((15f * s).dp)
                 )
             }
-        } else if (!directActionLabel.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .height((34f * s).dp)
-                    .clip(RoundedCornerShape(17.dp))
-                    .background(TypeFreeEmerald)
-                    .clickable(onClick = onDirectActionClick)
-                    .padding(horizontal = 11.dp),
-                contentAlignment = Alignment.Center
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = directActionLabel,
-                    color = Color.White,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
+                if (onInlineTypeClick != null) {
+                    Box(
+                        modifier = Modifier
+                            .height((34f * s).dp)
+                            .clip(RoundedCornerShape(17.dp))
+                            .background(palette.keyCapBg)
+                            .border(1.dp, palette.keyBorder, RoundedCornerShape(17.dp))
+                            .clickable(onClick = onInlineTypeClick)
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = inlineTypeActionLabel ?: tr("⌨ 打字", "⌨ Type", "⌨ 打字"),
+                            color = palette.keyTextPrimary,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (!directActionLabel.isNullOrBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .height((34f * s).dp)
+                            .clip(RoundedCornerShape(17.dp))
+                            .background(palette.panelAccentSolid)
+                            .clickable(onClick = onDirectActionClick)
+                            .padding(horizontal = 11.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = directActionLabel,
+                            color = Color.White,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }
@@ -651,7 +682,7 @@ fun ErrorContextBanner(
         if (error.canRetryAudio) {
             BannerActionChip(
                 label = tr("重试", "Retry", "重試"),
-                color = TypeFreeEmerald,
+                color = palette.panelAccentSolid,
                 onClick = onRetry
             )
         }
@@ -691,5 +722,141 @@ private fun BannerActionChip(
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold
         )
+    }
+}
+
+/**
+ * Compact 36.dp inline instruction input bar mounted above TypeFree's built-in QWERTY/T9 keyboard
+ * when the user taps `[⌨ 打字]` inside Help-Me-Write or Speak-to-Edit.
+ * Preserves host selection/draft untouched while supporting full Rime composing & Enter submission.
+ */
+@Composable
+fun AiInlinePromptTopBar(
+    uiState: ImeUiState,
+    onAction: (ImeUiAction) -> Unit
+) {
+    val palette = LocalTypeFreeKeyboardPalette.current
+    val metrics = LocalKeyboardMetrics.current
+    val target = uiState.aiInlineInputTarget ?: return
+    val buf = uiState.aiInlineInputBuffer
+    val safeCursor = uiState.aiInlineInputCursor.coerceIn(0, buf.length)
+    val displayWithCaret = if (buf.isEmpty()) {
+        ""
+    } else {
+        buf.substring(0, safeCursor) + "▏" + buf.substring(safeCursor)
+    }
+
+    val badgeText = when (target) {
+        AiInlineInputTarget.HELP_WRITE -> {
+            val presetLbl = uiState.selectedHelpWritePreset?.label
+            if (!presetLbl.isNullOrBlank()) presetLbl.take(7) else tr("帮写", "Write", "幫寫")
+        }
+        AiInlineInputTarget.SPEAK_TO_EDIT -> tr("改写", "Edit", "改寫")
+    }
+    val placeholder = when (target) {
+        AiInlineInputTarget.HELP_WRITE -> tr("打字输入要点或补充要求，回车成稿…", "Type topic or details, Enter to draft…", "打字輸入要點或要求，回車成稿…")
+        AiInlineInputTarget.SPEAK_TO_EDIT -> tr("打字输入改写指令（已保留选区），回车改写…", "Type how to edit selection, Enter to run…", "打字輸入改寫指令，回車執行…")
+    }
+    val submitLabel = when (target) {
+        AiInlineInputTarget.HELP_WRITE -> tr("生成", "Draft", "生成")
+        AiInlineInputTarget.SPEAK_TO_EDIT -> tr("改写", "Run", "改寫")
+    }
+    val canSubmit = buf.isNotBlank() ||
+        (target == AiInlineInputTarget.HELP_WRITE && uiState.selectedHelpWritePreset != null)
+    val sidePillHeight = (metrics.topBarHeight - 5.dp).coerceIn(27.dp, 32.dp)
+    val inputBoxHeight = (metrics.topBarHeight - 3.dp).coerceIn(29.dp, 35.dp)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(metrics.topBarHeight),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        // Back to AI Panel (keeps typed draft so user can also tap a preset chip)
+        Box(
+            modifier = Modifier
+                .height(sidePillHeight)
+                .clip(RoundedCornerShape(15.dp))
+                .background(palette.keyCapBg)
+                .border(1.dp, palette.keyBorder, RoundedCornerShape(15.dp))
+                .clickable { onAction(ImeUiAction.ExitAiInlineInput(clearBuffer = false)) }
+                .padding(horizontal = 9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = tr("← 面板", "← Panel", "← 面板"),
+                color = palette.keyTextPrimary,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
+
+        // Inline Buffer Display Box
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(inputBoxHeight)
+                .clip(RoundedCornerShape(16.dp))
+                .background(palette.cardElevatedBg)
+                .border(1.dp, palette.primaryMicSolid.copy(alpha = 0.65f), RoundedCornerShape(16.dp))
+                .padding(horizontal = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Text(
+                text = badgeText,
+                color = palette.primaryMicSolid,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Text(
+                text = if (buf.isEmpty()) placeholder else displayWithCaret,
+                color = if (buf.isEmpty()) palette.keyTextMuted else palette.keyTextPrimary,
+                fontSize = 12.sp,
+                fontWeight = if (buf.isEmpty()) FontWeight.Normal else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (buf.isNotEmpty()) {
+                Icon(
+                    imageVector = TypeFreeIcons.Close,
+                    contentDescription = tr("清空", "Clear", "清空"),
+                    tint = palette.keyTextMuted,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .clickable { onAction(ImeUiAction.ClearAiInlineInputBuffer) }
+                        .padding(2.dp)
+                )
+            }
+        }
+
+        // Immediate Submit Pill
+        Box(
+            modifier = Modifier
+                .height(sidePillHeight)
+                .clip(RoundedCornerShape(15.dp))
+                .background(if (canSubmit) palette.panelAccentSolid else palette.keyCapBg)
+                .border(
+                    width = 1.dp,
+                    color = if (canSubmit) palette.panelAccentSolid else palette.keyBorder,
+                    shape = RoundedCornerShape(15.dp)
+                )
+                .clickable(enabled = canSubmit) { onAction(ImeUiAction.SubmitAiInlineInput) }
+                .padding(horizontal = 11.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = submitLabel,
+                color = if (canSubmit) Color.White else palette.keyTextMuted,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+        }
     }
 }

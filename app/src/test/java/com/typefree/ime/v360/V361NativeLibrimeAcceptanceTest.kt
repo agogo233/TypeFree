@@ -675,7 +675,9 @@ class V361NativeLibrimeAcceptanceTest {
                 "简" to listOf("jxvr")
             ),
             onPhraseSuggestion = { s -> if (s != null) suggestions.add(s) }
-        )
+        ).apply {
+            setPhraseSuggestionL2Enabled(true)
+        }
 
         // 1. Repeat `功` + `能` 3 times -> MUST NOT suggest `功能` because `gsn` exists in live librime!
         repeat(3) {

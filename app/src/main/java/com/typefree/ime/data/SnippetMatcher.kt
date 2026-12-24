@@ -68,6 +68,8 @@ object SnippetMatcher {
             .filter { it.isNotEmpty() }
     }
 
+    const val MAX_SNIPPET_CODE_LENGTH = 16
+
     fun normalizeFlypyCode(rawCode: String): String {
         val clean = rawCode.trim().lowercase()
         if (clean.isEmpty()) return ""
@@ -76,7 +78,7 @@ object SnippetMatcher {
             for (c in withoutPrefix) {
                 if (c in 'a'..'z') {
                     append(c)
-                    if (length >= 4) break
+                    if (length >= MAX_SNIPPET_CODE_LENGTH) break
                 }
             }
         }

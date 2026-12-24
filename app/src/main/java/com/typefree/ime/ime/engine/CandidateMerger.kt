@@ -577,7 +577,9 @@ object CandidateMerger {
         incognito: Boolean = false,
         reverseLookupMap: Map<String, List<String>> = emptyMap(),
         userCommandRegistry: UserDirectCommandRegistry? = null,
-        activeSchemaId: String = ""
+        activeSchemaId: String = "",
+        inlineSnippetCandidatesEnabled: Boolean = false,
+        allowSemanticSnippetCandidates: Boolean = true
     ): List<FlypyCandidate> {
         if (rawCode.isEmpty()) return engineCandidates
         if (rawCode.startsWith("/")) {
@@ -697,7 +699,7 @@ object CandidateMerger {
             code = rawCode,
             normalizedSnippets = normalizedSnippets,
             nowMillis = nowMillis,
-            allowSlashAlias = dynamic.isNotEmpty(),
+            allowSlashAlias = inlineSnippetCandidatesEnabled || dynamic.isNotEmpty(),
             clipboardText = clipboardText,
             incognito = incognito,
             lastCommittedText = lastCommittedText
@@ -725,6 +727,43 @@ object CandidateMerger {
         } else {
             engineCandidates
         }
-        return exactSnippets + dedupDynamic + base + prefixSnippets
+        val baseWithSemantic = if (allowSemanticSnippetCandidates &&
+            !incognito &&
+            !rawCode.startsWith("/") &&
+            !rawCode.startsWith(";") &&
+            base.isNotEmpty() &&
+            normalizedSnippets.isNotEmpty()
+        ) {
+            val semanticMatches = com.typefree.core.context.PersonalContextBus.matchSemanticCandidatesForTopWords(
+                topCandidateWords = base.take(2).map { it.text },
+                snippets = normalizedSnippets.map { it.toRawPersonalSnippetInput() },
+                incognito = false,
+                nowMillis = nowMillis,
+                lastCommittedText = lastCommittedText,
+                maxResults = 2
+            )
+            if (semanticMatches.isEmpty()) {
+                base
+            } else {
+                val existingTexts = HashSet<String>(seenTexts.size + dedupDynamic.size + base.size)
+                existingTexts.addAll(seenTexts)
+                dedupDynamic.forEach { existingTexts.add(it.text) }
+                base.forEach { existingTexts.add(it.text) }
+                val semanticCands = semanticMatches.mapNotNull { m ->
+                    if (!existingTexts.add(m.expandedText)) return@mapNotNull null
+                    val display = if (m.expandedText.contains('\n')) m.displayTitle else m.expandedText
+                    FlypyCandidate(
+                        text = m.expandedText,
+                        codeHint = "📋${m.displayTitle}",
+                        displayText = display,
+                        cursorLeftOffset = m.cursorLeftOffset
+                    )
+                }
+                if (semanticCands.isEmpty()) base else listOf(base.first()) + semanticCands + base.drop(1)
+            }
+        } else {
+            base
+        }
+        return exactSnippets + dedupDynamic + baseWithSemantic + prefixSnippets
     }
 }

@@ -99,7 +99,7 @@ data class LocalModelDescriptor(
 object OfflineModelCatalog {
 
     const val CURRENT_ENGINE_VERSION: Int = 2
-    const val CURRENT_PROMPT_TEMPLATE_VERSION: Int = 2
+    const val CURRENT_PROMPT_TEMPLATE_VERSION: Int = 3
     const val IDLE_UNLOAD_TIMEOUT_SEC: Int = 180
     const val KEEP_SINGLE_MODEL_PER_SLOT: Boolean = false
 
@@ -315,8 +315,8 @@ object OfflineModelCatalog {
             id = ID_SLM_CORE_0_8B,
             slot = LocalModelSlot.SLM,
             displayName = "轻巧净写版（0.8B）",
-            subtitle = "Qwen3.5-0.8B Q5_K_M：免费端侧净写与整句补全，断网兜底选中改写与润色，6GB 机型友好",
-            sizeBytes = 575L * MB,
+            subtitle = "中英双语轻量模型：免费离线去口癖净写与整句补全，断网时兜底改写与润色",
+            sizeBytes = 602_851_168L,
             approxRamMb = 740,
             minRamMb = 0,
             isProOnly = false,
@@ -336,8 +336,8 @@ object OfflineModelCatalog {
             id = ID_SLM_PLUS_2B,
             slot = LocalModelSlot.SLM,
             displayName = "均衡三件套版（2B）",
-            subtitle = "Qwen3.5-2B Q4_K_M：主接管净写/补全/选中改写，断网兜底翻译与帮写",
-            sizeBytes = 1242L * MB,
+            subtitle = "中英双语均衡模型：本地完成去口癖净写、整句补全与选中改写，断网时兜底翻译与帮写",
+            sizeBytes = 1_302_673_248L,
             approxRamMb = 1550,
             minRamMb = 7200,
             isProOnly = true,
@@ -358,8 +358,8 @@ object OfflineModelCatalog {
             id = ID_SLM_PRO_4B,
             slot = LocalModelSlot.SLM,
             displayName = "旗舰全能版（4B）",
-            subtitle = "Qwen3.5-4B Q4_K_M：全能离线大脑，断网兜底翻译、帮写与长文润色",
-            sizeBytes = 2655L * MB,
+            subtitle = "中英双语全功能模型：断网亦可本地运行翻译、帮写、快捷问 AI 与长文润色",
+            sizeBytes = 2_783_423_520L,
             approxRamMb = 3100,
             minRamMb = 10500,
             isProOnly = true,
@@ -371,7 +371,8 @@ object OfflineModelCatalog {
             ),
             fallbackTasks = setOf(
                 AiTask.TRANSLATE,
-                AiTask.HELP_ME_WRITE
+                AiTask.HELP_ME_WRITE,
+                AiTask.ASK_AI_CARD
             ),
             promptTemplateVersion = CURRENT_PROMPT_TEMPLATE_VERSION,
             minEngineVersion = CURRENT_ENGINE_VERSION
@@ -462,6 +463,7 @@ data class OfflineModelConfigData(
     val slmSlotOn: Boolean = true,
     val selectedAsrModelId: String? = null,
     val selectedSlmModelId: String? = null,
+    val gpuAccelerationEnabled: Boolean = true,
     val schemaVersion: Int = 1
 )
 

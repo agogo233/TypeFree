@@ -434,12 +434,17 @@ class RimeDataManager(
         if (targetSchemaId == "flypy") {
             ensurePrecompiledXiaoheBinariesPresent()
         }
-        var selected = rimeBridge.selectSchema(targetSchemaId)
+        val prismOutdated = rimeBridge.isNativeLoaded &&
+            !isCompatibleRimePrismBinary(File(userDir, "build/$targetSchemaId.prism.bin"))
+        var selected = if (!prismOutdated) rimeBridge.selectSchema(targetSchemaId) else false
         if (!selected && rimeBridge.isNativeLoaded) {
             prepareEnhancedSubDictsBeforeDeploy(targetSchemaId)
             ensureDefaultCustomYaml(sharedDir, primarySchemaId = targetSchemaId)
             rimeBridge.initialize(sharedDir.absolutePath, userDir.absolutePath)
             selected = rimeBridge.deploy(targetSchemaId)
+            if (selected) {
+                syncUpgradedPrecompiledPrismBackToShared(targetSchemaId)
+            }
         }
         if (!selected) {
             ImeDiagnosticLogger.record(
@@ -512,14 +517,19 @@ class RimeDataManager(
         }
         prepareEnhancedSubDictsBeforeDeploy(cleanId)
         ensureDefaultCustomYaml(sharedDir, primarySchemaId = cleanId)
-        if (patchedPinyinSimp) {
+        val customPrismOutdated = rimeBridge.isNativeLoaded &&
+            !isCompatibleRimePrismBinary(File(userDir, "build/$cleanId.prism.bin"))
+        if (patchedPinyinSimp || customPrismOutdated) {
             rimeBridge.initialize(sharedDir.absolutePath, userDir.absolutePath)
-            rimeBridge.deploy(cleanId)
+            if (rimeBridge.deploy(cleanId)) {
+                syncUpgradedPrecompiledPrismBackToShared(cleanId)
+            }
         }
         var selectedOk = rimeBridge.selectSchema(cleanId)
         if (!selectedOk) {
             rimeBridge.initialize(sharedDir.absolutePath, userDir.absolutePath)
             rimeBridge.deploy(cleanId)
+            syncUpgradedPrecompiledPrismBackToShared(cleanId)
             selectedOk = rimeBridge.selectSchema(cleanId)
             if (!selectedOk) {
                 ImeDiagnosticLogger.record("RIME", "select_custom_err", "schema=$cleanId")
@@ -559,21 +569,68 @@ class RimeDataManager(
         runCatching { rimeBridge.syncUserData() }.getOrDefault(false)
     }
 
+    fun resolveTargetSchemaId(
+        scheme: InputScheme,
+        doublePinyinLayout: DoublePinyinLayout = DoublePinyinLayout.FLYPY
+    ): String = when {
+        scheme == InputScheme.FLYPY_TABLE && hasXiaoheSchemaInstalled() -> "flypy"
+        scheme == InputScheme.RIME_CUSTOM && hasCustomSchemaImported() -> resolveCustomSchemaId()
+        scheme == InputScheme.RIME_DOUBLE_PINYIN_FLYPY -> doublePinyinLayout.rimeSchemaId
+        scheme == InputScheme.RIME_T9_PINYIN -> "t9"
+        scheme == InputScheme.RIME_PINYIN -> "rime_ice"
+        scheme.rimeSchemaId.isNotBlank() -> scheme.rimeSchemaId
+        hasXiaoheSchemaInstalled() && BuildConfig.IS_XIAOHE_FLAVOR -> "flypy"
+        else -> "rime_ice"
+    }
+
+    private fun prepareTargetSchemaBeforeDeployLocked(targetSchema: String) {
+        ensurePrecompiledXiaoheBinariesPresent()
+        val isEnhanced = targetSchema !in DoublePinyinLayout.ALL_SCHEMA_IDS &&
+            targetSchema != "rime_ice" &&
+            targetSchema != "t9"
+        if (isEnhanced) {
+            prepareEnhancedSubDictsBeforeDeploy(targetSchema, forceInvalidateSchemaCache = false)
+        }
+        ensureDefaultCustomYaml(sharedDir, primarySchemaId = targetSchema)
+    }
+
     fun syncExternalUserDbFromPeerSync(clearExistingUserDb: Boolean): Boolean = synchronized(deployLock) {
         if (!isReady) return@synchronized false
-        val currentSchema = rimeBridge.activeSchemaId.ifBlank { activeSchemaProfile.schemaId }.ifBlank { "rime_ice" }
+        val currentSchema = activeSchemaProfile.schemaId
+            .takeIf { it.isNotBlank() && (it != "rime_ice" || rimeBridge.activeSchemaId.isBlank()) }
+            ?: rimeBridge.activeSchemaId.ifBlank { "rime_ice" }
+        ensurePrecompiledXiaoheBinariesPresent()
         if (clearExistingUserDb) {
+            prepareTargetSchemaBeforeDeployLocked(currentSchema)
             runCatching { rimeBridge.initialize(sharedDir.absolutePath, userDir.absolutePath) }
             userDir.listFiles()?.forEach { child ->
                 if (child.isDirectory && child.name.endsWith(".userdb", ignoreCase = true)) {
                     runCatching { child.deleteRecursively() }
                 }
             }
+            ensurePrecompiledXiaoheBinariesPresent()
             runCatching { rimeBridge.deploy(currentSchema) }
         }
         val ok = runCatching { rimeBridge.syncUserData() }.getOrDefault(false)
+        ensurePrecompiledXiaoheBinariesPresent()
         if (currentSchema.isNotBlank()) {
-            runCatching { rimeBridge.selectSchema(currentSchema) }
+            val prismOutdated = rimeBridge.isNativeLoaded &&
+                !isCompatibleRimePrismBinary(File(userDir, "build/$currentSchema.prism.bin"))
+            var selected = if (!prismOutdated) {
+                runCatching { rimeBridge.selectSchema(currentSchema) }.getOrDefault(false)
+            } else {
+                false
+            }
+            if (!selected && rimeBridge.isNativeLoaded) {
+                runCatching {
+                    prepareTargetSchemaBeforeDeployLocked(currentSchema)
+                    rimeBridge.initialize(sharedDir.absolutePath, userDir.absolutePath)
+                    selected = rimeBridge.deploy(currentSchema) && rimeBridge.selectSchema(currentSchema)
+                    if (selected) {
+                        syncUpgradedPrecompiledPrismBackToShared(currentSchema)
+                    }
+                }
+            }
         }
         ok
     }
@@ -1040,13 +1097,15 @@ class RimeDataManager(
     ): Long {
         targetFile.parentFile?.mkdirs()
         val tmpFile = File(targetFile.parentFile, "${targetFile.name}.tmp")
-        val candidates = resolveDownloadMirrorChain(url)
+        val isPlay = isPlayChannelBuild()
+        val useEn = isPlay && isNonChineseLocale()
+        val candidates = resolveDownloadMirrorChain(url, isPlayChannel = isPlay)
         var lastError: Throwable? = null
 
         for ((mirrorIdx, candidateUrl) in candidates.withIndex()) {
             tmpFile.delete()
             try {
-                val mirrorTag = describeMirrorTag(candidateUrl, mirrorIdx, candidates.size)
+                val mirrorTag = describeMirrorTag(candidateUrl, mirrorIdx, candidates.size, english = useEn)
                 val req = Request.Builder().url(candidateUrl).get().build()
                 client.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) {
@@ -1076,11 +1135,20 @@ class RimeDataManager(
                                     }
                                     val pct = (frac * 100).toInt()
                                     val mbDone = "%.1f".format(totalBytes / (1024.0 * 1024.0))
-                                    val detail = if (contentLen > 0L) {
-                                        val mbTotal = "%.1f".format(contentLen / (1024.0 * 1024.0))
-                                        "正在下载 $label [$mirrorTag] ($mbDone / $mbTotal MB · $pct%)…"
+                                    val detail = if (useEn) {
+                                        if (contentLen > 0L) {
+                                            val mbTotal = "%.1f".format(contentLen / (1024.0 * 1024.0))
+                                            "Downloading $label [$mirrorTag] ($mbDone / $mbTotal MB · $pct%)…"
+                                        } else {
+                                            "Downloading $label [$mirrorTag] ($mbDone MB)…"
+                                        }
                                     } else {
-                                        "正在下载 $label [$mirrorTag] ($mbDone MB)…"
+                                        if (contentLen > 0L) {
+                                            val mbTotal = "%.1f".format(contentLen / (1024.0 * 1024.0))
+                                            "正在下载 $label [$mirrorTag] ($mbDone / $mbTotal MB · $pct%)…"
+                                        } else {
+                                            "正在下载 $label [$mirrorTag] ($mbDone MB)…"
+                                        }
                                     }
                                     _deploymentState.value = RimeDeploymentState.Deploying(
                                         progress = progressStart + (progressEnd - progressStart) * frac,
@@ -1145,9 +1213,15 @@ class RimeDataManager(
                 .followRedirects(true)
                 .build()
 
+            val isPlay = isPlayChannelBuild()
+            val useEn = isPlay && isNonChineseLocale()
             _deploymentState.value = RimeDeploymentState.Deploying(
                 progress = 0.05f,
-                message = "正在连接国内加速源下载雾凇基础词库 (1/3)…",
+                message = when {
+                    useEn -> "Downloading Rime-Ice base dictionary (1/3)…"
+                    isPlay -> "正在下载雾凇基础词库 (1/3)…"
+                    else -> "正在连接国内加速源下载雾凇基础词库 (1/3)…"
+                },
                 taskId = taskId
             )
             downloadVerifiedFileSync(
@@ -1155,7 +1229,7 @@ class RimeDataManager(
                 url = RIME_ICE_BASE_DICT_URL,
                 targetFile = stagedBase,
                 expectedSha256 = RIME_ICE_BASE_DICT_SHA256,
-                label = "雾凇基础词库 base (1/3)",
+                label = if (useEn) "Rime-Ice base (1/3)" else "雾凇基础词库 base (1/3)",
                 progressStart = 0.05f,
                 progressEnd = 0.25f,
                 taskId = taskId
@@ -1166,7 +1240,7 @@ class RimeDataManager(
                 url = RIME_ICE_EXT_DICT_URL,
                 targetFile = stagedExt,
                 expectedSha256 = RIME_ICE_EXT_DICT_SHA256,
-                label = "雾凇扩展词库 ext (2/3)",
+                label = if (useEn) "Rime-Ice ext (2/3)" else "雾凇扩展词库 ext (2/3)",
                 progressStart = 0.25f,
                 progressEnd = 0.72f,
                 taskId = taskId
@@ -1177,7 +1251,7 @@ class RimeDataManager(
                 url = RIME_ICE_OTHERS_DICT_URL,
                 targetFile = stagedOthers,
                 expectedSha256 = RIME_ICE_OTHERS_DICT_SHA256,
-                label = "雾凇补充词库 others (3/3)",
+                label = if (useEn) "Rime-Ice others (3/3)" else "雾凇补充词库 others (3/3)",
                 progressStart = 0.72f,
                 progressEnd = 0.76f,
                 taskId = taskId
@@ -1427,9 +1501,15 @@ class RimeDataManager(
                 .followRedirects(true)
                 .build()
 
+            val isPlay = isPlayChannelBuild()
+            val useEn = isPlay && isNonChineseLocale()
             _deploymentState.value = RimeDeploymentState.Deploying(
                 progress = 0.05f,
-                message = "正在连接国内加速源下载 41448 通用大字集（约 0.4 MB）…",
+                message = when {
+                    useEn -> "Downloading 41448 Big Charset (~0.4 MB)…"
+                    isPlay -> "正在下载 41448 通用大字集（约 0.4 MB）…"
+                    else -> "正在连接国内加速源下载 41448 通用大字集（约 0.4 MB）…"
+                },
                 taskId = taskId
             )
             downloadVerifiedFileSync(
@@ -1437,7 +1517,7 @@ class RimeDataManager(
                 url = RIME_ICE_BIG_CHARSET_41448_URL,
                 targetFile = staged41448,
                 expectedSha256 = RIME_ICE_BIG_CHARSET_41448_SHA256,
-                label = "41448 通用大字集",
+                label = if (useEn) "41448 Big Charset" else "41448 通用大字集",
                 progressStart = 0.05f,
                 progressEnd = 0.65f,
                 taskId = taskId
@@ -1554,11 +1634,21 @@ class RimeDataManager(
                                 }
                                 val pct = (frac * 100).toInt()
                                 val mbDone = "%.1f".format(totalBytes / (1024.0 * 1024.0))
-                                val msg = if (expectedBytes > 0L) {
-                                    val mbTotal = "%.1f".format(expectedBytes / (1024.0 * 1024.0))
-                                    "正在下载语法模型 $label ($mbDone / $mbTotal MB · $pct%)…"
+                                val useEn = isPlayChannelBuild() && isNonChineseLocale()
+                                val msg = if (useEn) {
+                                    if (expectedBytes > 0L) {
+                                        val mbTotal = "%.1f".format(expectedBytes / (1024.0 * 1024.0))
+                                        "Downloading grammar model $label ($mbDone / $mbTotal MB · $pct%)…"
+                                    } else {
+                                        "Installing grammar model $label ($mbDone MB)…"
+                                    }
                                 } else {
-                                    "正在安装语法模型 $label ($mbDone MB)…"
+                                    if (expectedBytes > 0L) {
+                                        val mbTotal = "%.1f".format(expectedBytes / (1024.0 * 1024.0))
+                                        "正在下载语法模型 $label ($mbDone / $mbTotal MB · $pct%)…"
+                                    } else {
+                                        "正在安装语法模型 $label ($mbDone MB)…"
+                                    }
                                 }
                                 _deploymentState.value = RimeDeploymentState.Deploying(
                                     progress = 0.05f + 0.78f * frac,
@@ -1638,7 +1728,9 @@ class RimeDataManager(
         val cleanId = preset.id.trim().removeSuffix(".gram")
         val taskId = "gram:$cleanId"
         try {
-            val candidates = resolveDownloadMirrorChain(preset.url, preset.mirrorUrls)
+            val isPlay = isPlayChannelBuild()
+            val useEn = isPlay && isNonChineseLocale()
+            val candidates = resolveDownloadMirrorChain(preset.url, preset.mirrorUrls, isPlayChannel = isPlay)
             val client = OkHttpClient.Builder()
                 .connectTimeout(8, TimeUnit.SECONDS)
                 .readTimeout(240, TimeUnit.SECONDS)
@@ -1647,11 +1739,15 @@ class RimeDataManager(
 
             var lastErr: Throwable? = null
             for ((mirrorIdx, candidateUrl) in candidates.withIndex()) {
-                val mirrorTag = describeMirrorTag(candidateUrl, mirrorIdx, candidates.size)
+                val mirrorTag = describeMirrorTag(candidateUrl, mirrorIdx, candidates.size, english = useEn)
                 try {
                     _deploymentState.value = RimeDeploymentState.Deploying(
                         progress = 0.03f,
-                        message = "正在通过 $mirrorTag 下载 ${preset.displayName} (${preset.sizeLabel})…",
+                        message = if (useEn) {
+                            "Downloading ${preset.id} (${preset.sizeLabel}) via $mirrorTag…"
+                        } else {
+                            "正在通过 $mirrorTag 下载 ${preset.displayName} (${preset.sizeLabel})…"
+                        },
                         taskId = taskId
                     )
                     val req = Request.Builder().url(candidateUrl).get().build()
@@ -1666,7 +1762,7 @@ class RimeDataManager(
                                 modelId = preset.id,
                                 inputStream = stream,
                                 expectedBytes = expectedLen,
-                                label = "${preset.displayName} [$mirrorTag]",
+                                label = "${if (useEn) preset.id else preset.displayName} [$mirrorTag]",
                                 minExpectedBytes = preset.minExpectedBytes,
                                 requireGrammarHeader = true
                             )
@@ -1929,22 +2025,56 @@ class RimeDataManager(
                 invalidateRimeIcePrismOnly()
             }
 
-            val targetSchema = when {
-                activeScheme == InputScheme.RIME_DOUBLE_PINYIN_FLYPY -> doublePinyinLayout.rimeSchemaId
-                activeScheme == InputScheme.RIME_T9_PINYIN -> "t9"
-                activeScheme == InputScheme.RIME_PINYIN -> "rime_ice"
-                rimeBridge.activeSchemaId.isNotBlank() -> rimeBridge.activeSchemaId
-                else -> "rime_ice"
+            val targetSchema = resolveTargetSchemaId(activeScheme, doublePinyinLayout)
+            val isPinyinTarget = activeScheme == InputScheme.RIME_PINYIN ||
+                activeScheme == InputScheme.RIME_T9_PINYIN ||
+                activeScheme == InputScheme.RIME_DOUBLE_PINYIN_FLYPY
+            if (!isPinyinTarget && isSchemeHandledByEnhancedEngine(activeScheme)) {
+                ensureDefaultCustomYaml(sharedDir, primarySchemaId = targetSchema)
+                if (isReady &&
+                    rimeBridge.activeSchemaId == targetSchema &&
+                    activeSchemaProfile.schemaId == targetSchema
+                ) {
+                    val elapsed = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
+                    val ready = buildReadyState(
+                        wordCount = rimeBridge.wordCount,
+                        deployDurationMs = elapsed,
+                        activeSchemaIdOverride = targetSchema
+                    )
+                    _deploymentState.value = ready
+                    _metadataVersion.value++
+                    return@synchronized ready
+                }
+                val activated = activateEnhancedSchemeSync(activeScheme)
+                if (activated || !rimeBridge.isNativeLoaded) {
+                    val elapsed = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
+                    val ready = buildReadyState(
+                        wordCount = rimeBridge.wordCount,
+                        deployDurationMs = elapsed,
+                        activeSchemaIdOverride = targetSchema
+                    )
+                    _deploymentState.value = ready
+                    _metadataVersion.value++
+                    return@synchronized ready
+                }
             }
-            ensureDefaultCustomYaml(sharedDir, primarySchemaId = targetSchema)
+            prepareTargetSchemaBeforeDeployLocked(targetSchema)
             rimeBridge.initialize(sharedDir.absolutePath, userDir.absolutePath)
-            rimeBridge.deploy(targetSchema)
-            rimeBridge.selectSchema(targetSchema)
+            val deployed = rimeBridge.deploy(targetSchema)
+            if (deployed) {
+                syncUpgradedPrecompiledPrismBackToShared(targetSchema)
+            }
+            val selected = rimeBridge.selectSchema(targetSchema)
+            refreshEnhancedMetadataFromDir(sharedDir, targetSchema)
+            if ((!deployed && !selected) && rimeBridge.isNativeLoaded) {
+                throw IllegalStateException("librime 部署未完成 ($targetSchema)")
+            }
 
             val elapsed = (System.currentTimeMillis() - t0).coerceAtLeast(1L)
             val ready = buildReadyState(
                 wordCount = rimeBridge.wordCount,
-                deployDurationMs = elapsed
+                deployDurationMs = elapsed,
+                activeSchemaIdOverride = targetSchema
             )
             _deploymentState.value = ready
             _metadataVersion.value++
@@ -2108,8 +2238,12 @@ class RimeDataManager(
         }
         val sharedTable = File(sharedDir, "build/flypy.table.bin")
         val userTable = File(userDir, "build/flypy.table.bin")
+        val sharedPrism = File(sharedDir, "build/flypy.prism.bin")
+        val userPrism = File(userDir, "build/flypy.prism.bin")
         if (sharedTable.isFile && sharedTable.length() > 0L) {
-            if (!userTable.isFile || userTable.length() != sharedTable.length()) {
+            val tableNeedsSync = !userTable.isFile || userTable.length() != sharedTable.length()
+            val prismNeedsSync = isCompatibleRimePrismBinary(sharedPrism) && !isCompatibleRimePrismBinary(userPrism)
+            if (tableNeedsSync || prismNeedsSync) {
                 syncPrecompiledBinariesToUserBuild(File(sharedDir, "build"))
             }
         }
@@ -2219,7 +2353,9 @@ class RimeDataManager(
                 rimeBridge.initialize(sharedDir.absolutePath, userDir.absolutePath)
                 if (rimeBridge.isNativeLoaded) {
                     // Preserves official primary table.bin (`reuse existing table`) while upgrading prism v3 -> v5 & compiling schema YAML
-                    rimeBridge.deploy(result.schemaId)
+                    if (rimeBridge.deploy(result.schemaId)) {
+                        syncUpgradedPrecompiledPrismBackToShared(result.schemaId)
+                    }
                 } else {
                     rimeBridge.selectSchema(result.schemaId)
                 }
@@ -2332,6 +2468,7 @@ class RimeDataManager(
             if (appContext != null) {
                 runCatching { com.typefree.ime.TypeFreeApp.instance.userDirectCommandRegistry.loadFromDisk() }
             }
+            refreshExternalFileSignatures()
             _metadataVersion.value++
         }
         return report
@@ -2340,7 +2477,323 @@ class RimeDataManager(
     fun clearContextTriggerRulesSync(schemaId: String = activeSchemaProfile.schemaId) {
         val targetId = schemaId.ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
         ContextTriggerDictManager(sharedDir, targetId).clearAll()
+        refreshExternalFileSignatures()
         _metadataVersion.value++
+    }
+
+    fun updateContextTriggerRuleSync(
+        schemaId: String = activeSchemaProfile.schemaId,
+        orderIndex: Int,
+        expectedRawLine: String?,
+        newRawLine: String
+    ) {
+        val targetId = schemaId.ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+        ContextTriggerDictManager(sharedDir, targetId).updateRule(
+            orderIndex = orderIndex,
+            expectedRawLine = expectedRawLine,
+            newRawLine = newRawLine
+        )
+        refreshExternalFileSignatures()
+        _metadataVersion.value++
+    }
+
+    fun removeContextTriggerRuleSync(
+        schemaId: String = activeSchemaProfile.schemaId,
+        orderIndex: Int,
+        expectedRawLine: String?
+    ): Boolean {
+        val targetId = schemaId.ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+        val removed = ContextTriggerDictManager(sharedDir, targetId).removeRule(
+            orderIndex = orderIndex,
+            expectedRawLine = expectedRawLine
+        )
+        if (removed) {
+            refreshExternalFileSignatures()
+            _metadataVersion.value++
+        }
+        return removed
+    }
+
+    fun exportContextTriggerSourceSync(schemaId: String = activeSchemaProfile.schemaId): String {
+        val targetId = schemaId.ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+        return ContextTriggerDictManager(sharedDir, targetId).exportSourceText()
+    }
+
+    fun saveContextTriggerSourceSync(
+        schemaId: String = activeSchemaProfile.schemaId,
+        rawText: String
+    ): com.typefree.core.ime.enhancer.ContextTriggerTextSaveResult {
+        val targetId = schemaId.ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+        val res = ContextTriggerDictManager(sharedDir, targetId).saveSourceTextStrict(rawText)
+        if (res.ok) {
+            refreshExternalFileSignatures()
+            _metadataVersion.value++
+        }
+        return res
+    }
+
+    private val externalSigLock = Any()
+    private val trackedExternalFileSigs = HashMap<String, String>()
+    @Volatile
+    private var externalSigsInitialized: Boolean = false
+
+    private fun collectTrackedPlainLexiconFiles(): List<File> {
+        val out = ArrayList<File>(16)
+        if (sharedDir.isDirectory) {
+            sharedDir.listFiles().orEmpty().forEach { f ->
+                if (!f.isFile) return@forEach
+                val n = f.name
+                if (n.endsWith("_top.txt") || n.endsWith("_user.txt") || n.endsWith(".context_triggers.txt")) {
+                    out.add(f)
+                }
+            }
+            File(sharedDir, "ext").listFiles().orEmpty().forEach { f ->
+                if (f.isFile && f.name.endsWith(".dict.yaml", ignoreCase = true)) out.add(f)
+            }
+            File(sharedDir, "cn_dicts").listFiles().orEmpty().forEach { f ->
+                if (f.isFile && f.name.startsWith("user_") && f.name.endsWith(".dict.yaml", ignoreCase = true)) out.add(f)
+            }
+        }
+        return out
+    }
+
+    fun refreshExternalFileSignatures() {
+        synchronized(externalSigLock) {
+            trackedExternalFileSigs.clear()
+            for (f in collectTrackedPlainLexiconFiles()) {
+                trackedExternalFileSigs[f.absolutePath] = "${f.lastModified()}:${f.length()}"
+            }
+            externalSigsInitialized = true
+        }
+    }
+
+    /**
+     * Checks whether any plain-text lexicon file in `files/rime/shared` was edited externally
+     * (e.g. via `TypeFreeLexiconDocumentsProvider` in MT Manager / Files app) and hot-reloads
+     * changed files automatically on `onStartInput`.
+     */
+    fun checkAndReloadExternalLexiconChangesSync(
+        currentScheme: InputScheme = InputScheme.RIME_PINYIN,
+        doublePinyinLayout: DoublePinyinLayout = DoublePinyinLayout.FLYPY
+    ): Boolean {
+        val changedFiles = ArrayList<File>()
+        synchronized(externalSigLock) {
+            if (!externalSigsInitialized) {
+                refreshExternalFileSignatures()
+                return false
+            }
+            val currentFiles = collectTrackedPlainLexiconFiles()
+            val seenPaths = HashSet<String>(currentFiles.size)
+            for (f in currentFiles) {
+                val p = f.absolutePath
+                seenPaths.add(p)
+                val sig = "${f.lastModified()}:${f.length()}"
+                if (trackedExternalFileSigs[p] != sig) {
+                    changedFiles.add(f)
+                }
+            }
+            val deleted = trackedExternalFileSigs.keys.filter { it !in seenPaths }
+            for (d in deleted) {
+                changedFiles.add(File(d))
+            }
+        }
+        if (changedFiles.isEmpty()) return false
+
+        var needPinyinRedeploy = false
+        var needCodetableRedeploy = false
+        var anyMemoryReload = false
+        val activeId = activeSchemaProfile.schemaId.ifBlank { "flypy" }
+
+        for (file in changedFiles) {
+            val n = file.name
+            when {
+                n.endsWith(".context_triggers.txt") -> {
+                    val schema = n.removeSuffix(".context_triggers.txt")
+                    val (reloaded, _) = ContextTriggerDictManager(sharedDir, schema).reloadIfModifiedExternally(force = true)
+                    if (reloaded) anyMemoryReload = true
+                }
+                n.endsWith("_top.txt") || n.endsWith("_user.txt") -> {
+                    if (file.isFile) {
+                        runCatching {
+                            val bytes = file.readBytes()
+                            val utf8 = ContextTriggerDictManager.decodeTextAutoCharset(bytes)
+                                .removePrefix("\uFEFF")
+                                .replace("\r\n", "\n")
+                                .toByteArray(Charsets.UTF_8)
+                            if (!bytes.contentEquals(utf8)) file.writeBytes(utf8)
+                        }
+                    }
+                    anyMemoryReload = true
+                    if (!n.startsWith("en_personal")) needCodetableRedeploy = true
+                }
+                file.parentFile?.name == "ext" && n.endsWith(".dict.yaml", ignoreCase = true) -> {
+                    val stem = n.removeSuffix(".dict.yaml")
+                    if (!file.isFile || SubDictToggleManager.validateAndNormalizeExternalDictFile(file, "ext/$stem", isPinyin = false).first) {
+                        if (file.isFile) {
+                            getSubDictToggleManager().syncExtDictStableDbAfterEdit("ext/$stem")
+                        }
+                        anyMemoryReload = true
+                        needCodetableRedeploy = true
+                    }
+                }
+                file.parentFile?.name == "cn_dicts" && n.startsWith("user_") && n.endsWith(".dict.yaml", ignoreCase = true) -> {
+                    val stem = n.removePrefix("user_").removeSuffix(".dict.yaml")
+                    if (!file.isFile || SubDictToggleManager.validateAndNormalizeExternalDictFile(file, "cn_dicts/user_$stem", isPinyin = true).first) {
+                        needPinyinRedeploy = true
+                    }
+                }
+            }
+        }
+
+        refreshExternalFileSignatures()
+        if (anyMemoryReload) {
+            _metadataVersion.value++
+        }
+        if (needPinyinRedeploy) {
+            synchronized(deployLock) {
+                syncRimeIceDictYaml()
+                invalidateCompiledTableFiles()
+                if (isReady) {
+                    runCatching { deployDefaultSync(currentScheme, doublePinyinLayout) }
+                }
+                _metadataVersion.value++
+            }
+        } else if (needCodetableRedeploy && isReady) {
+            runCatching {
+                SubDictToggleManager(sharedDir, userDir).syncPreparedFilesForSchema(activeId)
+                reloadActiveEnhancedSchemaSync(activeId)
+            }
+        }
+        return anyMemoryReload || needPinyinRedeploy || needCodetableRedeploy
+    }
+
+    private fun resolveEditableCustomDictFile(isPinyin: Boolean, dictIdOrStem: String): File? {
+        return if (isPinyin) {
+            val cleanStem = dictIdOrStem.trim().removePrefix("user_").removeSuffix(".dict.yaml")
+            if (cleanStem.isEmpty() || cleanStem.contains('/') || cleanStem.contains('\\') || cleanStem.contains("..")) return null
+            File(sharedDir, "cn_dicts/user_$cleanStem.dict.yaml").takeIf { it.isFile }
+        } else {
+            getSubDictToggleManager().resolveEditableExtDictFile(dictIdOrStem)
+        }
+    }
+
+    fun readCustomDictEditableSourceSync(
+        isPinyin: Boolean,
+        dictIdOrStem: String
+    ): SubDictToggleManager.EditableDictSourcePayload {
+        val file = resolveEditableCustomDictFile(isPinyin, dictIdOrStem)
+            ?: return SubDictToggleManager.EditableDictSourcePayload(
+                ok = false,
+                content = "",
+                lineCount = 0,
+                message = "未找到可编辑的自定义词库文件"
+            )
+        return SubDictToggleManager.readEditableDictSource(file)
+    }
+
+    fun updateCustomDictEntrySync(
+        isPinyin: Boolean,
+        schemaId: String,
+        dictIdOrStem: String,
+        lineIndex: Int,
+        expectedWord: String,
+        newWord: String,
+        newCode: String,
+        newWeight: String?,
+        currentScheme: InputScheme = InputScheme.RIME_PINYIN,
+        doublePinyinLayout: DoublePinyinLayout = DoublePinyinLayout.FLYPY
+    ): Boolean {
+        val file = resolveEditableCustomDictFile(isPinyin, dictIdOrStem) ?: return false
+        val ok = SubDictToggleManager.updateDictFileEntry(
+            file = file,
+            lineIndex = lineIndex,
+            expectedWord = expectedWord,
+            newWord = newWord,
+            newCode = newCode,
+            newWeight = newWeight,
+            isPinyin = isPinyin
+        )
+        if (!ok) return false
+        applyCustomDictPostEditSync(isPinyin, schemaId, dictIdOrStem, currentScheme, doublePinyinLayout)
+        return true
+    }
+
+    fun removeCustomDictEntrySync(
+        isPinyin: Boolean,
+        schemaId: String,
+        dictIdOrStem: String,
+        lineIndex: Int,
+        expectedWord: String,
+        currentScheme: InputScheme = InputScheme.RIME_PINYIN,
+        doublePinyinLayout: DoublePinyinLayout = DoublePinyinLayout.FLYPY
+    ): Boolean {
+        val file = resolveEditableCustomDictFile(isPinyin, dictIdOrStem) ?: return false
+        val ok = SubDictToggleManager.removeDictFileEntry(
+            file = file,
+            lineIndex = lineIndex,
+            expectedWord = expectedWord
+        )
+        if (!ok) return false
+        applyCustomDictPostEditSync(isPinyin, schemaId, dictIdOrStem, currentScheme, doublePinyinLayout)
+        return true
+    }
+
+    fun saveCustomDictEditableSourceSync(
+        isPinyin: Boolean,
+        schemaId: String,
+        dictIdOrStem: String,
+        rawText: String,
+        currentScheme: InputScheme = InputScheme.RIME_PINYIN,
+        doublePinyinLayout: DoublePinyinLayout = DoublePinyinLayout.FLYPY
+    ): Pair<Boolean, String> {
+        val file = resolveEditableCustomDictFile(isPinyin, dictIdOrStem)
+            ?: return false to "未找到可编辑的自定义词库文件"
+        val defaultName = if (isPinyin) {
+            val cleanStem = dictIdOrStem.trim().removePrefix("user_").removeSuffix(".dict.yaml")
+            "cn_dicts/user_$cleanStem"
+        } else {
+            val cleanStem = dictIdOrStem.trim().removePrefix("ext/").removeSuffix(".dict.yaml")
+            "ext/$cleanStem"
+        }
+        val (ok, msg) = SubDictToggleManager.saveEditableDictSourceStrict(
+            file = file,
+            rawText = rawText,
+            defaultDictName = defaultName,
+            isPinyin = isPinyin
+        )
+        if (ok) {
+            applyCustomDictPostEditSync(isPinyin, schemaId, dictIdOrStem, currentScheme, doublePinyinLayout)
+        }
+        return ok to msg
+    }
+
+    private fun applyCustomDictPostEditSync(
+        isPinyin: Boolean,
+        schemaId: String,
+        dictIdOrStem: String,
+        currentScheme: InputScheme,
+        doublePinyinLayout: DoublePinyinLayout
+    ) {
+        if (isPinyin) {
+            synchronized(deployLock) {
+                syncRimeIceDictYaml()
+                invalidateCompiledTableFiles()
+                refreshExternalFileSignatures()
+                if (isReady) {
+                    runCatching { deployDefaultSync(currentScheme, doublePinyinLayout) }
+                }
+                _metadataVersion.value++
+            }
+        } else {
+            val targetId = schemaId.ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+            val extName = if (dictIdOrStem.trim().startsWith("ext/")) dictIdOrStem.trim() else "ext/${dictIdOrStem.trim()}"
+            getSubDictToggleManager().syncExtDictStableDbAfterEdit(extName)
+            refreshExternalFileSignatures()
+            _metadataVersion.value++
+            if (isReady && (rimeBridge.activeSchemaId == targetId || activeSchemaProfile.schemaId == targetId)) {
+                runCatching { reloadActiveEnhancedSchemaSync(targetId) }
+            }
+        }
     }
 
     /**
@@ -2393,6 +2846,367 @@ class RimeDataManager(
             schemaDir = sharedDir,
             schemaId = targetId
         )
+    }
+
+    fun removePersonalEnglishWord(word: String): Boolean {
+        val clean = word.trim()
+        if (clean.isEmpty()) return false
+        val enStore = com.typefree.core.ime.enhancer.UserEnglishLexiconStore(
+            sharedDir = sharedDir
+        )
+        val removed = enStore.removeAndTombstoneWord(clean)
+        if (removed) {
+            _metadataVersion.value++
+        }
+        return removed
+    }
+
+    private fun buildUserEnglishStoreForAdmin(): com.typefree.core.ime.enhancer.UserEnglishLexiconStore {
+        return com.typefree.core.ime.enhancer.UserEnglishLexiconStore(
+            sharedDir = sharedDir
+        )
+    }
+
+    private fun buildPersistentLearnerForAdmin(
+        schemaId: String
+    ): com.typefree.core.ime.enhancer.PersistentCodetablePhraseLearner {
+        val targetId = schemaId.trim().ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+        return com.typefree.core.ime.enhancer.PersistentCodetablePhraseLearner(
+            schemaDir = sharedDir,
+            schemaId = targetId
+        )
+    }
+
+    /**
+     * Applies hot-reload for personal lexicon edits (`_top.txt`, `_user.txt`, `*.temp_phrases.tsv`,
+     * `en_personal_user.txt`, `en_personal.staging.tsv`) without requiring manual redeploy taps.
+     */
+    fun applyPersonalLexiconHotReloadSync(schemaId: String = activeSchemaProfile.schemaId) {
+        val targetId = schemaId.trim().ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+        refreshExternalFileSignatures()
+        if (targetId == "en_personal") {
+            _metadataVersion.value++
+            return
+        }
+        runCatching {
+            SubDictToggleManager(sharedDir, userDir).syncPreparedFilesForSchema(targetId)
+        }
+        runCatching {
+            File(sharedDir, "$targetId.brief.idx").delete()
+        }
+        // Increment immediately so active CodetableEnhancedInputEngine reloads runtimeUserWordsByCode & temp pool in <2ms
+        _metadataVersion.value++
+        val activeNativeId = rimeBridge.activeSchemaId.ifBlank { activeSchemaProfile.schemaId }
+        if (rimeBridge.isNativeLoaded && isReady && activeNativeId == targetId) {
+            runCatching {
+                reloadActiveEnhancedSchemaSync(targetId)
+            }
+        }
+    }
+
+    fun addPersonalPhraseSync(
+        schemaId: String,
+        word: String,
+        code: String,
+        isTopPinned: Boolean,
+        fallbackReverseMap: Map<String, List<String>> = emptyMap()
+    ): String {
+        val targetId = schemaId.trim().ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+        val cleanWord = word.trim()
+        require(cleanWord.isNotEmpty()) { "词条不能为空" }
+        if (targetId == "en_personal") {
+            require(com.typefree.core.ime.enhancer.UserEnglishLexiconStore.isValidAsciiAlphaWord(cleanWord)) {
+                "个人英文词条需为 3~24 位纯英文字母"
+            }
+            buildUserEnglishStoreForAdmin().upsertPromotedWord(cleanWord)
+            applyPersonalLexiconHotReloadSync("en_personal")
+            return cleanWord.lowercase(java.util.Locale.ROOT)
+        }
+        val resolvedCode = code.trim().lowercase(java.util.Locale.ROOT).ifEmpty {
+            derivePhraseCodeForSchema(targetId, cleanWord, fallbackReverseMap).orEmpty()
+        }
+        require(resolvedCode.isNotEmpty()) { "请输入或推导有效编码" }
+        getUserPhraseEditor(targetId).addPhrase(cleanWord, resolvedCode, isTopPinned)
+        runCatching { getShadowDictManager(targetId).unblockWord(cleanWord) }
+        applyPersonalLexiconHotReloadSync(targetId)
+        return resolvedCode
+    }
+
+    fun updatePersonalPhraseSync(
+        schemaId: String,
+        oldWord: String,
+        oldCode: String,
+        oldIsTopPinned: Boolean,
+        newWord: String,
+        newCode: String,
+        newIsTopPinned: Boolean,
+        fallbackReverseMap: Map<String, List<String>> = emptyMap()
+    ): String {
+        val targetId = schemaId.trim().ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+        val cleanNewWord = newWord.trim()
+        require(cleanNewWord.isNotEmpty()) { "词条不能为空" }
+        if (targetId == "en_personal") {
+            require(com.typefree.core.ime.enhancer.UserEnglishLexiconStore.isValidAsciiAlphaWord(cleanNewWord)) {
+                "个人英文词条需为 3~24 位纯英文字母"
+            }
+            val ok = buildUserEnglishStoreForAdmin().updatePromotedWord(oldWord.trim(), cleanNewWord)
+            require(ok) { "未找到原英文词条：${oldWord.trim()}" }
+            applyPersonalLexiconHotReloadSync("en_personal")
+            return cleanNewWord.lowercase(java.util.Locale.ROOT)
+        }
+        val resolvedCode = newCode.trim().lowercase(java.util.Locale.ROOT).ifEmpty {
+            derivePhraseCodeForSchema(targetId, cleanNewWord, fallbackReverseMap).orEmpty()
+        }
+        require(resolvedCode.isNotEmpty()) { "请输入或推导有效编码" }
+        val ok = getUserPhraseEditor(targetId).updatePhrase(
+            oldWord = oldWord.trim(),
+            oldCode = oldCode.trim(),
+            oldIsTopPinned = oldIsTopPinned,
+            newWord = cleanNewWord,
+            newCode = resolvedCode,
+            newIsTopPinned = newIsTopPinned
+        )
+        require(ok) { "未找到原词条：${oldWord.trim()}" }
+        runCatching { getShadowDictManager(targetId).unblockWord(cleanNewWord) }
+        applyPersonalLexiconHotReloadSync(targetId)
+        return resolvedCode
+    }
+
+    fun removePersonalPhraseSync(
+        schemaId: String,
+        word: String,
+        code: String,
+        isTopPinned: Boolean
+    ): Boolean {
+        val targetId = schemaId.trim().ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+        val r1 = if (targetId == "en_personal") removePersonalEnglishWord(word) else false
+        val r2 = getUserPhraseEditor(targetId).removePhrase(word, code, isTopPinned)
+        val removed = r1 || r2
+        if (removed) {
+            applyPersonalLexiconHotReloadSync(targetId)
+        }
+        return removed
+    }
+
+    fun listTempStagingPhrasesSync(
+        schemaId: String
+    ): List<com.typefree.core.ime.enhancer.PersistentCodetablePhraseLearner.TempPhraseSnapshot> {
+        val targetId = schemaId.trim().ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+        return if (targetId == "en_personal") {
+            buildUserEnglishStoreForAdmin().listStagingWords().map { s ->
+                com.typefree.core.ime.enhancer.PersistentCodetablePhraseLearner.TempPhraseSnapshot(
+                    word = s.word,
+                    code = s.lowerKey,
+                    count = s.count,
+                    targetCount = s.targetCount,
+                    updatedAtMs = s.updatedAtMs
+                )
+            }
+        } else {
+            buildPersistentLearnerForAdmin(targetId).listTempPhrases()
+        }
+    }
+
+    fun promoteTempStagingPhraseSync(
+        schemaId: String,
+        word: String,
+        code: String,
+        isTopPinned: Boolean = false
+    ): Boolean {
+        val targetId = schemaId.trim().ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+        val ok = if (targetId == "en_personal") {
+            buildUserEnglishStoreForAdmin().promoteStagingWordNow(word) != null
+        } else {
+            val promoted = buildPersistentLearnerForAdmin(targetId).promoteTempPhraseNow(word, code, isTopPinned)
+            if (promoted) {
+                runCatching { getShadowDictManager(targetId).unblockWord(word.trim()) }
+            }
+            promoted
+        }
+        if (ok) {
+            applyPersonalLexiconHotReloadSync(targetId)
+        }
+        return ok
+    }
+
+    fun removeTempStagingPhraseSync(
+        schemaId: String,
+        word: String,
+        code: String
+    ): Boolean {
+        val targetId = schemaId.trim().ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+        val ok = if (targetId == "en_personal") {
+            removePersonalEnglishWord(word)
+        } else {
+            buildPersistentLearnerForAdmin(targetId).removeOrDismissPhrase(word, code.ifBlank { null })
+        }
+        if (ok) {
+            applyPersonalLexiconHotReloadSync(targetId)
+        }
+        return ok
+    }
+
+    fun exportPersonalPhrasesTsvSync(schemaId: String): String {
+        val targetId = schemaId.trim().ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+        return if (targetId == "en_personal") {
+            buildUserEnglishStoreForAdmin().exportPromotedWordsTsv()
+        } else {
+            getUserPhraseEditor(targetId).exportPhrasesTsv()
+        }
+    }
+
+    fun importPersonalPhrasesTsvSync(
+        schemaId: String,
+        rawText: String,
+        defaultIsTopPinned: Boolean,
+        fallbackReverseMap: Map<String, List<String>> = emptyMap()
+    ): CustomUserPhraseFileEditor.BatchImportResult {
+        val targetId = schemaId.trim().ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+        val res = if (targetId == "en_personal") {
+            val enRes = buildUserEnglishStoreForAdmin().importPromotedWordsTsv(rawText)
+            CustomUserPhraseFileEditor.BatchImportResult(
+                addedTopCount = 0,
+                addedUserCount = enRes.addedCount,
+                skippedDuplicateCount = enRes.skippedDuplicateCount,
+                invalidLineCount = enRes.invalidLineCount
+            )
+        } else {
+            getUserPhraseEditor(targetId).importPhrasesTsv(
+                rawText = rawText,
+                defaultIsTopPinned = defaultIsTopPinned,
+                codeDeriver = { rawWord -> derivePhraseCodeForSchema(targetId, rawWord, fallbackReverseMap) }
+            )
+        }
+        if (res.totalAdded > 0) {
+            applyPersonalLexiconHotReloadSync(targetId)
+        }
+        return res
+    }
+
+    fun derivePhraseCodeForSchema(
+        schemaId: String,
+        word: String,
+        fallbackReverseMap: Map<String, List<String>> = emptyMap()
+    ): String? {
+        val cleanWord = word.trim()
+        if (cleanWord.isEmpty()) return null
+        val targetId = schemaId.trim().ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+        if (targetId == "en_personal") {
+            return if (com.typefree.core.ime.enhancer.UserEnglishLexiconStore.isValidAsciiAlphaWord(cleanWord)) {
+                cleanWord.lowercase(java.util.Locale.ROOT)
+            } else {
+                null
+            }
+        }
+        if (targetId == "rime_ice") {
+            val charFile = File(sharedDir, "cn_dicts/8105.dict.yaml")
+            val needed = HashSet<String>(cleanWord.length)
+            var offset = 0
+            var charCount = 0
+            while (offset < cleanWord.length) {
+                val cp = cleanWord.codePointAt(offset)
+                needed.add(cleanWord.substring(offset, offset + Character.charCount(cp)))
+                charCount++
+                offset += Character.charCount(cp)
+            }
+            if (charCount < 2) return null
+            val found = HashMap<String, String>(needed.size)
+            if (charFile.isFile) {
+                runCatching {
+                    charFile.forEachLine(Charsets.UTF_8) { raw ->
+                        if (found.size == needed.size) return@forEachLine
+                        val trimmed = raw.trim()
+                        if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed == "---" || trimmed == "...") return@forEachLine
+                        val parts = raw.split('\t')
+                        if (parts.size < 2) return@forEachLine
+                        val ch = parts[0].trim()
+                        if (ch in needed && !found.containsKey(ch)) {
+                            val py = parts[1].trim().lowercase(java.util.Locale.ROOT).filter { it in 'a'..'z' }
+                            if (py.isNotEmpty()) found[ch] = py
+                        }
+                    }
+                }
+            }
+            if (found.size < needed.size) return null
+            val sb = StringBuilder(cleanWord.length * 4)
+            var cur = 0
+            while (cur < cleanWord.length) {
+                val cp = cleanWord.codePointAt(cur)
+                val ch = cleanWord.substring(cur, cur + Character.charCount(cp))
+                sb.append(found[ch] ?: return null)
+                cur += Character.charCount(cp)
+            }
+            return sb.toString()
+        }
+        val meta = com.typefree.core.ime.enhancer.RimeDictTableParser.loadSchemaDictMetadataFromDir(sharedDir, targetId)
+        val reverseMap = when {
+            targetId == activeSchemaProfile.schemaId && activeReverseLookupMap.isNotEmpty() -> activeReverseLookupMap
+            meta != null && meta.reverseLookupMap.isNotEmpty() -> meta.reverseLookupMap
+            else -> fallbackReverseMap
+        }
+        val secondaryReverseMap = when {
+            meta != null && meta.reverseLookupMap.isNotEmpty() && reverseMap !== meta.reverseLookupMap -> meta.reverseLookupMap
+            else -> fallbackReverseMap
+        }
+        if (reverseMap.isEmpty() && secondaryReverseMap.isEmpty() && meta?.stemByChar.isNullOrEmpty()) return null
+        return com.typefree.core.ime.enhancer.CodetableCodeDeriver.derivePhraseCode(
+            phrase = cleanWord,
+            reverseLookupMap = reverseMap,
+            stemByChar = meta?.stemByChar.orEmpty(),
+            encoderRules = meta?.encoderRules.orEmpty(),
+            excludeCodePrefixes = meta?.excludeCodePrefixes.orEmpty(),
+            fallbackReverseLookupMap = secondaryReverseMap
+        )
+    }
+
+    /**
+     * Fast in-memory check consulting loaded Rime / codetable vocabulary for Auto-Learn v3.5 word boundary segmentation.
+     */
+    fun containsKnownRimeWord(word: String): Boolean {
+        val clean = word.trim()
+        if (clean.length < 2) return false
+        if (activeReverseLookupMap.containsKey(clean)) return true
+        if (cachedOpenWordFrequencyMap?.containsKey(clean) == true) return true
+        return false
+    }
+
+    /**
+     * Writes a voice Auto-Learn v3.5 promoted proper noun back into the user's non-pinned
+     * dynamic keyboard lexicon (`<schemaId>_user.txt` for CJK, `en_personal_user.txt` for ASCII identifiers)
+     * without ever modifying `_top.txt` pinned brief slots or triggering a blocking Rime redeploy.
+     */
+    fun syncVoicePromotedWordToUserDictSync(
+        word: String,
+        schemaId: String = activeSchemaProfile.schemaId
+    ): Boolean {
+        val cleanWord = word.trim()
+        if (cleanWord.isEmpty()) return false
+        if (com.typefree.ime.privacy.LocalPiiRedactor.redactText(cleanWord).hasHighRiskCredentials) return false
+
+        if (com.typefree.core.ime.enhancer.UserEnglishLexiconStore.isValidAsciiAlphaWord(cleanWord)) {
+            val saved = buildUserEnglishStoreForAdmin().upsertPromotedWord(cleanWord)
+            if (saved) {
+                applyPersonalLexiconHotReloadSync("en_personal")
+            }
+            return saved
+        }
+
+        val cpCount = cleanWord.codePointCount(0, cleanWord.length)
+        val allCjk = cleanWord.codePoints().allMatch { Character.UnicodeScript.of(it) == Character.UnicodeScript.HAN }
+        if (!allCjk || cpCount !in 2..10) return false
+
+        val targetId = schemaId.trim().ifBlank { activeSchemaProfile.schemaId }.ifBlank { "flypy" }
+        val derivedCode = derivePhraseCodeForSchema(targetId, cleanWord)?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
+        if (derivedCode.isEmpty()) return false
+
+        val editor = getUserPhraseEditor(targetId)
+        val alreadyExists = editor.listPhrases(isTopPinned = true).any { it.word == cleanWord } ||
+            editor.listPhrases(isTopPinned = false).any { it.word == cleanWord }
+        if (alreadyExists) return false
+
+        editor.addPhrase(word = cleanWord, code = derivedCode, isTopPinned = false)
+        applyPersonalLexiconHotReloadSync(targetId)
+        return true
     }
 
     fun getCodetableAutoEncoder(schemaId: String = activeSchemaProfile.schemaId): CodetableAutoEncoder {
@@ -2675,12 +3489,14 @@ class RimeDataManager(
                 SchemaProfile.defaultSentencePinyin(schemaId = schemaId)
             }
         }
+        val dictFresh = !dictFile.exists() || briefSnap.lastModified() >= dictFile.lastModified()
+        val topFresh = !topFile.exists() || briefSnap.lastModified() >= topFile.lastModified()
+        val userFresh = !userFile.exists() || briefSnap.lastModified() >= userFile.lastModified()
         val canReuseBriefSnapshot = briefSnap.exists() &&
             isBriefSnapshotCurrentVersion(briefSnap) &&
-            (!dictFile.exists() || (
-                (!topFile.exists() || briefSnap.lastModified() >= topFile.lastModified()) &&
-                    (!userFile.exists() || briefSnap.lastModified() >= userFile.lastModified())
-                ))
+            dictFresh &&
+            topFresh &&
+            userFresh
         activeBriefIndex = if (activeSchemaProfile.reverseSplitEnabled) {
             runCatching {
                 when {
@@ -2744,7 +3560,12 @@ class RimeDataManager(
 
     private fun refreshReverseLookupFromDir(dir: File, reverseDictName: String?) {
         val merged = LinkedHashMap<String, MutableList<String>>()
-        if (!reverseDictName.isNullOrBlank()) {
+        val lowerRev = reverseDictName?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
+        val isPhoneticOrStrokeReverse = lowerRev.startsWith("pinyin") ||
+            lowerRev.startsWith("luna_pinyin") ||
+            lowerRev.startsWith("rime_ice") ||
+            lowerRev.startsWith("stroke")
+        if (!reverseDictName.isNullOrBlank() && !isPhoneticOrStrokeReverse) {
             val dzFile = File(dir, "$reverseDictName.dict.yaml")
             if (dzFile.exists()) {
                 runCatching {
@@ -2770,14 +3591,14 @@ class RimeDataManager(
                 }
             }
         }
-        if (merged.isEmpty() && activeSchemaProfile.schemaId == "flypy") {
-            val mainFlypyDict = File(dir, "flypy.dict.yaml")
-            if (mainFlypyDict.isFile) {
-                runCatching {
-                    val fallbackMap = DirectCommandEngine.loadReverseLookupFromDictLines(
-                        mainFlypyDict.readLines(Charsets.UTF_8).asSequence()
-                    )
-                    for ((word, codes) in fallbackMap) {
+        val currentId = activeSchemaProfile.schemaId
+        if (merged.isEmpty() &&
+            currentId.isNotBlank() &&
+            activeSchemaProfile.archetype != com.typefree.core.ime.profile.SchemaArchetype.SENTENCE_PINYIN
+        ) {
+            com.typefree.core.ime.enhancer.RimeDictTableParser.loadSchemaDictMetadataFromDir(dir, currentId)?.let { parsed ->
+                for ((word, codes) in parsed.reverseLookupMap) {
+                    if (currentId == "flypy") {
                         if (com.typefree.core.ime.enhancer.Utf8Safety.isSingleCharacter(word)) {
                             val valid4 = codes.filter { it.length == 4 && it.all { c -> c in 'a'..'z' } }
                             if (valid4.isNotEmpty()) {
@@ -2785,11 +3606,16 @@ class RimeDataManager(
                                 for (c in valid4) if (c !in list) list.add(c)
                             }
                         }
+                    } else {
+                        val list = merged.getOrPut(word) { ArrayList(codes.size) }
+                        for (c in codes) if (c !in list) list.add(c)
                     }
                 }
             }
+        }
+        if (merged.isEmpty() && currentId == "flypy") {
             val ctx = appContext
-            if (merged.isEmpty() && ctx != null) {
+            if (ctx != null) {
                 runCatching {
                     ctx.assets.open("flypy_dz.tsv").bufferedReader(Charsets.UTF_8).useLines { seq ->
                         val assetMap = DirectCommandEngine.loadReverseLookupFromDictLines(seq)
@@ -3117,8 +3943,47 @@ class RimeDataManager(
         sourceBuildDir.listFiles().orEmpty()
             .filter { it.isFile && it.name.endsWith(".bin") }
             .forEach { src ->
-                runCatching { src.copyTo(File(userBuildDir, src.name), overwrite = true) }
+                val dst = File(userBuildDir, src.name)
+                if (src.name.endsWith(".prism.bin") &&
+                    isCompatibleRimePrismBinary(dst) &&
+                    !isCompatibleRimePrismBinary(src)
+                ) {
+                    return@forEach
+                }
+                runCatching { src.copyTo(dst, overwrite = true) }
             }
+    }
+
+    private fun syncUpgradedPrecompiledPrismBackToShared(schemaId: String) {
+        val cleanId = schemaId.trim()
+        if (cleanId.isEmpty()) return
+        if (File(sharedDir, "$cleanId.dict.yaml").isFile) return
+        val sharedTable = File(sharedDir, "build/$cleanId.table.bin")
+        if (!sharedTable.isFile || sharedTable.length() <= 0L) return
+        val userPrism = File(userDir, "build/$cleanId.prism.bin")
+        val sharedPrism = File(sharedDir, "build/$cleanId.prism.bin")
+        if (isCompatibleRimePrismBinary(userPrism) &&
+            (!isCompatibleRimePrismBinary(sharedPrism) || sharedPrism.length() != userPrism.length())
+        ) {
+            runCatching {
+                sharedPrism.parentFile?.mkdirs()
+                userPrism.copyTo(sharedPrism, overwrite = true)
+            }
+        }
+    }
+
+    private fun isCompatibleRimePrismBinary(file: File): Boolean {
+        if (!file.isFile || file.length() <= 32L) return false
+        return runCatching {
+            val header = ByteArray(24)
+            val read = file.inputStream().use { it.read(header) }
+            if (read < 16) return@runCatching false
+            val ascii = String(header, 0, read, Charsets.US_ASCII)
+            if (!ascii.startsWith("Rime::Prism/")) return@runCatching false
+            val verToken = ascii.removePrefix("Rime::Prism/").takeWhile { it.isDigit() || it == '.' }
+            val ver = verToken.toDoubleOrNull() ?: return@runCatching false
+            ver >= 5.0
+        }.getOrDefault(false)
     }
 
     private fun countDictEntriesInFile(file: File): Int {
@@ -3167,7 +4032,7 @@ class RimeDataManager(
         const val CUSTOM_SCHEMA_META_FILENAME = ".custom_schema_name"
         const val CUSTOM_SCHEMA_ID_FILENAME = ".custom_schema_id"
         const val BUILTIN_ASSETS_VERSION_FILENAME = ".builtin_assets_version"
-        const val BUILTIN_ASSETS_VERSION = "4.0.9-t9perf1"
+        const val BUILTIN_ASSETS_VERSION = "4.0.9-prism5"
         const val OFFLINE_NETWORK_DISABLED = true
 
         val OPENCC_ASSET_FILES = listOf(
@@ -3230,8 +4095,31 @@ class RimeDataManager(
         const val OFFICIAL_CN_RIME_MIRROR_BASE_URL =
             "https://typefree.xuezhao.space/downloads/rime"
 
-        fun describeMirrorTag(url: String, mirrorIdx: Int, totalCount: Int): String {
+        fun isPlayChannelBuild(
+            channelCode: String = ""
+        ): Boolean = channelCode.equals("play", ignoreCase = true)
+
+        private fun isNonChineseLocale(): Boolean {
+            val lang = java.util.Locale.getDefault().language.lowercase()
+            return lang != "zh"
+        }
+
+        fun describeMirrorTag(
+            url: String,
+            mirrorIdx: Int,
+            totalCount: Int,
+            english: Boolean = false
+        ): String {
             val lower = url.lowercase()
+            if (english) {
+                return when {
+                    lower.startsWith("https://github.com/") || lower.startsWith("https://raw.githubusercontent.com/") -> "GitHub"
+                    lower.contains("jsdelivr.net/") -> "jsDelivr CDN"
+                    lower.startsWith(OFFICIAL_CN_RIME_MIRROR_BASE_URL.lowercase()) -> "TypeFree CDN"
+                    lower.startsWith("https://cnb.cool/") -> "CNB Mirror"
+                    else -> "Mirror ${mirrorIdx + 1}"
+                }
+            }
             return when {
                 lower.startsWith("https://cnb.cool/") -> "CNB 国内官方源"
                 lower.startsWith(OFFICIAL_CN_RIME_MIRROR_BASE_URL.lowercase()) -> "官方国内直连"
@@ -3239,30 +4127,58 @@ class RimeDataManager(
                 lower.startsWith("https://edgeone.gh-proxy.org/") -> "EdgeOne 加速源"
                 lower.startsWith("https://cdn.gh-proxy.org/") -> "CDN 加速源"
                 lower.startsWith("https://gh-proxy.") || lower.startsWith("https://hk.gh-proxy.") -> "镜像加速 ${mirrorIdx + 1}"
-                mirrorIdx == totalCount - 1 -> "GitHub 源站"
+                lower.startsWith("https://github.com/") || lower.startsWith("https://raw.githubusercontent.com/") || mirrorIdx == totalCount - 1 -> "GitHub 源站"
                 else -> "加速线路 ${mirrorIdx + 1}"
             }
         }
 
         /**
-         * Builds an ordered domestic-friendly download URL fallback chain for any Rime dictionary
-         * or `.gram` language model URL while keeping cryptographic SHA-256 / exact-byte verification:
-         * 0. Explicit upstream domestic mirrors (e.g. CNB official CDN for Wanxiang LTS `.gram`)
-         * 1. First-party domestic direct (`https://typefree.xuezhao.space/downloads/rime/<file>`)
-         * 2. jsDelivr Fastly / TestingCF / Gcore global CDN (`https://fastly.jsdelivr.net/gh/<owner>/<repo>@<ref>/<path>`)
-         *    for `raw.githubusercontent.com` dictionary files (< 20 MB)
-         * 3. Domestic GitHub reverse proxies (`edgeone/cdn/gh-proxy.org`, `gh-proxy.com`, `hk.gh-proxy.com`)
-         * 4. Upstream GitHub origin (`raw.githubusercontent.com` / `github.com`)
+         * Builds an ordered download URL fallback chain for any Rime dictionary or `.gram` model
+         * while keeping cryptographic SHA-256 / exact-byte verification:
+         * - When [isPlayChannel] is `false` (default, domestic channels): prioritizes CNB / domestic
+         *   first-party CDN / jsDelivr / gh-proxy mirrors before GitHub origin.
+         * - When [isPlayChannel] is `true` (Google Play global): prioritizes direct GitHub origin
+         *   and global jsDelivr CDN first so overseas users & Play reviewers get low-latency direct downloads.
          */
         fun resolveDownloadMirrorChain(
             primaryUrl: String,
-            extraPrimaryMirrors: List<String> = emptyList()
+            extraPrimaryMirrors: List<String> = emptyList(),
+            isPlayChannel: Boolean = false
         ): List<String> {
             val clean = primaryUrl.trim()
             if (clean.isEmpty() || !clean.startsWith("https://")) {
-                return (extraPrimaryMirrors.map { it.trim() } + clean).filter { it.isNotEmpty() }.distinct()
+                return if (isPlayChannel) {
+                    (listOf(clean) + extraPrimaryMirrors.map { it.trim() }).filter { it.isNotEmpty() }.distinct()
+                } else {
+                    (extraPrimaryMirrors.map { it.trim() } + clean).filter { it.isNotEmpty() }.distinct()
+                }
             }
             val result = LinkedHashSet<String>()
+            if (isPlayChannel) {
+                result.add(clean)
+                if (clean.startsWith("https://raw.githubusercontent.com/")) {
+                    val rest = clean.removePrefix("https://raw.githubusercontent.com/")
+                    val segments = rest.split('/', limit = 4)
+                    if (segments.size == 4) {
+                        val (owner, repo, ref, path) = segments
+                        result.add("https://fastly.jsdelivr.net/gh/$owner/$repo@$ref/$path")
+                        result.add("https://testingcf.jsdelivr.net/gh/$owner/$repo@$ref/$path")
+                        result.add("https://gcore.jsdelivr.net/gh/$owner/$repo@$ref/$path")
+                    }
+                }
+                val fileName = clean.substringBefore('?').substringAfterLast('/').trim()
+                if ((clean.startsWith("https://raw.githubusercontent.com/") || clean.startsWith("https://github.com/")) &&
+                    fileName.isNotEmpty() && !fileName.contains('/')
+                ) {
+                    result.add("$OFFICIAL_CN_RIME_MIRROR_BASE_URL/$fileName")
+                }
+                extraPrimaryMirrors.forEach { m ->
+                    val t = m.trim()
+                    if (t.startsWith("https://")) result.add(t)
+                }
+                return result.toList()
+            }
+
             extraPrimaryMirrors.forEach { m ->
                 val t = m.trim()
                 if (t.startsWith("https://")) result.add(t)

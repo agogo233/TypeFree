@@ -52,7 +52,9 @@ data class TypeFreeKeyboardPalette(
     val primaryMicSolid: Color,
     val onPrimaryMic: Color,
     val pulseHaloColor: Color,
-    val cardElevatedBg: Color
+    val cardElevatedBg: Color,
+    val panelAccent: Color = if (isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+    val panelAccentSolid: Color = TypeFreeEmerald
 )
 
 private val LightKeyboardPalette = TypeFreeKeyboardPalette(

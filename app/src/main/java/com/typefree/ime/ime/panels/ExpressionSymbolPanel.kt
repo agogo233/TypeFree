@@ -75,7 +75,6 @@ import com.typefree.ime.ime.expression.SymbolCategory
 import com.typefree.ime.ime.expression.SymbolItem
 import com.typefree.ime.ui.components.TypeFreeIcons
 import com.typefree.ime.ui.theme.LocalTypeFreeKeyboardPalette
-import com.typefree.ime.ui.theme.TypeFreeEmerald
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -263,14 +262,14 @@ fun ExpressionSymbolPanel(
                         .clip(CircleShape)
                         .background(
                             if (searchActive) {
-                                TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
+                                palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
                             } else {
                                 palette.keyCapBg
                             }
                         )
                         .border(
                             width = 1.dp,
-                            color = if (searchActive) TypeFreeEmerald.copy(alpha = 0.7f) else palette.keyBorder,
+                            color = if (searchActive) palette.panelAccentSolid.copy(alpha = 0.7f) else palette.keyBorder,
                             shape = CircleShape
                         )
                         .clickable {
@@ -290,7 +289,7 @@ fun ExpressionSymbolPanel(
                         imageVector = TypeFreeIcons.Search,
                         contentDescription = tr("按关键词筛表情", "Filter Emoji", "按關鍵詞篩表情"),
                         tint = if (searchActive) {
-                            if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                            palette.panelAccent
                         } else {
                             palette.keyTextMuted
                         },
@@ -338,14 +337,14 @@ fun ExpressionSymbolPanel(
                             .clip(RoundedCornerShape(8.dp))
                             .background(
                                 if (selected) {
-                                    TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
+                                    palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
                                 } else {
                                     palette.keyCapBg
                                 }
                             )
                             .border(
                                 width = 1.dp,
-                                color = if (selected) TypeFreeEmerald.copy(alpha = 0.72f) else palette.keyBorder,
+                                color = if (selected) palette.panelAccentSolid.copy(alpha = 0.72f) else palette.keyBorder,
                                 shape = RoundedCornerShape(8.dp)
                             )
                             .clickable {
@@ -358,7 +357,7 @@ fun ExpressionSymbolPanel(
                         Text(
                             text = chip.label(appLang),
                             color = if (selected) {
-                                if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                                palette.panelAccent
                             } else {
                                 palette.keyTextPrimary
                             },
@@ -613,7 +612,7 @@ fun ExpressionSymbolPanel(
                                     .background(if (selected) palette.capsuleSelectedBg else Color.Transparent)
                                     .border(
                                         width = if (selected) 1.dp else 0.dp,
-                                        color = if (selected) TypeFreeEmerald.copy(alpha = 0.65f) else Color.Transparent,
+                                        color = if (selected) palette.panelAccentSolid.copy(alpha = 0.65f) else Color.Transparent,
                                         shape = RoundedCornerShape(6.dp)
                                     )
                                     .clickable {
@@ -646,7 +645,7 @@ fun ExpressionSymbolPanel(
                                     .background(if (selected) palette.capsuleSelectedBg else Color.Transparent)
                                     .border(
                                         width = if (selected) 1.dp else 0.dp,
-                                        color = if (selected) TypeFreeEmerald.copy(alpha = 0.65f) else Color.Transparent,
+                                        color = if (selected) palette.panelAccentSolid.copy(alpha = 0.65f) else Color.Transparent,
                                         shape = RoundedCornerShape(6.dp)
                                     )
                                     .clickable {
@@ -732,14 +731,14 @@ private fun StandaloneSymbolPanel(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.20f else 0.12f))
-                        .border(0.7.dp, TypeFreeEmerald.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                        .background(palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.20f else 0.12f))
+                        .border(0.7.dp, palette.panelAccentSolid.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = "${ExpressionCatalog.symbolCategoryLabel(activeSymbolCat, appLang)} · ${symbols.size}",
-                        color = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                        color = palette.panelAccent,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -809,7 +808,7 @@ private fun StandaloneSymbolPanel(
                         .background(if (pressed) palette.capsuleSelectedBg else palette.keyCapBg, cellShape)
                         .border(
                             width = 0.8.dp,
-                            color = if (pressed) TypeFreeEmerald.copy(alpha = 0.65f) else palette.keyBorder.copy(alpha = 0.82f),
+                            color = if (pressed) palette.panelAccentSolid.copy(alpha = 0.65f) else palette.keyBorder.copy(alpha = 0.82f),
                             shape = cellShape
                         )
                         .clickable(
@@ -841,7 +840,7 @@ private fun StandaloneSymbolPanel(
                                 .padding(top = 4.dp, end = 4.dp)
                                 .size(3.5.dp)
                                 .clip(CircleShape)
-                                .background(TypeFreeEmerald.copy(alpha = 0.78f))
+                                .background(palette.panelAccentSolid.copy(alpha = 0.78f))
                         )
                     }
                 }

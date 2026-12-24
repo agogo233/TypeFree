@@ -74,13 +74,12 @@ import com.typefree.ime.data.SnippetMatcher
 import com.typefree.ime.ui.screens.ClipboardAndPhrasesNavigator
 import com.typefree.ime.i18n.LocalAppLanguage
 import com.typefree.ime.i18n.tr
-import com.typefree.ime.ime.clipboard.ClipboardBigBangTokenizer
+import com.typefree.core.ime.clipboard.ClipboardBigBangTokenizer
 import com.typefree.ime.ime.clipboard.ClipboardFilterTab
 import com.typefree.ime.ime.clipboard.ClipboardSmartExtractor
 import com.typefree.ime.ui.components.TypeFreeIcons
 import com.typefree.ime.ui.theme.LocalTypeFreeKeyboardPalette
 import com.typefree.ime.ui.theme.TypeFreeAmber
-import com.typefree.ime.ui.theme.TypeFreeEmerald
 import com.typefree.ime.ui.theme.TypeFreeRose
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -197,11 +196,11 @@ fun ClipboardKeyboardPanel(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // 1. Top 34.dp Header: Scrollable Left Tabs + Contextual Actions + Fixed Right Settings & Return
+        // 1. Top Header: Scrollable Left Tabs + Contextual Actions + Fixed Right Clear/Settings/Return
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(34.dp),
+                .height(LocalKeyboardMetrics.current.topBarHeight),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -266,7 +265,7 @@ fun ClipboardKeyboardPanel(
                     Icon(
                         imageVector = TypeFreeIcons.SplitWord,
                         contentDescription = null,
-                        tint = TypeFreeEmerald,
+                        tint = palette.panelAccentSolid,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
@@ -323,8 +322,8 @@ fun ClipboardKeyboardPanel(
                             modifier = Modifier
                                 .height(28.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(TypeFreeEmerald.copy(alpha = 0.16f))
-                                .border(1.dp, TypeFreeEmerald.copy(alpha = 0.52f), RoundedCornerShape(14.dp))
+                                .background(palette.panelAccentSolid.copy(alpha = 0.16f))
+                                .border(1.dp, palette.panelAccentSolid.copy(alpha = 0.52f), RoundedCornerShape(14.dp))
                                 .clickable {
                                     onAction(ImeUiAction.OpenPhraseEditorInApp(ClipboardAndPhrasesNavigator.EDIT_ID_NEW))
                                 }
@@ -333,7 +332,7 @@ fun ClipboardKeyboardPanel(
                         ) {
                             Text(
                                 text = tr("+ 新建", "+ New", "+ 新增"),
-                                color = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                                color = palette.panelAccent,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1
@@ -344,15 +343,15 @@ fun ClipboardKeyboardPanel(
                             modifier = Modifier
                                 .height(28.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(TypeFreeEmerald.copy(alpha = 0.16f))
-                                .border(1.dp, TypeFreeEmerald.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                                .background(palette.panelAccentSolid.copy(alpha = 0.16f))
+                                .border(1.dp, palette.panelAccentSolid.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
                                 .clickable(onClick = onEnableClipboard)
                                 .padding(horizontal = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = tr("开启记录", "Enable", "開啟紀錄"),
-                                color = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                                color = palette.panelAccent,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1
@@ -365,15 +364,15 @@ fun ClipboardKeyboardPanel(
                             modifier = Modifier
                                 .height(28.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(TypeFreeEmerald.copy(alpha = 0.15f))
-                                .border(1.dp, TypeFreeEmerald.copy(alpha = 0.48f), RoundedCornerShape(14.dp))
+                                .background(palette.panelAccentSolid.copy(alpha = 0.15f))
+                                .border(1.dp, palette.panelAccentSolid.copy(alpha = 0.48f), RoundedCornerShape(14.dp))
                                 .clickable(onClick = onSaveSelectionToClipboard)
                                 .padding(horizontal = 7.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = tr("+ 存选区", "+ Save", "+ 存選區"),
-                                color = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                                color = palette.panelAccent,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
@@ -382,17 +381,17 @@ fun ClipboardKeyboardPanel(
                     }
 
                     if (clipboardEnabled && activeTab == ClipboardFilterTab.ALL && pinnedCount > 0) {
-                        val activeTint = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                        val activeTint = palette.panelAccent
                         Box(
                             modifier = Modifier
                                 .height(28.dp)
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(
-                                    if (hidePinnedInAll) TypeFreeEmerald.copy(alpha = 0.16f) else palette.keyCapBg
+                                    if (hidePinnedInAll) palette.panelAccentSolid.copy(alpha = 0.16f) else palette.keyCapBg
                                 )
                                 .border(
                                     1.dp,
-                                    if (hidePinnedInAll) TypeFreeEmerald.copy(alpha = 0.55f) else palette.keyBorder,
+                                    if (hidePinnedInAll) palette.panelAccentSolid.copy(alpha = 0.55f) else palette.keyBorder,
                                     RoundedCornerShape(14.dp)
                                 )
                                 .clickable { onAction(ImeUiAction.ToggleClipboardHidePinned) }
@@ -408,66 +407,65 @@ fun ClipboardKeyboardPanel(
                             )
                         }
                     }
-
-                    if (clipboardEnabled && activeTab != ClipboardFilterTab.PINNED && unpinnedCount > 0) {
-                        val clearBg by animateColorAsState(
-                            targetValue = if (confirmClearArmed) {
-                                TypeFreeRose.copy(alpha = 0.16f)
-                            } else {
-                                palette.keyCapBg
-                            },
-                            animationSpec = tween(140),
-                            label = "clearBg"
-                        )
-                        val clearBorder = if (confirmClearArmed) {
-                            TypeFreeRose.copy(alpha = 0.6f)
-                        } else {
-                            palette.keyBorder
-                        }
-                        Row(
-                            modifier = Modifier
-                                .height(28.dp)
-                                .widthIn(min = 28.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(clearBg)
-                                .border(1.dp, clearBorder, RoundedCornerShape(14.dp))
-                                .clickable {
-                                    if (confirmClearArmed) {
-                                        confirmClearArmed = false
-                                        onClearUnpinned()
-                                    } else {
-                                        confirmClearArmed = true
-                                    }
-                                }
-                                .padding(horizontal = if (confirmClearArmed) 7.dp else 0.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)
-                        ) {
-                            Icon(
-                                imageVector = TypeFreeIcons.Trash,
-                                contentDescription = tr("清空未置顶", "Clear Unpinned", "清空未置頂"),
-                                tint = if (confirmClearArmed) TypeFreeRose else palette.keyTextMuted,
-                                modifier = Modifier.size(12.5.dp)
-                            )
-                            if (confirmClearArmed) {
-                                Text(
-                                    text = tr("确认?", "Sure?", "確認?"),
-                                    color = TypeFreeRose,
-                                    fontSize = 10.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
                 }
             }
 
-            // Fixed Right Action Cluster (Settings + Unified Return Button — always anchored & visible)
+            // Fixed Right Action Cluster (Clear + Settings + Unified Return Button — never clipped in half)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                if (!isCustomizingSymbols && activeBigBang == null && clipboardEnabled && activeTab != ClipboardFilterTab.PINNED && unpinnedCount > 0) {
+                    val clearBg by animateColorAsState(
+                        targetValue = if (confirmClearArmed) {
+                            TypeFreeRose.copy(alpha = 0.16f)
+                        } else {
+                            palette.keyCapBg
+                        },
+                        animationSpec = tween(140),
+                        label = "clearBg"
+                    )
+                    val clearBorder = if (confirmClearArmed) {
+                        TypeFreeRose.copy(alpha = 0.6f)
+                    } else {
+                        palette.keyBorder
+                    }
+                    Row(
+                        modifier = Modifier
+                            .height(28.dp)
+                            .widthIn(min = 28.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(clearBg)
+                            .border(1.dp, clearBorder, RoundedCornerShape(14.dp))
+                            .clickable {
+                                if (confirmClearArmed) {
+                                    confirmClearArmed = false
+                                    onClearUnpinned()
+                                } else {
+                                    confirmClearArmed = true
+                                }
+                            }
+                            .padding(horizontal = if (confirmClearArmed) 7.dp else 0.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)
+                    ) {
+                        Icon(
+                            imageVector = TypeFreeIcons.Trash,
+                            contentDescription = tr("清空未置顶", "Clear Unpinned", "清空未置頂"),
+                            tint = if (confirmClearArmed) TypeFreeRose else palette.keyTextMuted,
+                            modifier = Modifier.size(12.5.dp)
+                        )
+                        if (confirmClearArmed) {
+                            Text(
+                                text = tr("确认?", "Sure?", "確認?"),
+                                color = TypeFreeRose,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
                 // Manage Snippets / Settings Icon Button
                 Box(
                     modifier = Modifier
@@ -727,7 +725,7 @@ fun ClipboardKeyboardPanel(
                 )
 
                 val customizeTint = if (isCustomizingSymbols) {
-                    if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                    palette.panelAccent
                 } else {
                     palette.keyTextMuted
                 }
@@ -737,11 +735,11 @@ fun ClipboardKeyboardPanel(
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(8.dp))
                         .background(
-                            if (isCustomizingSymbols) TypeFreeEmerald.copy(alpha = 0.18f) else palette.keyCapSecondaryBg
+                            if (isCustomizingSymbols) palette.panelAccentSolid.copy(alpha = 0.18f) else palette.keyCapSecondaryBg
                         )
                         .border(
                             0.8.dp,
-                            if (isCustomizingSymbols) TypeFreeEmerald.copy(alpha = 0.6f) else palette.keyBorder,
+                            if (isCustomizingSymbols) palette.panelAccentSolid.copy(alpha = 0.6f) else palette.keyBorder,
                             RoundedCornerShape(8.dp)
                         )
                         .clickable {
@@ -950,10 +948,10 @@ private fun ClipboardScrollableSlideSymbolStrip(
                             layoutCache.cellCenterInWindowPx[idx] = coords.positionInWindow().x + coords.size.width / 2f
                         }
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (isSlideActive) TypeFreeEmerald else palette.keyCapBg)
+                        .background(if (isSlideActive) palette.panelAccentSolid else palette.keyCapBg)
                         .border(
                             0.8.dp,
-                            if (isSlideActive) TypeFreeEmerald else palette.keyBorder,
+                            if (isSlideActive) palette.panelAccentSolid else palette.keyBorder,
                             RoundedCornerShape(8.dp)
                         )
                         .clickable { onCommitSymbol(sym) }
@@ -984,7 +982,7 @@ private fun ClipboardScrollableSlideSymbolStrip(
                     .height(34.dp)
                     .shadow(4.dp, RoundedCornerShape(10.dp))
                     .clip(RoundedCornerShape(10.dp))
-                    .background(TypeFreeEmerald)
+                    .background(palette.panelAccentSolid)
                     .padding(horizontal = 9.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -1046,8 +1044,8 @@ private fun ClipboardSymbolCustomizerSubPanel(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (isSel) TypeFreeEmerald else palette.cardElevatedBg)
-                            .border(1.dp, if (isSel) TypeFreeEmerald else palette.keyBorder, RoundedCornerShape(8.dp))
+                            .background(if (isSel) palette.panelAccentSolid else palette.cardElevatedBg)
+                            .border(1.dp, if (isSel) palette.panelAccentSolid else palette.keyBorder, RoundedCornerShape(8.dp))
                             .clickable { selectedIdx = if (isSel) null else idx }
                             .padding(horizontal = 9.dp, vertical = 4.dp),
                         contentAlignment = Alignment.Center
@@ -1146,17 +1144,17 @@ private fun ClipboardSymbolCustomizerSubPanel(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                val emeraldText = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                val emeraldText = palette.panelAccent
                 ClipboardBottomSymbols.PRESET_PALETTE.forEach { candidate ->
                     val active = candidate in symbols
                     val label = if (candidate == "\n") tr("↵ 换行", "↵ Enter", "↵ 換行") else ClipboardBottomSymbols.displayLabel(candidate)
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (active) TypeFreeEmerald.copy(alpha = 0.16f) else palette.cardElevatedBg)
+                            .background(if (active) palette.panelAccentSolid.copy(alpha = 0.16f) else palette.cardElevatedBg)
                             .border(
                                 1.dp,
-                                if (active) TypeFreeEmerald.copy(alpha = 0.55f) else palette.keyBorder,
+                                if (active) palette.panelAccentSolid.copy(alpha = 0.55f) else palette.keyBorder,
                                 RoundedCornerShape(8.dp)
                             )
                             .clickable {
@@ -1211,7 +1209,7 @@ private fun ClipboardSymbolCustomizerSubPanel(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(TypeFreeEmerald)
+                    .background(palette.panelAccentSolid)
                     .clickable(onClick = onDone)
                     .padding(horizontal = 14.dp, vertical = 5.dp)
             ) {
@@ -1494,19 +1492,19 @@ private fun ClipboardBigBangSubPanel(
                 tokens.forEach { token ->
                     val isSelected = selectedIndices.contains(token.index)
                     val chipBg = when {
-                        isSelected -> TypeFreeEmerald
-                        token.isEntity -> TypeFreeEmerald.copy(alpha = 0.12f)
+                        isSelected -> palette.panelAccentSolid
+                        token.isEntity -> palette.panelAccentSolid.copy(alpha = 0.12f)
                         token.isPunctuation -> palette.keyboardCanvas.copy(alpha = 0.6f)
                         else -> palette.cardElevatedBg
                     }
                     val chipBorder = when {
-                        isSelected -> TypeFreeEmerald
-                        token.isEntity -> TypeFreeEmerald.copy(alpha = 0.45f)
+                        isSelected -> palette.panelAccentSolid
+                        token.isEntity -> palette.panelAccentSolid.copy(alpha = 0.45f)
                         else -> palette.keyBorder
                     }
                     val chipTextColor = when {
                         isSelected -> Color.White
-                        token.isEntity -> if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                        token.isEntity -> palette.panelAccent
                         token.isPunctuation -> palette.keyTextMuted
                         else -> palette.keyTextPrimary
                     }
@@ -1612,7 +1610,7 @@ private fun ClipboardBigBangSubPanel(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .background(
-                            if (assembledPreview.isNotBlank()) TypeFreeEmerald else palette.cardElevatedBg
+                            if (assembledPreview.isNotBlank()) palette.panelAccentSolid else palette.cardElevatedBg
                         )
                         .clickable(enabled = assembledPreview.isNotBlank()) {
                             onPasteSelected(assembledPreview)
@@ -1744,12 +1742,12 @@ private fun ClipboardItemCard(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(5.dp))
-                            .background(TypeFreeEmerald.copy(alpha = 0.15f))
+                            .background(palette.panelAccentSolid.copy(alpha = 0.15f))
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
                         Text(
                             text = phraseBadgeLabel,
-                            color = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                            color = palette.panelAccent,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
@@ -1761,12 +1759,12 @@ private fun ClipboardItemCard(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(5.dp))
-                                .background(TypeFreeEmerald.copy(alpha = 0.15f))
+                                .background(palette.panelAccentSolid.copy(alpha = 0.15f))
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
                             Text(
                                 text = primarySmart.kind.localizedBadgePrefix(appLang),
-                                color = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                                color = palette.panelAccent,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
@@ -1937,15 +1935,15 @@ private fun ClipboardItemCard(
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(TypeFreeEmerald.copy(alpha = 0.14f))
-                            .border(1.dp, TypeFreeEmerald.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                            .background(palette.panelAccentSolid.copy(alpha = 0.14f))
+                            .border(1.dp, palette.panelAccentSolid.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
                             .clickable { onPasteExtracted(smart.extractedValue) }
                             .padding(horizontal = 7.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = smart.chipLabel,
-                            color = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                            color = palette.panelAccent,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,

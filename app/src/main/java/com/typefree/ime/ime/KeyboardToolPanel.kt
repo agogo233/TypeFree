@@ -64,6 +64,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import com.typefree.ime.data.AppSettings
 import com.typefree.ime.data.CandidateFontScale
+import com.typefree.ime.data.ExpressionTab
 import com.typefree.ime.data.InputScheme
 import com.typefree.ime.data.KeyboardHeightMode
 import com.typefree.ime.data.ToneStyle
@@ -75,7 +76,6 @@ import com.typefree.ime.ui.components.TypeFreeIcons
 import com.typefree.ime.ui.components.rememberLocalModelRegistrySnapshot
 import com.typefree.ime.ui.components.resolveCompletionBackendCompactLabel
 import com.typefree.ime.ui.theme.LocalTypeFreeKeyboardPalette
-import com.typefree.ime.ui.theme.TypeFreeEmerald
 import kotlin.math.abs
 
 /**
@@ -105,6 +105,7 @@ fun KeyboardToolPanel(
     onToggleManualIncognito: () -> Unit = {},
     onToggleSingleCharMode: () -> Unit = {},
     onOpenExpressionPanel: () -> Unit = {},
+    onOpenSymbolPanel: (() -> Unit)? = null,
     onOpenDictionary: () -> Unit,
     onOpenSettings: () -> Unit,
     showLanguageTogglePill: Boolean = false,
@@ -177,7 +178,7 @@ fun KeyboardToolPanel(
             val isManualIncognito = settings.manualIncognitoMode
             val isEffectiveIncognito = uiState.isIncognitoMode || isManualIncognito
             val whisperEnabled = settings.whisperModeEnabled
-            val activeAccent = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+            val activeAccent = palette.panelAccent
 
             val topStripScroll = rememberScrollState()
             Row(
@@ -222,7 +223,7 @@ fun KeyboardToolPanel(
                         .clip(RoundedCornerShape(9.dp))
                         .background(
                             if (isEffectiveIncognito) {
-                                TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
+                                palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
                             } else {
                                 palette.capsuleTrackBg
                             }
@@ -230,7 +231,7 @@ fun KeyboardToolPanel(
                         .border(
                             width = 1.dp,
                             color = if (isEffectiveIncognito) {
-                                TypeFreeEmerald.copy(alpha = 0.65f)
+                                palette.panelAccentSolid.copy(alpha = 0.65f)
                             } else {
                                 palette.keyBorder
                             },
@@ -261,7 +262,7 @@ fun KeyboardToolPanel(
                     )
                 }
 
-                // 1b. Unified Emoji / Kaomoji / Symbol Panel Discovery Pill
+                // 1b. Split Emoji & Symbol Panel Discovery Pills
                 Row(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -273,15 +274,46 @@ fun KeyboardToolPanel(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.5.dp)
                 ) {
-                    Text(
-                        text = "☺",
-                        color = palette.keyTextPrimary,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1
+                    Icon(
+                        imageVector = TypeFreeIcons.EmojiSmile,
+                        contentDescription = null,
+                        tint = palette.keyTextPrimary,
+                        modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = tr("表情", "Emoji", "表情"),
+                        color = palette.keyTextPrimary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(palette.capsuleTrackBg)
+                        .border(1.dp, palette.keyBorder, RoundedCornerShape(9.dp))
+                        .clickable {
+                            if (onOpenSymbolPanel != null) {
+                                onOpenSymbolPanel()
+                            } else {
+                                onAction(ImeUiAction.OpenExpressionPanel(ExpressionTab.SYMBOL))
+                            }
+                        }
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.5.dp)
+                ) {
+                    Icon(
+                        imageVector = TypeFreeIcons.SymbolsMark,
+                        contentDescription = null,
+                        tint = palette.keyTextPrimary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = tr("符号", "Symbols", "符號"),
                         color = palette.keyTextPrimary,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -296,7 +328,7 @@ fun KeyboardToolPanel(
                         .clip(RoundedCornerShape(9.dp))
                         .background(
                             if (whisperEnabled) {
-                                TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
+                                palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
                             } else {
                                 palette.capsuleTrackBg
                             }
@@ -304,7 +336,7 @@ fun KeyboardToolPanel(
                         .border(
                             width = 1.dp,
                             color = if (whisperEnabled) {
-                                TypeFreeEmerald.copy(alpha = 0.65f)
+                                palette.panelAccentSolid.copy(alpha = 0.65f)
                             } else {
                                 palette.keyBorder
                             },
@@ -330,7 +362,7 @@ fun KeyboardToolPanel(
                     )
                 }
 
-                // 3. Direct AI Help-Me-Write Pill (`TypeFreeIcons.VoicePen`)
+                // 3. Direct AI Help-Me-Write Pill (`TypeFreeIcons.EditPen`)
                 Row(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -343,7 +375,7 @@ fun KeyboardToolPanel(
                     horizontalArrangement = Arrangement.spacedBy(3.5.dp)
                 ) {
                     Icon(
-                        imageVector = TypeFreeIcons.VoicePen,
+                        imageVector = TypeFreeIcons.EditPen,
                         contentDescription = null,
                         tint = palette.keyTextPrimary,
                         modifier = Modifier.size(12.dp)
@@ -357,6 +389,35 @@ fun KeyboardToolPanel(
                     )
                 }
 
+                // 3b. Hide Keyboard fallback pill when the top-bar hide button is disabled
+                if (!settings.topBarShowHideKeyboard) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(palette.capsuleTrackBg)
+                            .border(1.dp, palette.keyBorder, RoundedCornerShape(9.dp))
+                            .clickable { onAction(ImeUiAction.HideKeyboard) }
+                            .padding(horizontal = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.5.dp)
+                    ) {
+                        Icon(
+                            imageVector = TypeFreeIcons.KeyboardHide,
+                            contentDescription = null,
+                            tint = palette.keyTextPrimary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = tr("收起键盘", "Hide", "收起鍵盤"),
+                            color = palette.keyTextPrimary,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+
                 // 4. Codetable Single-Char Mode Toggle Pill (`单字`)
                 if (uiState.codetableEnhancerActive) {
                     val singleCharEnabled = uiState.singleCharModeEnabled
@@ -366,7 +427,7 @@ fun KeyboardToolPanel(
                             .clip(RoundedCornerShape(9.dp))
                             .background(
                                 if (singleCharEnabled) {
-                                    TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
+                                    palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
                                 } else {
                                     palette.capsuleTrackBg
                                 }
@@ -374,7 +435,7 @@ fun KeyboardToolPanel(
                             .border(
                                 width = 1.dp,
                                 color = if (singleCharEnabled) {
-                                    TypeFreeEmerald.copy(alpha = 0.65f)
+                                    palette.panelAccentSolid.copy(alpha = 0.65f)
                                 } else {
                                     palette.keyBorder
                                 },
@@ -401,7 +462,7 @@ fun KeyboardToolPanel(
                             .clip(RoundedCornerShape(9.dp))
                             .background(
                                 if (isPhraseRecording) {
-                                    TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.18f else 0.14f)
+                                    palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.18f else 0.14f)
                                 } else {
                                     palette.capsuleTrackBg
                                 }
@@ -409,7 +470,7 @@ fun KeyboardToolPanel(
                             .border(
                                 width = 1.dp,
                                 color = if (isPhraseRecording) {
-                                    TypeFreeEmerald.copy(alpha = 0.72f)
+                                    palette.panelAccentSolid.copy(alpha = 0.72f)
                                 } else {
                                     palette.keyBorder
                                 },
@@ -425,7 +486,7 @@ fun KeyboardToolPanel(
                                 modifier = Modifier
                                     .size(6.dp)
                                     .clip(CircleShape)
-                                    .background(TypeFreeEmerald)
+                                    .background(palette.panelAccentSolid)
                             )
                         }
                         Text(
@@ -737,8 +798,8 @@ private fun ToolPanelFullAdjustSubView(
                     .fillMaxWidth()
                     .height(30.dp)
                     .clip(RoundedCornerShape(9.dp))
-                    .background(TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.22f else 0.12f))
-                    .border(1.dp, TypeFreeEmerald.copy(alpha = 0.72f), RoundedCornerShape(9.dp))
+                    .background(palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.22f else 0.12f))
+                    .border(1.dp, palette.panelAccentSolid.copy(alpha = 0.72f), RoundedCornerShape(9.dp))
                     .clickable(onClick = onEnterInlineResize)
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -751,12 +812,12 @@ private fun ToolPanelFullAdjustSubView(
                     Icon(
                         imageVector = TypeFreeIcons.Tune,
                         contentDescription = null,
-                        tint = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                        tint = palette.panelAccent,
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = tr("原位拖动调节", "Drag to Resize", "原位拖曳調節"),
-                        color = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                        color = palette.panelAccent,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -925,22 +986,22 @@ private fun ToolPanelTile(
     val s = metrics.elementScale
 
     val bgColor = when {
-        isToggleEnabled -> TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
+        isToggleEnabled -> palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.16f else 0.12f)
         isExpandedActive -> palette.capsuleSelectedBg
         else -> palette.keyCapBg
     }
     val borderColor = when {
-        isToggleEnabled -> TypeFreeEmerald.copy(alpha = 0.78f)
+        isToggleEnabled -> palette.panelAccentSolid.copy(alpha = 0.78f)
         isExpandedActive -> palette.keyTextPrimary.copy(alpha = 0.42f)
         else -> palette.keyBorder
     }
     val borderWidth = if (isToggleEnabled || isExpandedActive) 1.25.dp else 1.dp
     val iconTint = when {
-        isToggleEnabled -> if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+        isToggleEnabled -> palette.panelAccent
         else -> palette.keyTextPrimary
     }
     val subtitleColor = when {
-        isToggleEnabled -> if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+        isToggleEnabled -> palette.panelAccent
         else -> palette.keyTextMuted
     }
 
@@ -960,7 +1021,7 @@ private fun ToolPanelTile(
                     .padding(4.dp)
                     .size(6.dp)
                     .clip(CircleShape)
-                    .background(TypeFreeEmerald)
+                    .background(palette.panelAccentSolid)
             )
         }
 
@@ -1107,7 +1168,7 @@ private fun ToolPanelSchemeQuickStrip(
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(7.dp))
-                        .background(if (selected) TypeFreeEmerald else Color.Transparent)
+                        .background(if (selected) palette.panelAccentSolid else Color.Transparent)
                         .clickable { onSelectDoublePinyinLayout(layout) }
                         .padding(horizontal = 2.dp),
                     contentAlignment = Alignment.Center
@@ -1169,7 +1230,7 @@ private fun ToolPanelFullTextEditSubView(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
-    val activeAccent = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+    val activeAccent = palette.panelAccent
     val hasSelection = uiState.textEditSelectedCharCount > 0
     val isSelecting = uiState.isTextEditSelectionMode
 
@@ -1311,13 +1372,13 @@ private fun TextEditTopActionPill(
     val shape = RoundedCornerShape(14.dp)
 
     val bgColor = when {
-        isPressed && highlighted -> TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.32f else 0.22f)
+        isPressed && highlighted -> palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.32f else 0.22f)
         isPressed -> palette.capsuleSelectedBg
-        highlighted -> TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
+        highlighted -> palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
         else -> palette.keyCapBg
     }
     val borderColor = when {
-        highlighted -> TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.72f else 0.62f)
+        highlighted -> palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.72f else 0.62f)
         else -> palette.keyBorder
     }
     val contentTint = when {
@@ -1424,14 +1485,14 @@ private fun TextEditBackspaceSideKey(
             .clip(shape)
             .background(
                 when {
-                    isSwipeUpArmed -> TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.24f else 0.14f)
+                    isSwipeUpArmed -> palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.24f else 0.14f)
                     isPressed -> palette.capsuleSelectedBg
                     else -> palette.keyCapSecondaryBg
                 }
             )
             .border(
                 width = if (isSwipeUpArmed) 1.1.dp else 0.8.dp,
-                color = if (isSwipeUpArmed) TypeFreeEmerald.copy(alpha = 0.72f) else palette.keyBorder,
+                color = if (isSwipeUpArmed) palette.panelAccentSolid.copy(alpha = 0.72f) else palette.keyBorder,
                 shape = shape
             )
             .pointerInput(swipeUpThresholdPx) {
@@ -1550,12 +1611,12 @@ private fun TextEditTrackpadDpad(
         )
     }
     val crosshairColor = if (isSelecting) {
-        TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.30f else 0.24f)
+        palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.30f else 0.24f)
     } else {
         palette.keyBorder.copy(alpha = if (palette.isDark) 0.55f else 0.75f)
     }
     val dpadBorderColor = if (isSelecting) {
-        TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.62f else 0.52f)
+        palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.62f else 0.52f)
     } else {
         palette.keyBorder
     }
@@ -1769,7 +1830,7 @@ private fun TextEditTrackpadDpad(
         val hubPressed by hubInteraction.collectIsPressedAsState()
         val hubBg by animateColorAsState(
             targetValue = when {
-                isSelecting -> TypeFreeEmerald
+                isSelecting -> palette.panelAccentSolid
                 hubPressed -> palette.capsuleSelectedBg
                 else -> palette.cardElevatedBg
             },
@@ -1777,7 +1838,7 @@ private fun TextEditTrackpadDpad(
             label = "textEditSelectHubBg"
         )
         val hubBorder = if (isSelecting) {
-            TypeFreeEmerald.copy(alpha = 0.85f)
+            palette.panelAccentSolid.copy(alpha = 0.85f)
         } else {
             palette.keyBorder
         }
@@ -1832,7 +1893,7 @@ private fun DpadDirectionChevron(
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
     val highlightBg = when {
-        isActive && isSelecting -> TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.28f else 0.18f)
+        isActive && isSelecting -> palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.28f else 0.18f)
         isActive -> palette.capsuleSelectedBg
         else -> Color.Transparent
     }

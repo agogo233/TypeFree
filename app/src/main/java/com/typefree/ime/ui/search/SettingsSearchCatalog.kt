@@ -693,6 +693,7 @@ object SettingsSearchCatalog {
             breadcrumbTw = "鍵盤 › 按鍵 › 9 鍵",
             keywords = listOf(
                 "九键手势", "9键手势", "t9手势", "九宫格手势", "滑选条",
+                "左侧符号", "左边符号", "符号排序", "九键符号", "九宫格符号",
                 "jjsj", "t9", "9key", "gesture"
             ),
             target = SettingsSearchTarget(

@@ -230,7 +230,9 @@ class V361CodetableIntegrationTest {
                 reverseLookupMap = mapOf("你" to listOf("nirx"), "好" to listOf("hcnz")),
                 schemaDir = tempDir,
                 onPhraseSuggestion = { s -> if (s != null) suggestions.add(s) }
-            )
+            ).apply {
+                setPhraseSuggestionL2Enabled(true)
+            }
 
             // 1) Chinese mode NEVER hijacks 4-letter codes with EnglishWordTrie
             for (c in "gith") {

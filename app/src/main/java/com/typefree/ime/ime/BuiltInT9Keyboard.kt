@@ -63,7 +63,6 @@ import com.typefree.ime.data.SpaceLongPressAction
 import com.typefree.ime.i18n.tr
 import com.typefree.ime.ui.components.TypeFreeIcons
 import com.typefree.ime.ui.theme.LocalTypeFreeKeyboardPalette
-import com.typefree.ime.ui.theme.TypeFreeEmerald
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -75,6 +74,7 @@ import kotlin.math.roundToInt
 private enum class T9KeyboardLayer {
     MAIN,
     NUMBER,
+    HORIZONTAL_NUM_SYM,
     SYMBOL
 }
 
@@ -299,6 +299,10 @@ internal val T9_IDLE_PUNCTUATIONS: List<Pair<String, String?>> = listOf(
     "—" to null
 )
 
+private val T9_HORIZ_NUM_ROW_1 = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+private val T9_HORIZ_NUM_ROW_2 = listOf("@", "#", "$", "%", "*", "-", "+", "(", ")", "/")
+private val T9_HORIZ_NUM_ROW_3 = listOf(";", "=", "？", "！", ":", "\"", "'")
+
 private val T9_SYMBOL_PAGE_1: List<List<String>> = listOf(
     listOf("，", "。", "？", "！", "、", "：", "；"),
     listOf("“", "”", "（", "）", "《", "》", "【"),
@@ -348,6 +352,7 @@ fun BuiltInT9Keyboard(
     swipeDownBackspaceBadge: String = "",
     onEnterOrNewline: () -> Unit,
     onSwitchToVoice: () -> Unit,
+    onHideKeyboard: () -> Unit = {},
     onTapKey1IdlePunctuation: () -> Unit = { onCommitSecondarySymbol("，") },
     spaceLongPressAction: SpaceLongPressAction = SpaceLongPressAction.VOICE_HOLD,
     isInPlaceVoiceActive: Boolean = false,
@@ -364,14 +369,16 @@ fun BuiltInT9Keyboard(
     languageKeyAlignment: LanguageKeyAlignment = LanguageKeyAlignment.LEFT_ALIGNED,
     onNumberLayerStateChanged: (isNumberLayer: Boolean, isNineGrid: Boolean) -> Unit = { _, _ -> },
     autoPopNineGridNumberPad: Boolean = false,
-    externalNineGridOverride: Boolean? = null
+    externalNineGridOverride: Boolean? = null,
+    leftRailSymbols: List<String> = com.typefree.ime.data.T9LeftRailSymbols.DEFAULT_T9_SYMBOLS,
+    nineGridSideSymbols: List<String> = com.typefree.ime.data.T9LeftRailSymbols.DEFAULT_NINE_GRID_SYMBOLS
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
     var activeLayer by remember {
         mutableStateOf(if (autoPopNineGridNumberPad) T9KeyboardLayer.NUMBER else T9KeyboardLayer.MAIN)
     }
     var isMoreSymbols by remember { mutableStateOf(false) }
-    var isNumberHorizontalSymbols by remember { mutableStateOf(false) }
+    var preferNineGridInT9 by remember { mutableStateOf(true) }
     val currentOnNumberLayerStateChanged by rememberUpdatedState(onNumberLayerStateChanged)
 
     var rootOriginInWindow by remember { mutableStateOf(Offset.Zero) }
@@ -383,27 +390,27 @@ fun BuiltInT9Keyboard(
     LaunchedEffect(inputSessionToken, autoPopNineGridNumberPad) {
         activeLayer = if (autoPopNineGridNumberPad) T9KeyboardLayer.NUMBER else T9KeyboardLayer.MAIN
         isMoreSymbols = false
-        isNumberHorizontalSymbols = false
         activePopup = null
         activeLongPressStrip = null
     }
 
     LaunchedEffect(externalNineGridOverride) {
-        if (externalNineGridOverride != null && (activeLayer == T9KeyboardLayer.NUMBER || isNumberHorizontalSymbols)) {
-            if (externalNineGridOverride) {
-                isNumberHorizontalSymbols = false
-                activeLayer = T9KeyboardLayer.NUMBER
+        if (externalNineGridOverride != null &&
+            (activeLayer == T9KeyboardLayer.NUMBER || activeLayer == T9KeyboardLayer.HORIZONTAL_NUM_SYM)
+        ) {
+            isMoreSymbols = false
+            preferNineGridInT9 = externalNineGridOverride
+            activeLayer = if (externalNineGridOverride) {
+                T9KeyboardLayer.NUMBER
             } else {
-                isMoreSymbols = false
-                isNumberHorizontalSymbols = true
-                activeLayer = T9KeyboardLayer.SYMBOL
+                T9KeyboardLayer.HORIZONTAL_NUM_SYM
             }
         }
     }
 
-    LaunchedEffect(activeLayer, isNumberHorizontalSymbols) {
+    LaunchedEffect(activeLayer) {
         val isNumLayer = activeLayer == T9KeyboardLayer.NUMBER ||
-            (activeLayer == T9KeyboardLayer.SYMBOL && isNumberHorizontalSymbols)
+            activeLayer == T9KeyboardLayer.HORIZONTAL_NUM_SYM
         currentOnNumberLayerStateChanged(isNumLayer, activeLayer == T9KeyboardLayer.NUMBER)
     }
 
@@ -431,9 +438,10 @@ fun BuiltInT9Keyboard(
             KeyGestureActionType.T9_LETTER_STRIP,
             KeyGestureActionType.SPACE_DEFAULT_HOLD,
             KeyGestureActionType.REPEAT_LAST,
-            KeyGestureActionType.EDITOR_SHORTCUT,
-            KeyGestureActionType.HIDE_KEYBOARD -> Unit
-            KeyGestureActionType.COMMIT_TEXT -> if (binding.text.isNotEmpty()) {
+            KeyGestureActionType.EDITOR_SHORTCUT -> Unit
+            KeyGestureActionType.HIDE_KEYBOARD -> onHideKeyboard()
+            KeyGestureActionType.COMMIT_TEXT,
+            KeyGestureActionType.DUAL_LOOKUP_OCUL -> if (binding.text.isNotEmpty()) {
                 onCommitSecondarySymbol(binding.text)
             }
             KeyGestureActionType.COMMIT_PAIRED -> onInsertPairedSymbol(binding.text, binding.rightText)
@@ -450,7 +458,7 @@ fun BuiltInT9Keyboard(
             }
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            if (showNumberRow && activeLayer != T9KeyboardLayer.NUMBER) {
+            if (showNumberRow && activeLayer != T9KeyboardLayer.NUMBER && activeLayer != T9KeyboardLayer.HORIZONTAL_NUM_SYM) {
                 T9TopNumberRow(
                     rootOriginInWindow = rootOriginInWindow,
                     onShowPreview = showPreview,
@@ -487,8 +495,11 @@ fun BuiltInT9Keyboard(
                     onClearComposing = onClearComposing,
                     onOpenNumberLayer = {
                         if (isComposing) onFlushComposingBeforeLayerSwitch()
-                        isNumberHorizontalSymbols = false
-                        activeLayer = T9KeyboardLayer.NUMBER
+                        activeLayer = if (preferNineGridInT9) {
+                            T9KeyboardLayer.NUMBER
+                        } else {
+                            T9KeyboardLayer.HORIZONTAL_NUM_SYM
+                        }
                     },
                     onOpenSymbolLayer = {
                         if (isComposing) onFlushComposingBeforeLayerSwitch()
@@ -496,7 +507,6 @@ fun BuiltInT9Keyboard(
                             onOpenExpressionPanel(ExpressionTab.SYMBOL)
                         } else {
                             isMoreSymbols = false
-                            isNumberHorizontalSymbols = false
                             activeLayer = T9KeyboardLayer.SYMBOL
                         }
                     },
@@ -506,7 +516,6 @@ fun BuiltInT9Keyboard(
                             onOpenExpressionPanel(ExpressionTab.EMOJI)
                         } else {
                             isMoreSymbols = false
-                            isNumberHorizontalSymbols = false
                             activeLayer = T9KeyboardLayer.SYMBOL
                         }
                     },
@@ -526,7 +535,8 @@ fun BuiltInT9Keyboard(
                     t9GestureProfile = effectiveT9Profile,
                     keycapBadgeMode = keycapBadgeMode,
                     onExecuteKeyGesture = ::executeT9Gesture,
-                    languageKeyAlignment = languageKeyAlignment
+                    languageKeyAlignment = languageKeyAlignment,
+                    leftRailSymbols = leftRailSymbols
                 )
             }
 
@@ -541,23 +551,66 @@ fun BuiltInT9Keyboard(
                     onSwipeDownBackspaceUndo = onSwipeDownBackspaceUndo,
                     swipeUpBackspaceBadge = swipeUpBackspaceBadge.ifEmpty { null },
                     swipeDownBackspaceBadge = swipeDownBackspaceBadge.ifEmpty { null },
+                    sideSymbols = nineGridSideSymbols,
+                    onInsertPairedSymbol = onInsertPairedSymbol,
                     onEnterOrNewline = onEnterOrNewline,
                     onReturnToMain = {
-                        isNumberHorizontalSymbols = false
                         activeLayer = T9KeyboardLayer.MAIN
                     },
                     onSwitchToHorizontalSymbols = {
                         isMoreSymbols = false
-                        isNumberHorizontalSymbols = true
-                        activeLayer = T9KeyboardLayer.SYMBOL
+                        preferNineGridInT9 = false
+                        activeLayer = T9KeyboardLayer.HORIZONTAL_NUM_SYM
                     },
                     onOpenEmojiPanel = {
-                        isNumberHorizontalSymbols = false
                         activeLayer = T9KeyboardLayer.MAIN
                         onOpenExpressionPanel?.invoke(ExpressionTab.EMOJI)
                     },
                     onOpenSymbolPanel = {
-                        isNumberHorizontalSymbols = false
+                        activeLayer = T9KeyboardLayer.MAIN
+                        if (onOpenExpressionPanel != null) {
+                            onOpenExpressionPanel(ExpressionTab.SYMBOL)
+                        } else {
+                            isMoreSymbols = false
+                            activeLayer = T9KeyboardLayer.SYMBOL
+                        }
+                    }
+                )
+            }
+
+            T9KeyboardLayer.HORIZONTAL_NUM_SYM -> {
+                T9HorizontalNumSymPad(
+                    enterActionInfo = enterActionInfo,
+                    rootOriginInWindow = rootOriginInWindow,
+                    onShowPreview = showPreview,
+                    onHidePreview = hidePreview,
+                    onCommitSymbol = onCommitSecondarySymbol,
+                    onInsertSpace = onInsertSpace,
+                    onMoveCursorByStep = onMoveCursorByStep,
+                    onBackspace = onBackspace,
+                    onBackspaceRepeat = onBackspaceRepeat,
+                    onSwipeUpBackspaceAction = onSwipeUpBackspaceUndo,
+                    onSwipeDownBackspaceAction = onSwipeDownBackspaceUndo,
+                    swipeUpBackspaceBadge = swipeUpBackspaceBadge,
+                    swipeDownBackspaceBadge = swipeDownBackspaceBadge,
+                    spaceLongPressAction = spaceLongPressAction,
+                    isInPlaceVoiceActive = isInPlaceVoiceActive,
+                    onHoldStartInPlaceVoice = onHoldStartInPlaceVoice,
+                    onHoldReleaseInPlaceVoice = onHoldReleaseInPlaceVoice,
+                    onEnterOrNewline = onEnterOrNewline,
+                    onReturnToMain = {
+                        activeLayer = T9KeyboardLayer.MAIN
+                    },
+                    onOpenEmojiPanel = {
+                        activeLayer = T9KeyboardLayer.MAIN
+                        if (onOpenExpressionPanel != null) {
+                            onOpenExpressionPanel(ExpressionTab.EMOJI)
+                        } else {
+                            isMoreSymbols = false
+                            activeLayer = T9KeyboardLayer.SYMBOL
+                        }
+                    },
+                    onOpenSymbolPanel = {
                         activeLayer = T9KeyboardLayer.MAIN
                         if (onOpenExpressionPanel != null) {
                             onOpenExpressionPanel(ExpressionTab.SYMBOL)
@@ -585,7 +638,6 @@ fun BuiltInT9Keyboard(
                     swipeDownBackspaceBadge = swipeDownBackspaceBadge,
                     onEnterOrNewline = onEnterOrNewline,
                     onReturnToMain = {
-                        isNumberHorizontalSymbols = false
                         activeLayer = T9KeyboardLayer.MAIN
                     }
                 )
@@ -739,7 +791,8 @@ private fun T9MainPad(
     t9GestureProfile: T9KeyGestureProfile = KeyGestureConfig.defaultT9Profile(),
     keycapBadgeMode: KeycapBadgeMode = KeycapBadgeMode.SWIPE_UP,
     onExecuteKeyGesture: (KeyGestureBinding) -> Unit = {},
-    languageKeyAlignment: LanguageKeyAlignment = LanguageKeyAlignment.LEFT_ALIGNED
+    languageKeyAlignment: LanguageKeyAlignment = LanguageKeyAlignment.LEFT_ALIGNED,
+    leftRailSymbols: List<String> = com.typefree.ime.data.T9LeftRailSymbols.DEFAULT_T9_SYMBOLS
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
     val metrics = LocalKeyboardMetrics.current
@@ -782,14 +835,18 @@ private fun T9MainPad(
                         }
                     }
                 } else {
+                    val resolvedLeftSymbols = leftRailSymbols.ifEmpty {
+                        com.typefree.ime.data.T9LeftRailSymbols.DEFAULT_T9_SYMBOLS
+                    }
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         itemsIndexed(
-                            items = T9_IDLE_PUNCTUATIONS,
-                            key = { idx, item -> "punct_${idx}_${item.first}" }
-                        ) { index, (label, paired) ->
+                            items = resolvedLeftSymbols,
+                            key = { idx, label -> "punct_${idx}_$label" }
+                        ) { index, label ->
+                            val paired = com.typefree.ime.data.T9LeftRailSymbols.resolvePairedParts(label)
                             T93dRailKeycapItem(
                                 label = label,
                                 keyId = "t9_punct_$index",
@@ -798,8 +855,7 @@ private fun T9MainPad(
                                 applyOpticalSymbolCenter = true,
                                 onClick = {
                                     if (paired != null) {
-                                        val parts = paired.split('|')
-                                        onInsertPairedSymbol(parts[0], parts[1])
+                                        onInsertPairedSymbol(paired.first, paired.second)
                                     } else if (label == "/") {
                                         onCommitChar("/")
                                     } else {
@@ -1038,6 +1094,309 @@ private fun T9MainPad(
                 modifier = Modifier
                     .weight(2f)
                     .fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun T9HorizontalNumSymPad(
+    enterActionInfo: EnterActionInfo,
+    rootOriginInWindow: Offset,
+    onShowPreview: (String, Float, Float) -> Long,
+    onHidePreview: (Long) -> Unit,
+    onCommitSymbol: (String) -> Unit,
+    onInsertSpace: () -> Unit,
+    onMoveCursorByStep: (Int) -> Unit,
+    onBackspace: () -> Unit,
+    onBackspaceRepeat: (Int) -> Unit = { onBackspace() },
+    onSwipeUpBackspaceAction: () -> Unit = {},
+    onSwipeDownBackspaceAction: () -> Unit = {},
+    swipeUpBackspaceBadge: String = "",
+    swipeDownBackspaceBadge: String = "",
+    spaceLongPressAction: SpaceLongPressAction = SpaceLongPressAction.VOICE_HOLD,
+    isInPlaceVoiceActive: Boolean = false,
+    onHoldStartInPlaceVoice: () -> Unit = {},
+    onHoldReleaseInPlaceVoice: () -> Unit = {},
+    onEnterOrNewline: () -> Unit,
+    onReturnToMain: () -> Unit,
+    onOpenEmojiPanel: () -> Unit,
+    onOpenSymbolPanel: () -> Unit
+) {
+    val palette = LocalTypeFreeKeyboardPalette.current
+    val metrics = LocalKeyboardMetrics.current
+    val keyFeedback = LocalKeyFeedbackTrigger.current
+    val hostView = LocalView.current
+    val latestRootOrigin by rememberUpdatedState(rootOriginInWindow)
+    val latestShowPreview by rememberUpdatedState(onShowPreview)
+    val latestHidePreview by rememberUpdatedState(onHidePreview)
+
+    @Composable
+    fun HorizCharKey(
+        label: String,
+        fontSizeSp: Float = 17.0f,
+        modifier: Modifier = Modifier
+    ) {
+        var pressed by remember { mutableStateOf(false) }
+        var keyOriginInWindow by remember { mutableStateOf(Offset.Zero) }
+        var keySizePx by remember { mutableStateOf(IntSize.Zero) }
+        val latestCommit by rememberUpdatedState(onCommitSymbol)
+
+        Box(
+            modifier = modifier
+                .onGloballyPositioned { coords ->
+                    keyOriginInWindow = coords.positionInWindow()
+                    keySizePx = coords.size
+                }
+                .pointerInput(label) {
+                    coroutineScope {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            pressed = true
+                            keyFeedback.onTouchFeedback(HapticTier.ALPHA_KEY, hostView, KeySoundType.STANDARD, true)
+                            val centerX = (keyOriginInWindow.x - latestRootOrigin.x) + (keySizePx.width / 2f)
+                            val topY = keyOriginInWindow.y - latestRootOrigin.y
+                            val previewToken = latestShowPreview(label, centerX, topY)
+                            var releasedInside = true
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    change.consume()
+                                    break
+                                }
+                                val pos = change.position
+                                releasedInside = pos.x >= -size.width * 0.35f &&
+                                    pos.x <= size.width * 1.35f &&
+                                    pos.y >= -size.height * 0.45f &&
+                                    pos.y <= size.height * 1.45f
+                                change.consume()
+                            }
+                            pressed = false
+                            if (releasedInside) {
+                                latestCommit(label)
+                            }
+                            launch {
+                                delay(65L)
+                                latestHidePreview(previewToken)
+                            }
+                        }
+                    }
+                }
+                .padding(horizontal = 2.0.dp, vertical = metrics.keyRowVerticalPad)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(T9_KEY_CORNER))
+                    .background(palette.keyShadow)
+                    .padding(bottom = T9_KEY_RIM)
+                    .clip(RoundedCornerShape(T9_KEY_CORNER))
+                    .background(if (pressed) palette.capsuleSelectedBg else palette.keyCapBg)
+                    .border(0.6.dp, palette.keyBorder.copy(alpha = 0.7f), RoundedCornerShape(T9_KEY_CORNER))
+            ) {
+                Text(
+                    text = label,
+                    fontSize = (fontSizeSp * metrics.keyFontScale).sp,
+                    fontWeight = FontWeight.Normal,
+                    color = palette.keyTextPrimary,
+                    maxLines = 1,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false)),
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            }
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Row 1: 1 2 3 4 5 6 7 8 9 0 (10 × 1.0f)
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            T9_HORIZ_NUM_ROW_1.forEach { digit ->
+                HorizCharKey(
+                    label = digit,
+                    fontSizeSp = 17.5f,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+            }
+        }
+
+        // Row 2: @ # $ % * - + ( ) / (10 × 1.0f)
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            T9_HORIZ_NUM_ROW_2.forEach { sym ->
+                HorizCharKey(
+                    label = sym,
+                    fontSizeSp = 16.5f,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+            }
+        }
+
+        // Row 3: 1.5f 符号 + 7 × 1.0f punctuation + 1.5f ⌫ (total = 10.0f)
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            T9ActionKey(
+                label = tr("符号", "Sym", "符號"),
+                containerColor = palette.keyCapSecondaryBg,
+                contentColor = palette.keyTextPrimary,
+                consumeUpAck = false,
+                onClick = onOpenSymbolPanel,
+                modifier = Modifier
+                    .weight(1.5f)
+                    .fillMaxHeight()
+            )
+            T9_HORIZ_NUM_ROW_3.forEach { sym ->
+                HorizCharKey(
+                    label = sym,
+                    fontSizeSp = 17.0f,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
+            }
+            T9BackspaceKey(
+                onBackspace = onBackspace,
+                onBackspaceRepeat = onBackspaceRepeat,
+                onSwipeUpUndo = onSwipeUpBackspaceAction,
+                onSwipeDownUndo = onSwipeDownBackspaceAction,
+                swipeUpBadge = swipeUpBackspaceBadge,
+                swipeDownBadge = swipeDownBackspaceBadge,
+                modifier = Modifier
+                    .weight(1.5f)
+                    .fillMaxHeight()
+            )
+        }
+
+        // Row 4: 1.35f 返回 + 1.00f 😊 + 1.00f , + 3.95f 空格 + 1.00f . + 1.70f 回车 (total = 10.0f)
+        Row(
+            modifier = Modifier
+                .weight(1.04f)
+                .fillMaxWidth()
+        ) {
+            T9SymbolEmojiKey(
+                label = tr("返回", "ABC", "返回"),
+                topBadge = "↑☺",
+                containerColor = palette.keyCapSecondaryBg,
+                contentColor = palette.keyTextPrimary,
+                onTap = onReturnToMain,
+                onOpenEmoji = onOpenEmojiPanel,
+                modifier = Modifier
+                    .weight(1.35f)
+                    .fillMaxHeight()
+            )
+
+            var emojiPressed by remember { mutableStateOf(false) }
+            Box(
+                modifier = Modifier
+                    .weight(1.00f)
+                    .fillMaxHeight()
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            down.consume()
+                            emojiPressed = true
+                            keyFeedback.onTouchFeedback(HapticTier.FUNCTION_KEY, hostView, KeySoundType.STANDARD, false)
+                            var inside = true
+                            while (true) {
+                                val ev = awaitPointerEvent()
+                                val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!ch.pressed) {
+                                    ch.consume()
+                                    break
+                                }
+                                val p = ch.position
+                                inside = p.x >= -size.width * 0.35f &&
+                                    p.x <= size.width * 1.35f &&
+                                    p.y >= -size.height * 0.45f &&
+                                    p.y <= size.height * 1.45f
+                                ch.consume()
+                            }
+                            emojiPressed = false
+                            if (inside) {
+                                onOpenEmojiPanel()
+                            }
+                        }
+                    }
+                    .padding(horizontal = T9_CELL_PAD, vertical = metrics.keyRowVerticalPad)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(T9_KEY_CORNER))
+                        .background(palette.keyShadow)
+                        .padding(bottom = T9_KEY_RIM)
+                        .clip(RoundedCornerShape(T9_KEY_CORNER))
+                        .background(if (emojiPressed) palette.capsuleSelectedBg else palette.keyCapSecondaryBg)
+                        .border(0.6.dp, palette.keyBorder.copy(alpha = 0.7f), RoundedCornerShape(T9_KEY_CORNER))
+                ) {
+                    Icon(
+                        imageVector = TypeFreeIcons.EmojiSmile,
+                        contentDescription = tr("表情", "Emoji", "表情"),
+                        tint = palette.keyTextPrimary,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(19.dp)
+                    )
+                }
+            }
+
+            HorizCharKey(
+                label = ",",
+                fontSizeSp = 17.5f,
+                modifier = Modifier
+                    .weight(1.00f)
+                    .fillMaxHeight()
+            )
+
+            T9SpaceKey(
+                label = tr("空格", "Space", "空格"),
+                isComposing = false,
+                spaceLongPressAction = spaceLongPressAction,
+                isInPlaceVoiceActive = isInPlaceVoiceActive,
+                rootOriginInWindow = rootOriginInWindow,
+                onShowPreview = onShowPreview,
+                onHidePreview = onHidePreview,
+                onTapSpace = onInsertSpace,
+                onMoveCursorByStep = onMoveCursorByStep,
+                onHoldStartInPlaceVoice = onHoldStartInPlaceVoice,
+                onHoldReleaseInPlaceVoice = onHoldReleaseInPlaceVoice,
+                modifier = Modifier
+                    .weight(3.95f)
+                    .fillMaxHeight()
+            )
+
+            HorizCharKey(
+                label = ".",
+                fontSizeSp = 17.5f,
+                modifier = Modifier
+                    .weight(1.00f)
+                    .fillMaxHeight()
+            )
+
+            T9ActionKey(
+                label = enterActionInfo.label,
+                containerColor = palette.primaryMicSolid,
+                contentColor = palette.onPrimaryMic,
+                fontWeight = FontWeight.Bold,
+                onClick = onEnterOrNewline,
+                modifier = Modifier
+                    .weight(1.70f)
+                    .fillMaxHeight()
             )
         }
     }
@@ -1714,12 +2073,12 @@ private fun T9SpaceKey(
     ) {
         val activeSpaceVoice = isVoiceHolding && isInPlaceVoiceActive
         val faceBg = when {
-            activeSpaceVoice -> TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
+            activeSpaceVoice -> palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
             pressed -> palette.capsuleSelectedBg
             else -> palette.keyCapBg
         }
         val borderColor = if (activeSpaceVoice) {
-            TypeFreeEmerald.copy(alpha = 0.68f)
+            palette.panelAccentSolid.copy(alpha = 0.68f)
         } else {
             palette.keyBorder.copy(alpha = 0.7f)
         }
@@ -1729,7 +2088,7 @@ private fun T9SpaceKey(
             else -> label
         }
         val textColor = when {
-            activeSpaceVoice -> if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+            activeSpaceVoice -> palette.panelAccent
             isComposing || isCursorSliding -> palette.primaryMicSolid
             else -> palette.keyTextMuted
         }
@@ -2186,7 +2545,9 @@ fun BuiltInT9KeyboardHost(
     languageKeyAlignment: LanguageKeyAlignment = LanguageKeyAlignment.LEFT_ALIGNED,
     onNumberLayerStateChanged: (isNumberLayer: Boolean, isNineGrid: Boolean) -> Unit = { _, _ -> },
     autoPopNineGridNumberPad: Boolean = false,
-    externalNineGridOverride: Boolean? = null
+    externalNineGridOverride: Boolean? = null,
+    leftRailSymbols: List<String> = com.typefree.ime.data.T9LeftRailSymbols.DEFAULT_T9_SYMBOLS,
+    nineGridSideSymbols: List<String> = com.typefree.ime.data.T9LeftRailSymbols.DEFAULT_NINE_GRID_SYMBOLS
 ) {
     BuiltInT9Keyboard(
         enterActionInfo = uiState.enterActionInfo,
@@ -2214,6 +2575,7 @@ fun BuiltInT9KeyboardHost(
         swipeDownBackspaceBadge = if (backspaceSwipeUpClearEnabled) tr("撤", "Undo", "撤") else "",
         onEnterOrNewline = { onAction(ImeUiAction.EnterOrNewline) },
         onSwitchToVoice = { onAction(ImeUiAction.SelectTab(KeyboardTabMode.VOICE)) },
+        onHideKeyboard = { onAction(ImeUiAction.HideKeyboard) },
         onTapKey1IdlePunctuation = { onAction(ImeUiAction.TapT9Key1Punctuation) },
         spaceLongPressAction = spaceLongPressAction,
         isInPlaceVoiceActive = uiState.tabMode == KeyboardTabMode.QWERTY && uiState.voicePhase is VoicePhase.Recording,
@@ -2230,6 +2592,8 @@ fun BuiltInT9KeyboardHost(
         languageKeyAlignment = languageKeyAlignment,
         onNumberLayerStateChanged = onNumberLayerStateChanged,
         autoPopNineGridNumberPad = autoPopNineGridNumberPad,
-        externalNineGridOverride = externalNineGridOverride
+        externalNineGridOverride = externalNineGridOverride,
+        leftRailSymbols = leftRailSymbols,
+        nineGridSideSymbols = nineGridSideSymbols
     )
 }

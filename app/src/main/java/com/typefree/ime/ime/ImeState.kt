@@ -76,6 +76,83 @@ enum class BackspaceVerticalSwipe {
     SWIPE_DOWN
 }
 
+enum class AiInlineInputTarget {
+    HELP_WRITE,
+    SPEAK_TO_EDIT
+}
+
+object AiInlineInputEditor {
+    fun insertText(
+        buffer: String,
+        cursor: Int,
+        text: String,
+        cursorLeftOffset: Int = 0
+    ): Pair<String, Int> {
+        val safeCursor = cursor.coerceIn(0, buffer.length)
+        val clampedLeft = cursorLeftOffset.coerceIn(0, text.length)
+        val nextBuffer = buffer.substring(0, safeCursor) + text + buffer.substring(safeCursor)
+        val nextCursor = (safeCursor + text.length - clampedLeft).coerceIn(0, nextBuffer.length)
+        return nextBuffer to nextCursor
+    }
+
+    fun deleteBeforeCursor(buffer: String, cursor: Int): Pair<String, Int> {
+        val safeCursor = cursor.coerceIn(0, buffer.length)
+        if (safeCursor <= 0 || buffer.isEmpty()) return buffer to safeCursor
+        val before = buffer.substring(0, safeCursor)
+        val deleteLen = ImeLogic.computeBackspaceDeleteLength(before).coerceIn(1, safeCursor)
+        val nextStart = safeCursor - deleteLen
+        val nextBuffer = buffer.substring(0, nextStart) + buffer.substring(safeCursor)
+        return nextBuffer to nextStart
+    }
+
+    fun replaceBeforeCursor(
+        buffer: String,
+        cursor: Int,
+        deleteBeforeLength: Int,
+        insertText: String
+    ): Pair<String, Int> {
+        val safeCursor = cursor.coerceIn(0, buffer.length)
+        val del = deleteBeforeLength.coerceIn(0, safeCursor)
+        val start = safeCursor - del
+        val nextBuffer = buffer.substring(0, start) + insertText + buffer.substring(safeCursor)
+        val nextCursor = (start + insertText.length).coerceIn(0, nextBuffer.length)
+        return nextBuffer to nextCursor
+    }
+
+    fun moveCursor(buffer: String, cursor: Int, deltaChars: Int): Int {
+        if (buffer.isEmpty()) return 0
+        var c = cursor.coerceIn(0, buffer.length)
+        if (deltaChars > 0) {
+            repeat(deltaChars) {
+                if (c < buffer.length) {
+                    c = buffer.offsetByCodePoints(c, 1)
+                }
+            }
+        } else if (deltaChars < 0) {
+            repeat(-deltaChars) {
+                if (c > 0) {
+                    c = buffer.offsetByCodePoints(c, -1)
+                }
+            }
+        }
+        return c.coerceIn(0, buffer.length)
+    }
+
+    fun textBeforeCursor(buffer: String, cursor: Int, maxChars: Int): String {
+        if (maxChars <= 0 || buffer.isEmpty()) return ""
+        val safeCursor = cursor.coerceIn(0, buffer.length)
+        val start = (safeCursor - maxChars).coerceAtLeast(0)
+        return buffer.substring(start, safeCursor)
+    }
+
+    fun textAfterCursor(buffer: String, cursor: Int, maxChars: Int): String {
+        if (maxChars <= 0 || buffer.isEmpty()) return ""
+        val safeCursor = cursor.coerceIn(0, buffer.length)
+        val end = (safeCursor + maxChars).coerceAtMost(buffer.length)
+        return buffer.substring(safeCursor, end)
+    }
+}
+
 data class UndoSnapshot(
     val replacedOriginalText: String,
     val insertedTextLength: Int,
@@ -204,8 +281,14 @@ data class ImeUiState(
     val askAiAnswer: String = "",
     val isAskAiLoading: Boolean = false,
     val askAiErrorMessage: String? = null,
-    val askAiFromSelection: Boolean = false
+    val askAiFromSelection: Boolean = false,
+    val aiInlineInputTarget: AiInlineInputTarget? = null,
+    val aiInlineInputBuffer: String = "",
+    val aiInlineInputCursor: Int = 0,
+    val currentEpochDay: Long = java.time.LocalDate.now().toEpochDay()
 ) {
+    val isAiInlineInputActive: Boolean
+        get() = aiInlineInputTarget != null
     val isFlypyComposing: Boolean
         get() = tabMode == KeyboardTabMode.QWERTY &&
             isFlypyChineseMode &&
@@ -257,6 +340,14 @@ data class ImeUiState(
         get() = ImeLogic.resolveEnterAction(currentImeOptions, currentInputType)
 
     fun resolveEnterActionInfo(isChineseLocale: Boolean): EnterActionInfo {
+        if (isAiInlineInputActive) {
+            val label = when (aiInlineInputTarget) {
+                AiInlineInputTarget.HELP_WRITE -> if (isChineseLocale) "生成" else "Draft"
+                AiInlineInputTarget.SPEAK_TO_EDIT -> if (isChineseLocale) "改写" else "Rewrite"
+                null -> if (isChineseLocale) "完成" else "Done"
+            }
+            return EnterActionInfo(label = label, performEditorActionId = null)
+        }
         return ImeLogic.resolveEnterAction(currentImeOptions, currentInputType, isChineseLocale)
     }
 
@@ -354,6 +445,29 @@ object ImeLogic {
                 id = preset.id,
                 label = preset.label,
                 instruction = preset.instruction
+            )
+        }
+    }
+
+    fun resolveQuickEditChips(
+        settings: AppSettings,
+        lang: AppLang = AppLang.ZH_CN
+    ): List<QuickEditChip> {
+        val langCode = when (lang) {
+            AppLang.EN -> "en"
+            AppLang.ZH_TW -> "zh-TW"
+            else -> "zh-CN"
+        }
+        val presets = settings.resolvedAiActionPresets(
+            scope = com.typefree.core.ai.AiPresetScope.REWRITE,
+            includeTranslationSlots = true
+        )
+        if (presets.isEmpty()) return quickEditChips
+        return presets.map { p ->
+            QuickEditChip(
+                id = p.id,
+                label = com.typefree.core.ai.AiActionPresetCatalog.localizedChipLabel(p, langCode),
+                instruction = p.instruction
             )
         }
     }

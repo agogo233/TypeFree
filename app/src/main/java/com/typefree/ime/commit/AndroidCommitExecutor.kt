@@ -9,6 +9,10 @@ import com.typefree.core.ime.coordinator.EditorActionSequence
 import com.typefree.core.ime.coordinator.EditorActionStep
 import com.typefree.core.ime.coordinator.SafeEditorAction
 import com.typefree.core.ime.profile.SchemaProfile
+import com.typefree.ime.ime.AiInlineInputEditor
+import com.typefree.ime.ime.ImeUiState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * Test-friendly abstraction over Android [InputConnection] batch editing so both live Android
@@ -63,6 +67,112 @@ class RealInputConnectionAdapter(
 }
 
 /**
+ * [EditorBatchConnection] backed directly by [ImeUiState.aiInlineInputBuffer] so enhanced codetable
+ * engines (`CodetableEnhancedInputEngine` — Xiaohe Yinxing, Tiger, Wubi, Jiandao) route all
+ * candidate commits, paired brackets (`;o`), repeat (`;f`), and undo (`;i`) into the in-keyboard
+ * AI prompt box whenever [ImeUiState.isAiInlineInputActive] is true, without touching the host
+ * app's [InputConnection] or overwriting active editor selections.
+ */
+class AiInlineBufferBatchConnection(
+    private val stateFlow: MutableStateFlow<ImeUiState>,
+    private val onReadClipboard: () -> String = { "" },
+    private val onWriteClipboard: (String) -> Unit = {}
+) : EditorBatchConnection {
+    override fun beginBatchEdit(): Boolean = true
+    override fun endBatchEdit(): Boolean = true
+
+    override fun commitText(text: CharSequence, newCursorPosition: Int): Boolean {
+        val str = text.toString()
+        stateFlow.update { st ->
+            val safeCur = st.aiInlineInputCursor.coerceIn(0, st.aiInlineInputBuffer.length)
+            val nextBuf = st.aiInlineInputBuffer.substring(0, safeCur) + str + st.aiInlineInputBuffer.substring(safeCur)
+            val nextCur = if (newCursorPosition > 0) {
+                (safeCur + str.length + newCursorPosition - 1).coerceIn(0, nextBuf.length)
+            } else {
+                (safeCur + newCursorPosition).coerceIn(0, nextBuf.length)
+            }
+            st.copy(aiInlineInputBuffer = nextBuf, aiInlineInputCursor = nextCur)
+        }
+        return true
+    }
+
+    override fun getExtractedSelectionStart(): Int? {
+        val st = stateFlow.value
+        return st.aiInlineInputCursor.coerceIn(0, st.aiInlineInputBuffer.length)
+    }
+
+    override fun setSelection(start: Int, end: Int): Boolean {
+        stateFlow.update { st ->
+            st.copy(aiInlineInputCursor = end.coerceIn(0, st.aiInlineInputBuffer.length))
+        }
+        return true
+    }
+
+    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+        stateFlow.update { st ->
+            val buf = st.aiInlineInputBuffer
+            val cur = st.aiInlineInputCursor.coerceIn(0, buf.length)
+            val delStart = (cur - beforeLength.coerceAtLeast(0)).coerceAtLeast(0)
+            val delEnd = (cur + afterLength.coerceAtLeast(0)).coerceAtMost(buf.length)
+            val nextBuf = buf.removeRange(delStart, delEnd)
+            st.copy(aiInlineInputBuffer = nextBuf, aiInlineInputCursor = delStart)
+        }
+        return true
+    }
+
+    override fun sendDpadLeftKeyEvent() {
+        stateFlow.update { st ->
+            st.copy(
+                aiInlineInputCursor = AiInlineInputEditor.moveCursor(
+                    buffer = st.aiInlineInputBuffer,
+                    cursor = st.aiInlineInputCursor,
+                    deltaChars = -1
+                )
+            )
+        }
+    }
+
+    override fun getTextBeforeCursor(n: Int): CharSequence? {
+        val st = stateFlow.value
+        return AiInlineInputEditor.textBeforeCursor(st.aiInlineInputBuffer, st.aiInlineInputCursor, n)
+    }
+
+    override fun getTextAfterCursor(n: Int): CharSequence? {
+        val st = stateFlow.value
+        return AiInlineInputEditor.textAfterCursor(st.aiInlineInputBuffer, st.aiInlineInputCursor, n)
+    }
+
+    override fun performContextMenuAction(id: Int): Boolean {
+        return when (id) {
+            android.R.id.paste -> {
+                val clip = onReadClipboard()
+                if (clip.isNotEmpty()) commitText(clip, 1) else false
+            }
+            android.R.id.copy -> {
+                val buf = stateFlow.value.aiInlineInputBuffer
+                if (buf.isNotEmpty()) {
+                    onWriteClipboard(buf)
+                    true
+                } else {
+                    false
+                }
+            }
+            android.R.id.cut -> {
+                val buf = stateFlow.value.aiInlineInputBuffer
+                if (buf.isNotEmpty()) {
+                    onWriteClipboard(buf)
+                    stateFlow.update { it.copy(aiInlineInputBuffer = "", aiInlineInputCursor = 0) }
+                    true
+                } else {
+                    false
+                }
+            }
+            else -> false
+        }
+    }
+}
+
+/**
  * Executes [CommitAction] on Android [InputConnection]:
  * - Batch paired-bracket commit + flicker-free cursor centering (`;o -> 「|」`) with `DPAD_LEFT` fallback,
  * - Atomic `;i` (`UndoLastCommit`) across both centered pairs and 4-byte UTF-16 surrogate pairs,
@@ -91,6 +201,9 @@ class AndroidCommitExecutor(
         private set
 
     private var isExecutingInternalCommit: Boolean = false
+
+    val isInternalCommitInProgress: Boolean
+        get() = isExecutingInternalCommit
 
     var autoLearnCommitCount: Int = 0
         private set

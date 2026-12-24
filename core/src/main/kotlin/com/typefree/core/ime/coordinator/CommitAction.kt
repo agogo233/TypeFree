@@ -186,5 +186,6 @@ data class EnhancedCandidate(
 data class SlashSnippetEntry(
     val code: String,
     val title: String,
-    val content: String
+    val content: String,
+    val allowAiSlot: Boolean = true
 )

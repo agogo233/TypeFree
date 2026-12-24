@@ -97,13 +97,21 @@ object ApiConfigBackupHelper {
         "englishAutoCap",
         "englishAutoCorrect",
         "phraseSuggestionL2Enabled",
+        "codetableTwoTierAutoPhraseEnabled",
+        "personalEnglishAutoLearnEnabled",
+        "leadingUppercaseTempEnglishEnabled",
+        "inlineSnippetCandidatesEnabled",
+        "topBarLeftToolsCsv",
+        "topBarShowWritePill",
+        "topBarShowHideKeyboard",
+        "topBarShowAiTextLabels",
         "customKeyGesturesJson",
         "customT9KeyGesturesJson",
         "clipboardHidePinnedInAll",
         "clipboardBottomSymbols",
+        "t9LeftRailSymbols",
+        "nineGridLeftRailSymbols",
         "flypyPeriodHoldTempShuangpin",
-        "topBarLeftToolsCsv",
-        "topBarShowWritePill",
         "inlinePreeditEnabled",
         "qwertySpaceLeftCnSymbol",
         "qwertySpaceLeftEnSymbol",
@@ -131,6 +139,8 @@ object ApiConfigBackupHelper {
         "bubbleEnabled",
         "translationTargets",
         "activeTranslateTarget",
+        "aiActionPresets",
+        "microTypography",
         "styles",
         "appRules",
         "dictionary",
@@ -387,24 +397,28 @@ object ApiConfigBackupHelper {
     }
 
     fun exportSettingsJson(settings: AppSettings, includeSecrets: Boolean = true): String {
+        val sanitizedBase = settings.copy(
+            aiActionPresets = settings.safeAiActionPresets(),
+            microTypography = settings.safeMicroTypography()
+        )
         val target = if (includeSecrets) {
-            settings
+            sanitizedBase
         } else {
-            val redactedVault = settings.providerVault.mapValues { (_, cred) ->
+            val redactedVault = sanitizedBase.providerVault.mapValues { (_, cred) ->
                 cred.copy(
                     apiKey = if (cred.apiKey.isNotBlank()) REDACTED_SECRET else "",
                     sttApiKey = if (cred.sttApiKey.isNotBlank()) REDACTED_SECRET else ""
                 )
             }
-            settings.copy(
-                sttConfig = settings.sttConfig.copy(
-                    apiKey = if (settings.sttConfig.apiKey.isNotBlank()) REDACTED_SECRET else ""
+            sanitizedBase.copy(
+                sttConfig = sanitizedBase.sttConfig.copy(
+                    apiKey = if (sanitizedBase.sttConfig.apiKey.isNotBlank()) REDACTED_SECRET else ""
                 ),
-                llmConfig = settings.llmConfig.copy(
-                    apiKey = if (settings.llmConfig.apiKey.isNotBlank()) REDACTED_SECRET else ""
+                llmConfig = sanitizedBase.llmConfig.copy(
+                    apiKey = if (sanitizedBase.llmConfig.apiKey.isNotBlank()) REDACTED_SECRET else ""
                 ),
-                multimodalConfig = settings.multimodalConfig.copy(
-                    apiKey = if (settings.multimodalConfig.apiKey.isNotBlank()) REDACTED_SECRET else ""
+                multimodalConfig = sanitizedBase.multimodalConfig.copy(
+                    apiKey = if (sanitizedBase.multimodalConfig.apiKey.isNotBlank()) REDACTED_SECRET else ""
                 ),
                 providerVault = redactedVault
             )
@@ -838,7 +852,8 @@ object ApiConfigBackupHelper {
                     voiceTriggers = item.optString("voiceTriggers") ?: "",
                     flypyCode = item.optString("flypyCode") ?: "",
                     content = expanded,
-                    enabled = item.optBoolean("enabled") ?: true
+                    enabled = item.optBoolean("enabled") ?: true,
+                    allowAiSlot = item.optBoolean("allowAiSlot") ?: true
                 )
             } ?: existingSettings.snippets
 
@@ -868,6 +883,51 @@ object ApiConfigBackupHelper {
                 )
             } ?: existingSettings.appRules
 
+            val mergedReplyAttitudes = rootObj.optArrayObjects("replyAttitudePresets")?.mapNotNull { item ->
+                val label = item.optString("label")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val instruction = item.optString("instruction")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                com.typefree.ime.data.ReplyAttitudePreset(
+                    id = item.optString("id")?.trim()?.takeIf { it.isNotEmpty() } ?: label,
+                    label = label,
+                    instruction = instruction
+                )
+            }?.takeIf { it.isNotEmpty() } ?: existingSettings.replyAttitudePresets
+
+            val mergedAiActionPresets = rootObj.optArrayObjects("aiActionPresets")?.mapIndexedNotNull { idx, item ->
+                val id = item.optString("id")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapIndexedNotNull null
+                val scope = com.typefree.core.ai.AiPresetScope.fromWire(item.optString("scope"))
+                    ?: com.typefree.core.ai.AiPresetScope.REWRITE
+                val title = item.optString("title")?.trim() ?: ""
+                val instruction = item.optString("instruction")?.trim() ?: ""
+                val targetLang = item.optString("targetLanguage")?.trim()?.takeIf { it.isNotEmpty() }
+                if (title.isEmpty() && targetLang == null) return@mapIndexedNotNull null
+                com.typefree.core.ai.AiActionPreset(
+                    id = id,
+                    scope = scope,
+                    emoji = item.optString("emoji")?.trim() ?: "",
+                    title = title,
+                    instruction = instruction,
+                    targetLanguage = targetLang,
+                    isBuiltIn = item.optBoolean("isBuiltIn") ?: false,
+                    enabled = item.optBoolean("enabled") ?: true,
+                    sortOrder = item.optLong("sortOrder")?.toInt() ?: ((idx + 1) * 10)
+                ).sanitized(fallbackOrder = (idx + 1) * 10)
+            }?.takeIf { it.isNotEmpty() }?.let { incoming ->
+                com.typefree.core.ai.AiActionPresetCatalog.mergePresets(
+                    primary = incoming,
+                    secondary = existingSettings.safeAiActionPresets()
+                )
+            } ?: existingSettings.safeAiActionPresets()
+
+            val mergedMicroTypography = rootObj.get("microTypography")?.takeIf { it.isJsonObject }?.asJsonObject?.let { mt ->
+                val base = existingSettings.safeMicroTypography()
+                com.typefree.core.ai.MicroTypographyConfig(
+                    imDropSingleSentencePeriod = mt.optBoolean("imDropSingleSentencePeriod") ?: base.imDropSingleSentencePeriod,
+                    cjkLatinAutoSpace = mt.optBoolean("cjkLatinAutoSpace") ?: base.cjkLatinAutoSpace,
+                    preferArabicNumerals = mt.optBoolean("preferArabicNumerals") ?: base.preferArabicNumerals,
+                    adaptiveBulletLineBreaks = mt.optBoolean("adaptiveBulletLineBreaks") ?: base.adaptiveBulletLineBreaks
+                )
+            } ?: existingSettings.safeMicroTypography()
             val mergedDict = rootObj.optArrayObjects("dictionary")?.mapNotNull { item ->
                 val term = item.optString("term")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 val parsedSource = item.optString("source")?.let { s ->
@@ -1147,6 +1207,14 @@ object ApiConfigBackupHelper {
                     ?: existingSettings.englishAutoCorrect,
                 phraseSuggestionL2Enabled = rootObj.optBoolean("phraseSuggestionL2Enabled")
                     ?: existingSettings.phraseSuggestionL2Enabled,
+                codetableTwoTierAutoPhraseEnabled = rootObj.optBoolean("codetableTwoTierAutoPhraseEnabled")
+                    ?: existingSettings.codetableTwoTierAutoPhraseEnabled,
+                personalEnglishAutoLearnEnabled = rootObj.optBoolean("personalEnglishAutoLearnEnabled")
+                    ?: existingSettings.personalEnglishAutoLearnEnabled,
+                leadingUppercaseTempEnglishEnabled = rootObj.optBoolean("leadingUppercaseTempEnglishEnabled")
+                    ?: existingSettings.leadingUppercaseTempEnglishEnabled,
+                inlineSnippetCandidatesEnabled = rootObj.optBoolean("inlineSnippetCandidatesEnabled")
+                    ?: existingSettings.inlineSnippetCandidatesEnabled,
                 customKeyGesturesJson = rootObj.optString("customKeyGesturesJson")
                     ?: existingSettings.customKeyGesturesJson,
                 customT9KeyGesturesJson = rootObj.optString("customT9KeyGesturesJson")
@@ -1189,15 +1257,28 @@ object ApiConfigBackupHelper {
                     ?: existingSettings.bubbleEnabled,
                 translationTargets = mergedTargets,
                 activeTranslateTarget = mergedActiveTarget,
+                replyAttitudePresets = mergedReplyAttitudes,
+                aiActionPresets = mergedAiActionPresets,
+                microTypography = mergedMicroTypography,
                 styles = mergedStyles,
                 appRules = mergedRules,
                 dictionary = mergedDict,
+                t9LeftRailSymbols = rootObj.optStringArray("t9LeftRailSymbols")
+                    ?.let { com.typefree.ime.data.T9LeftRailSymbols.sanitizeList(it, com.typefree.ime.data.T9LeftRailSymbols.DEFAULT_T9_SYMBOLS) }
+                    ?: existingSettings.t9LeftRailSymbols,
+                nineGridLeftRailSymbols = rootObj.optStringArray("nineGridLeftRailSymbols")
+                    ?.let { com.typefree.ime.data.T9LeftRailSymbols.sanitizeList(it, com.typefree.ime.data.T9LeftRailSymbols.DEFAULT_NINE_GRID_SYMBOLS) }
+                    ?: existingSettings.nineGridLeftRailSymbols,
                 flypyPeriodHoldTempShuangpin = rootObj.optBoolean("flypyPeriodHoldTempShuangpin")
                     ?: existingSettings.flypyPeriodHoldTempShuangpin,
                 topBarLeftToolsCsv = rootObj.optString("topBarLeftToolsCsv")
                     ?.takeIf { it.isNotBlank() } ?: existingSettings.topBarLeftToolsCsv,
                 topBarShowWritePill = rootObj.optBoolean("topBarShowWritePill")
                     ?: existingSettings.topBarShowWritePill,
+                topBarShowHideKeyboard = rootObj.optBoolean("topBarShowHideKeyboard")
+                    ?: existingSettings.topBarShowHideKeyboard,
+                topBarShowAiTextLabels = rootObj.optBoolean("topBarShowAiTextLabels")
+                    ?: existingSettings.topBarShowAiTextLabels,
                 inlinePreeditEnabled = rootObj.optBoolean("inlinePreeditEnabled")
                     ?: existingSettings.inlinePreeditEnabled,
                 qwertySpaceLeftCnSymbol = rootObj.optString("qwertySpaceLeftCnSymbol")

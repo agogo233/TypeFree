@@ -1,8 +1,10 @@
 package com.typefree.ime.ime.chrome
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
@@ -86,7 +88,6 @@ import com.typefree.ime.ime.clipboard.ClipboardSmartExtractor
 import com.typefree.ime.ime.clipboard.SmartClipKind
 import com.typefree.ime.ui.components.TypeFreeIcons
 import com.typefree.ime.ui.theme.LocalTypeFreeKeyboardPalette
-import com.typefree.ime.ui.theme.TypeFreeEmerald
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -223,28 +224,40 @@ object TopBarSlotPolicy {
         hasActiveSelection: Boolean = false,
         measuredAskAiFullDp: Float? = null,
         measuredPenFullDp: Float? = null,
-        measuredVoiceFullDp: Float? = null
+        measuredVoiceFullDp: Float? = null,
+        preferIconOnlyAiButtons: Boolean = false,
+        showHideKeyboardButton: Boolean = false,
+        leftToolCount: Int = if (showClipboardButton) 1 else 0
     ): QwertyTopBarLayoutPlan {
         // When a fresh clipboard paste banner takes over the middle, hide the redundant
         // clipboard icon on the left to maximize readable preview space (user can dismiss via ×).
         val effectiveClipboardIcon = showClipboardButton && !isClipboardBannerActive
         val isEn = lang == AppLang.EN
         val pillGap = 4f
-        val compactIconSlot = 28f + pillGap // 28dp circular icon button + 4dp gap
+        val compactIconSlot = if (preferIconOnlyAiButtons) (34f + 2f) else (28f + pillGap)
 
-        val voiceWidth = measuredVoiceFullDp ?: 58f
-        val fullPenSlot = (measuredPenFullDp ?: if (isEn) 52f else 50f) + pillGap
-        val fullAskAiSlot = (measuredAskAiFullDp ?: if (isEn) 56f else 52f) + pillGap
-        val smallIconSlot = 30f
+        val voiceWidth = measuredVoiceFullDp ?: 60f
+        val hideKeyboardWidth = if (showHideKeyboardButton) (34f + 8f) else 0f // 34dp touch target + 8dp anti-mis-tap gap
+        val fullPenSlot = (measuredPenFullDp ?: if (isEn) 54f else 52f) + pillGap
+        val fullAskAiSlot = (measuredAskAiFullDp ?: if (isEn) 58f else 54f) + pillGap
+        val smallIconSlot = if (preferIconOnlyAiButtons) 35f else 30f
+        val toolBtnWidth = if (preferIconOnlyAiButtons) 34f else WIDTH_TOOL_BUTTON_DP
+        val resolvedLeftCount = if (effectiveClipboardIcon) {
+            leftToolCount.coerceAtLeast(1)
+        } else if (showClipboardButton && isClipboardBannerActive) {
+            (leftToolCount - 1).coerceAtLeast(0)
+        } else {
+            leftToolCount.coerceAtLeast(0)
+        }
 
-        val leftFixedWidth = WIDTH_TOOL_BUTTON_DP +
+        val leftFixedWidth = toolBtnWidth +
             (if (showUndoButton) smallIconSlot else 0f) +
-            (if (effectiveClipboardIcon) smallIconSlot else 0f) +
+            (resolvedLeftCount * smallIconSlot) +
             (if (isIncognito) WIDTH_INCOGNITO_BADGE_DP else 0f) +
             WIDTH_GAP_BETWEEN_CLUSTERS_DP
 
         if (hasPriorityBanner) {
-            val remainingForBanner = availableWidthDp - leftFixedWidth - voiceWidth
+            val remainingForBanner = availableWidthDp - leftFixedWidth - voiceWidth - hideKeyboardWidth
             val canShowBanner = remainingForBanner >= MIN_INLINE_BANNER_WIDTH_DP
             return QwertyTopBarLayoutPlan(
                 bannerTakesOverMiddle = canShowBanner,
@@ -257,11 +270,13 @@ object TopBarSlotPolicy {
 
         var showAskAi = wantAskAi
         var showPen = wantVoicePen
+        // Recommended clean mode: idle Help Write stays a borderless icon;
+        // contextual triggers ([Ask AI] when editor has text, [Edit] when text is selected) dynamically expand.
         var compactAskAi = false
-        var compactPen = false
+        var compactPen = preferIconOnlyAiButtons && !hasActiveSelection
 
         fun rightClusterWidth(): Float {
-            var w = voiceWidth
+            var w = voiceWidth + hideKeyboardWidth
             if (showPen) w += if (compactPen) compactIconSlot else fullPenSlot
             if (showAskAi) w += if (compactAskAi) compactIconSlot else fullAskAiSlot
             return w
@@ -304,16 +319,15 @@ fun TopBarToolPanelButton(
     onClick: () -> Unit
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
-    val bgColor = if (isOpen) palette.primaryMicSolid else palette.keyCapBg
-    val borderColor = if (isOpen) Color.Transparent else palette.keyBorder
+    val bgColor = if (isOpen) palette.primaryMicSolid else Color.Transparent
     val iconTint = if (isOpen) palette.onPrimaryMic else palette.keyTextPrimary
 
     Box(
         modifier = Modifier
-            .size(28.dp)
-            .clip(CircleShape)
+            .width(34.dp)
+            .height(32.dp)
+            .clip(RoundedCornerShape(10.dp))
             .background(bgColor)
-            .border(1.dp, borderColor, CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -321,7 +335,7 @@ fun TopBarToolPanelButton(
             imageVector = TypeFreeIcons.LogoMark,
             contentDescription = if (isOpen) "收起工具面板" else "展开工具面板",
             tint = iconTint,
-            modifier = Modifier.size(15.dp)
+            modifier = Modifier.size(20.dp)
         )
     }
 }
@@ -442,13 +456,13 @@ fun TypeFreeTopBar(
             }
             return (hPadEachDp * 2f) + iconDp + gapDp + textWidthDp + 2f
         }
-        val hPad = if (isEnUi) 6.5f else 8f
-        val gap = if (isEnUi) 2.5f else 3f
-        val voicePad = if (isEnUi) 7f else 8.5f
+        val hPad = if (isEnUi) 7f else 8.5f
+        val gap = if (isEnUi) 3f else 3.5f
+        val voicePad = if (isEnUi) 8f else 9.5f
         Triple(
-            measurePillDp(askAiText, hPad, 11f, gap),
-            measurePillDp(slotState.voicePenLabel, hPad, 11f, gap),
-            measurePillDp(voiceIdleText, voicePad, 11.5f, 3f)
+            measurePillDp(askAiText, hPad, 13.5f, gap),
+            measurePillDp(slotState.voicePenLabel, hPad, 13.5f, gap),
+            measurePillDp(voiceIdleText, voicePad, 14f, 3.5f)
         )
     }
 
@@ -457,6 +471,12 @@ fun TypeFreeTopBar(
             .fillMaxWidth()
             .height(metrics.topBarHeight)
     ) {
+        val leftTools = remember(settings.topBarLeftToolsCsv) { settings.resolvedTopBarLeftTools() }
+        val effectiveShowClip = slotState.showClipboardButton && (TopBarToolIds.CLIPBOARD in leftTools)
+        val effectiveShowPen = slotState.showVoicePenPill && settings.topBarShowWritePill
+        val preferIconOnlyAi = !settings.topBarShowAiTextLabels
+        val showHideBtn = settings.topBarShowHideKeyboard
+
         if (uiState.isToolPanelOpen && (uiState.isToolPanelTextEditExpanded || uiState.isToolPanelHeightExpanded)) {
             ToolPanelSubViewTopBarHeader(
                 uiState = uiState,
@@ -466,50 +486,61 @@ fun TypeFreeTopBar(
             return@BoxWithConstraints
         }
 
-        if (isNumberLayerActive && !uiState.isFlypyComposing && !uiState.isToolPanelOpen) {
-            val isUltraNarrow = maxWidth < 300.dp
-            Box(
+        if (isNumberLayerActive && !uiState.isFlypyComposing && !uiState.isToolPanelOpen && !isInlineAutofillBannerActive) {
+            val isCompactBar = maxWidth < 368.dp
+            val isUltraNarrow = maxWidth < 312.dp
+            val showNumberLayerUndo = slotState.showUndoButton && maxWidth >= 344.dp
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight()
+                    .fillMaxHeight(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.align(Alignment.CenterStart),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     TopBarToolPanelButton(
                         isOpen = uiState.isToolPanelOpen,
                         onClick = onToggleToolPanel
                     )
-                    if (slotState.showUndoButton && !isUltraNarrow) {
+                    if (effectiveShowClip && !isUltraNarrow) {
+                        TopBarClipboardIconButton(
+                            isOpen = uiState.isClipboardOpen,
+                            hasFreshClip = freshClip != null,
+                            onClick = onToggleClipboard
+                        )
+                    }
+                    if (showNumberLayerUndo) {
                         TopBarUndoIconButton(onClick = onPerformUndo)
                     }
                 }
 
+                Spacer(modifier = Modifier.weight(1f))
+
                 TopBarNumberLayerSegmentedCapsule(
                     isNineGridNumberPad = isNineGridNumberPad,
-                    compactPadding = isUltraNarrow,
-                    onSelectNineGridNumberPad = onSelectNineGridNumberPad,
-                    modifier = Modifier.align(Alignment.Center)
+                    compactPadding = isCompactBar,
+                    onSelectNineGridNumberPad = onSelectNineGridNumberPad
                 )
 
+                Spacer(modifier = Modifier.weight(1f))
+
                 Row(
-                    modifier = Modifier.align(Alignment.CenterEnd),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    TopBarClipboardIconButton(
-                        isOpen = uiState.isClipboardOpen,
-                        hasFreshClip = freshClip != null,
-                        onClick = onToggleClipboard
-                    )
                     QwertyTopBarHoldVoiceCapsule(
                         isRecordingInPlace = uiState.voicePhase is VoicePhase.Recording,
                         onTapSwitchToVoice = { onSelectTabMode(KeyboardTabMode.VOICE) },
                         onStartVoiceDictation = onStartVoiceDictation,
                         onStopVoiceDictation = onStopVoiceDictation
                     )
+                    if (showHideBtn && !isUltraNarrow) {
+                        TopBarHideKeyboardButton(
+                            onClick = { onAction(ImeUiAction.HideKeyboard) }
+                        )
+                    }
                 }
             }
             return@BoxWithConstraints
@@ -531,7 +562,7 @@ fun TypeFreeTopBar(
                     isOpen = uiState.isToolPanelOpen,
                     onClick = onToggleToolPanel
                 )
-                if (slotState.showClipboardButton) {
+                if (effectiveShowClip) {
                     TopBarClipboardIconButton(
                         isOpen = uiState.isClipboardOpen,
                         hasFreshClip = freshClip != null,
@@ -552,24 +583,26 @@ fun TypeFreeTopBar(
             TopBarSlotPolicy.resolveQwertyBarLayout(
                 availableWidthDp = maxWidth.value,
                 showUndoButton = slotState.showUndoButton,
-                showClipboardButton = slotState.showClipboardButton,
+                showClipboardButton = effectiveShowClip,
                 isIncognito = uiState.isIncognitoMode,
                 hasPriorityBanner = hasPriorityBanner,
                 isClipboardBannerActive = isClipboardBannerActive || isInlineAutofillBannerActive,
                 wantAskAi = wantAskAi,
-                wantVoicePen = slotState.showVoicePenPill,
+                wantVoicePen = effectiveShowPen,
                 lang = appLang,
                 hasActiveSelection = uiState.rawSelectedText.isNotBlank(),
                 measuredAskAiFullDp = measuredAskAiDp,
                 measuredPenFullDp = measuredPenDp,
-                measuredVoiceFullDp = measuredVoiceDp
+                measuredVoiceFullDp = measuredVoiceDp,
+                preferIconOnlyAiButtons = preferIconOnlyAi,
+                showHideKeyboardButton = showHideBtn,
+                leftToolCount = leftTools.size
             )
         } else {
             null
         }
-        val showClipboardBtn = qwertyPlan?.showClipboardIconButton ?: slotState.showClipboardButton
+        val showClipboardBtn = qwertyPlan?.showClipboardIconButton ?: effectiveShowClip
         val allowInlineBanner = qwertyPlan?.showLeftInlineBanner ?: true
-        val leftTools = remember(settings.topBarLeftToolsCsv) { settings.resolvedTopBarLeftTools() }
 
         Row(
             modifier = Modifier
@@ -604,7 +637,7 @@ fun TypeFreeTopBar(
         Row(
             modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             TopBarToolPanelButton(
                 isOpen = uiState.isToolPanelOpen,
@@ -623,9 +656,15 @@ fun TypeFreeTopBar(
                     }
                     TopBarToolIds.EMOJI -> TopBarPinnedToolIconButton(
                         icon = TypeFreeIcons.EmojiSmile,
-                        contentDesc = tr("表情符号", "Emoji", "表情符號"),
-                        active = uiState.isExpressionPanelOpen,
+                        contentDesc = tr("表情", "Emoji", "表情"),
+                        active = uiState.isExpressionPanelOpen && uiState.activeExpressionTab != ExpressionTab.SYMBOL,
                         onClick = { onAction(ImeUiAction.OpenExpressionPanel(ExpressionTab.EMOJI)) }
+                    )
+                    TopBarToolIds.SYMBOLS -> TopBarPinnedToolIconButton(
+                        icon = TypeFreeIcons.SymbolsMark,
+                        contentDesc = tr("符号", "Symbols", "符號"),
+                        active = uiState.isExpressionPanelOpen && uiState.activeExpressionTab == ExpressionTab.SYMBOL,
+                        onClick = { onAction(ImeUiAction.OpenExpressionPanel(ExpressionTab.SYMBOL)) }
                     )
                     TopBarToolIds.TEXT_EDIT -> TopBarPinnedToolIconButton(
                         icon = TypeFreeIcons.TextCursorEdit,
@@ -666,10 +705,11 @@ fun TypeFreeTopBar(
             }
 
             // In VOICE / TRANSLATE / ToolPanel mode, render [✍️ 帮写/改写] on the left
-            if (!isQwertyRightCluster && slotState.showVoicePenPill) {
+            if (!isQwertyRightCluster && effectiveShowPen) {
                 TopBarVoicePenPill(
                     label = slotState.voicePenLabel,
                     isHighlighted = uiState.shouldShowTopBarSpeakToEditPill,
+                    compactIconOnly = (preferIconOnlyAi && uiState.rawSelectedText.isBlank()) || this@BoxWithConstraints.maxWidth < 300.dp,
                     onClick = onOpenHelpMeWrite
                 )
             }
@@ -679,14 +719,14 @@ fun TypeFreeTopBar(
                     modifier = Modifier
                         .height(24.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(TypeFreeEmerald.copy(alpha = 0.16f))
-                        .border(1.dp, TypeFreeEmerald.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                        .background(palette.panelAccentSolid.copy(alpha = 0.16f))
+                        .border(1.dp, palette.panelAccentSolid.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
                         .clickable(onClick = onToggleManualIncognito)
                         .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    val incTint = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                    val incTint = palette.panelAccent
                     Icon(
                         imageVector = TypeFreeIcons.IncognitoMask,
                         contentDescription = tr("无痕模式", "Incognito Mode", "無痕模式"),
@@ -713,13 +753,13 @@ fun TypeFreeTopBar(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(TypeFreeEmerald.copy(alpha = 0.16f))
-                        .border(1.dp, TypeFreeEmerald.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                        .background(palette.panelAccentSolid.copy(alpha = 0.16f))
+                        .border(1.dp, palette.panelAccentSolid.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = statusLabel,
-                        color = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                        color = palette.panelAccent,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -738,8 +778,8 @@ fun TypeFreeTopBar(
                     modifier = Modifier
                         .weight(1f, fill = false)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(TypeFreeEmerald.copy(alpha = 0.15f))
-                        .border(1.dp, TypeFreeEmerald.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .background(palette.panelAccentSolid.copy(alpha = 0.15f))
+                        .border(1.dp, palette.panelAccentSolid.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
@@ -748,7 +788,7 @@ fun TypeFreeTopBar(
                             "✓ Added \"$learnedTerm\" to dictionary",
                             "✓ 已自動收入詞典「$learnedTerm」"
                         ),
-                        color = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                        color = palette.panelAccent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -777,7 +817,7 @@ fun TypeFreeTopBar(
                 val smart = remember(freshClip.text) {
                     ClipboardSmartExtractor.extractPrimary(freshClip.text)
                 }
-                val clipTint = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                val clipTint = palette.panelAccent
                 if (smart != null && smart.extractedValue != freshClip.text.trim()) {
                     val smartIcon: ImageVector = when (smart.kind) {
                         SmartClipKind.OTP_CODE -> TypeFreeIcons.HashCode
@@ -794,8 +834,8 @@ fun TypeFreeTopBar(
                                 .weight(1f, fill = false)
                                 .height(26.dp)
                                 .clip(RoundedCornerShape(13.dp))
-                                .background(TypeFreeEmerald.copy(alpha = 0.15f))
-                                .border(1.dp, TypeFreeEmerald.copy(alpha = 0.48f), RoundedCornerShape(13.dp))
+                                .background(palette.panelAccentSolid.copy(alpha = 0.15f))
+                                .border(1.dp, palette.panelAccentSolid.copy(alpha = 0.48f), RoundedCornerShape(13.dp))
                                 .clickable { onPasteClipboardText(smart.extractedValue) }
                                 .padding(horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -870,8 +910,8 @@ fun TypeFreeTopBar(
                                 .weight(1f, fill = false)
                                 .height(26.dp)
                                 .clip(RoundedCornerShape(13.dp))
-                                .background(TypeFreeEmerald.copy(alpha = 0.15f))
-                                .border(1.dp, TypeFreeEmerald.copy(alpha = 0.48f), RoundedCornerShape(13.dp))
+                                .background(palette.panelAccentSolid.copy(alpha = 0.15f))
+                                .border(1.dp, palette.panelAccentSolid.copy(alpha = 0.48f), RoundedCornerShape(13.dp))
                                 .clickable { onPasteClipboardText(freshClip.text) }
                                 .padding(horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -958,7 +998,7 @@ fun TypeFreeTopBar(
         if (isQwertyRightCluster && qwertyPlan != null) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 if (qwertyPlan.showRightAskAi) {
                     TopBarAskAiPill(
@@ -975,79 +1015,99 @@ fun TypeFreeTopBar(
                         onClick = onOpenHelpMeWrite
                     )
                 }
+                if (qwertyPlan.showRightAskAi || qwertyPlan.showRightVoicePen) {
+                    Spacer(modifier = Modifier.width(2.dp))
+                }
                 QwertyTopBarHoldVoiceCapsule(
                     isRecordingInPlace = uiState.voicePhase is VoicePhase.Recording,
                     onTapSwitchToVoice = { onSelectTabMode(KeyboardTabMode.VOICE) },
                     onStartVoiceDictation = onStartVoiceDictation,
                     onStopVoiceDictation = onStopVoiceDictation
                 )
+                if (showHideBtn) {
+                    // 8dp anti-mis-tap spacing (3dp row spacing + 5dp spacer) between hold-voice capsule and Hide Keyboard
+                    Spacer(modifier = Modifier.width(5.dp))
+                    TopBarHideKeyboardButton(
+                        onClick = { onAction(ImeUiAction.HideKeyboard) }
+                    )
+                }
             }
         } else {
             Row(
-                modifier = Modifier
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(15.dp))
-                    .background(palette.capsuleTrackBg)
-                    .border(1.dp, palette.keyBorder, RoundedCornerShape(15.dp))
-                    .padding(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                if (uiState.tabMode != KeyboardTabMode.VOICE) {
+                Row(
+                    modifier = Modifier
+                        .height(29.dp)
+                        .clip(RoundedCornerShape(14.5.dp))
+                        .background(palette.capsuleTrackBg)
+                        .border(1.dp, palette.keyBorder, RoundedCornerShape(14.5.dp))
+                        .padding(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    if (uiState.tabMode != KeyboardTabMode.VOICE) {
+                        ModeSegmentItem(
+                            selected = false,
+                            width = 30.dp,
+                            onClick = { onSelectTabMode(KeyboardTabMode.VOICE) }
+                        ) { contentColor ->
+                            Icon(
+                                imageVector = TypeFreeIcons.VoiceWaveform,
+                                contentDescription = "语音模式",
+                                tint = contentColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+
+                    val schemeBadge = if (uiState.isFlypyChineseMode) {
+                        AppStrings.inputSchemeShortBadge(uiState.activeInputScheme, appLang)
+                    } else {
+                        "EN"
+                    }
                     ModeSegmentItem(
-                        selected = false,
-                        width = 30.dp,
-                        onClick = { onSelectTabMode(KeyboardTabMode.VOICE) }
+                        selected = uiState.tabMode == KeyboardTabMode.QWERTY && !uiState.isToolPanelOpen,
+                        width = 52.dp,
+                        onClick = {
+                            if (uiState.tabMode == KeyboardTabMode.QWERTY && !uiState.isToolPanelOpen) {
+                                onToggleFlypyLanguageMode()
+                            } else {
+                                onSelectTabMode(KeyboardTabMode.QWERTY)
+                            }
+                        }
                     ) { contentColor ->
-                        Icon(
-                            imageVector = TypeFreeIcons.VoiceWaveform,
-                            contentDescription = "语音模式",
-                            tint = contentColor,
-                            modifier = Modifier.size(14.dp)
+                        Text(
+                            text = if (appLang == AppLang.EN) {
+                                if (uiState.isFlypyChineseMode) "$schemeBadge Type" else "ABC"
+                            } else {
+                                "$schemeBadge 打字"
+                            },
+                            color = contentColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
+
+                    ModeSegmentItem(
+                        selected = uiState.tabMode == KeyboardTabMode.TRANSLATE && !uiState.isToolPanelOpen,
+                        width = 34.dp,
+                        onClick = { onSelectTabMode(KeyboardTabMode.TRANSLATE) }
+                    ) { contentColor ->
+                        Text(
+                            text = "文A",
+                            color = contentColor,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
                         )
                     }
                 }
-
-                val schemeBadge = if (uiState.isFlypyChineseMode) {
-                    AppStrings.inputSchemeShortBadge(uiState.activeInputScheme, appLang)
-                } else {
-                    "EN"
-                }
-                ModeSegmentItem(
-                    selected = uiState.tabMode == KeyboardTabMode.QWERTY && !uiState.isToolPanelOpen,
-                    width = 52.dp,
-                    onClick = {
-                        if (uiState.tabMode == KeyboardTabMode.QWERTY && !uiState.isToolPanelOpen) {
-                            onToggleFlypyLanguageMode()
-                        } else {
-                            onSelectTabMode(KeyboardTabMode.QWERTY)
-                        }
-                    }
-                ) { contentColor ->
-                    Text(
-                        text = if (appLang == AppLang.EN) {
-                            if (uiState.isFlypyChineseMode) "$schemeBadge Type" else "ABC"
-                        } else {
-                            "$schemeBadge 打字"
-                        },
-                        color = contentColor,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
-                }
-
-                ModeSegmentItem(
-                    selected = uiState.tabMode == KeyboardTabMode.TRANSLATE && !uiState.isToolPanelOpen,
-                    width = 34.dp,
-                    onClick = { onSelectTabMode(KeyboardTabMode.TRANSLATE) }
-                ) { contentColor ->
-                    Text(
-                        text = "文A",
-                        color = contentColor,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
+                if (showHideBtn) {
+                    TopBarHideKeyboardButton(
+                        onClick = { onAction(ImeUiAction.HideKeyboard) }
                     )
                 }
             }
@@ -1149,46 +1209,41 @@ private fun TopBarVoicePenPill(
     if (compactIconOnly) {
         Box(
             modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(if (isHighlighted) palette.primaryMicSolid else palette.keyCapBg)
-                .border(
-                    width = 1.dp,
-                    color = if (isHighlighted) Color.Transparent else palette.keyBorder,
-                    shape = CircleShape
-                )
+                .width(34.dp)
+                .height(32.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (isHighlighted) palette.primaryMicSolid else Color.Transparent)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = TypeFreeIcons.VoicePen,
+                imageVector = TypeFreeIcons.EditPen,
                 contentDescription = label,
                 tint = if (isHighlighted) palette.onPrimaryMic else palette.keyTextPrimary,
-                modifier = Modifier.size(12.5.dp)
+                modifier = Modifier.size(20.5.dp)
             )
         }
         return
     }
     Row(
         modifier = Modifier
-            .height(28.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .height(29.dp)
+            .clip(RoundedCornerShape(14.5.dp))
             .background(if (isHighlighted) palette.primaryMicSolid else palette.keyCapBg)
-            .border(
-                width = 1.dp,
-                color = if (isHighlighted) Color.Transparent else palette.keyBorder,
-                shape = RoundedCornerShape(14.dp)
+            .then(
+                if (isHighlighted) Modifier
+                else Modifier.border(1.dp, palette.keyBorder, RoundedCornerShape(14.5.dp))
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = if (isEn) 6.5.dp else 8.dp),
+            .padding(horizontal = if (isEn) 7.dp else 8.5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (isEn) 2.5.dp else 3.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (isEn) 3.dp else 3.5.dp)
     ) {
         Icon(
-            imageVector = TypeFreeIcons.VoicePen,
+            imageVector = TypeFreeIcons.EditPen,
             contentDescription = label,
             tint = if (isHighlighted) palette.onPrimaryMic else palette.keyTextPrimary,
-            modifier = Modifier.size(11.dp)
+            modifier = Modifier.size(13.5.dp)
         )
         Text(
             text = label,
@@ -1211,19 +1266,14 @@ fun TopBarAskAiPill(
     val palette = LocalTypeFreeKeyboardPalette.current
     val isEn = LocalAppLanguage.current == AppLang.EN
     val fgColor = if (palette.isDark) Color(0xFFA5B4FC) else Color(0xFF4F46E5)
-    val bgAlpha = if (isSelectionActive) 0.22f else if (palette.isDark) 0.14f else 0.10f
-    val borderAlpha = if (isSelectionActive) 0.65f else if (palette.isDark) 0.38f else 0.35f
+    val bgAlpha = if (isSelectionActive) 0.24f else if (palette.isDark) 0.17f else 0.12f
     if (compactIconOnly) {
         Box(
             modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
+                .width(34.dp)
+                .height(32.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .background(AskAiPillIndigo.copy(alpha = bgAlpha))
-                .border(
-                    width = if (isSelectionActive) 1.25.dp else 1.dp,
-                    color = AskAiPillIndigo.copy(alpha = borderAlpha),
-                    shape = CircleShape
-                )
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
@@ -1231,31 +1281,33 @@ fun TopBarAskAiPill(
                 imageVector = TypeFreeIcons.Search,
                 contentDescription = tr("问AI", "Ask AI", "問AI"),
                 tint = fgColor,
-                modifier = Modifier.size(12.5.dp)
+                modifier = Modifier.size(18.dp)
             )
         }
         return
     }
     Row(
         modifier = Modifier
-            .height(28.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .height(29.dp)
+            .clip(RoundedCornerShape(14.5.dp))
             .background(AskAiPillIndigo.copy(alpha = bgAlpha))
-            .border(
-                width = if (isSelectionActive) 1.25.dp else 1.dp,
-                color = AskAiPillIndigo.copy(alpha = borderAlpha),
-                shape = RoundedCornerShape(14.dp)
+            .then(
+                if (isSelectionActive) {
+                    Modifier.border(1.dp, AskAiPillIndigo.copy(alpha = 0.55f), RoundedCornerShape(14.5.dp))
+                } else {
+                    Modifier
+                }
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = if (isEn) 6.5.dp else 8.dp),
+            .padding(horizontal = if (isEn) 7.dp else 8.5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (isEn) 2.5.dp else 3.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (isEn) 3.dp else 3.5.dp)
     ) {
         Icon(
             imageVector = TypeFreeIcons.Search,
             contentDescription = tr("问AI", "Ask AI", "問AI"),
             tint = fgColor,
-            modifier = Modifier.size(11.dp)
+            modifier = Modifier.size(13.5.dp)
         )
         Text(
             text = tr("问AI", "Ask AI", "問AI"),
@@ -1283,13 +1335,13 @@ private fun QwertyTopBarHoldVoiceCapsule(
     var isHoldingMic by remember { mutableStateOf(false) }
 
     val activeHighlight = isHoldingMic || isRecordingInPlace
-    val bgColor = if (activeHighlight) TypeFreeEmerald else palette.primaryMicSolid
+    val bgColor = if (activeHighlight) palette.panelAccentSolid else palette.primaryMicSolid
     val fgColor = if (activeHighlight) Color.White else palette.onPrimaryMic
 
     Row(
         modifier = Modifier
-            .height(28.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .height(29.dp)
+            .clip(RoundedCornerShape(14.5.dp))
             .background(bgColor)
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -1326,15 +1378,15 @@ private fun QwertyTopBarHoldVoiceCapsule(
                     }
                 }
             }
-            .padding(horizontal = if (LocalAppLanguage.current == AppLang.EN) 7.dp else 8.5.dp),
+            .padding(horizontal = if (LocalAppLanguage.current == AppLang.EN) 8.dp else 9.5.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+        horizontalArrangement = Arrangement.spacedBy(3.5.dp)
     ) {
         Icon(
             imageVector = TypeFreeIcons.Mic,
             contentDescription = tr("轻点切语音 / 按住说上屏", "Tap for Voice / Hold to dictate", "輕點切語音 / 按住說上屏"),
             tint = fgColor,
-            modifier = Modifier.size(11.5.dp)
+            modifier = Modifier.size(14.dp)
         )
         Text(
             text = if (activeHighlight) tr("松手上屏", "Release", "放開上屏") else tr("语音", "Voice", "語音"),
@@ -1346,6 +1398,36 @@ private fun QwertyTopBarHoldVoiceCapsule(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TopBarHideKeyboardButton(
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
+) {
+    val palette = LocalTypeFreeKeyboardPalette.current
+    Box(
+        modifier = Modifier
+            .width(34.dp)
+            .height(32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                } else {
+                    Modifier.clickable(onClick = onClick)
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = TypeFreeIcons.KeyboardHide,
+            contentDescription = tr("收起键盘", "Hide Keyboard", "收起鍵盤"),
+            tint = palette.keyTextPrimary,
+            modifier = Modifier.size(21.dp)
+        )
+    }
+}
+
 @Composable
 fun TopBarClipboardIconButton(
     isOpen: Boolean,
@@ -1353,20 +1435,21 @@ fun TopBarClipboardIconButton(
     onClick: () -> Unit
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
-    val bgColor = if (isOpen) palette.primaryMicSolid else palette.keyCapBg
-    val borderColor = if (isOpen) Color.Transparent else palette.keyBorder
+    val bgColor = if (isOpen) palette.primaryMicSolid else Color.Transparent
     val iconTint = if (isOpen) palette.onPrimaryMic else palette.keyTextPrimary
 
     Box(
-        modifier = Modifier.size(26.dp),
+        modifier = Modifier
+            .width(34.dp)
+            .height(32.dp),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .size(26.dp)
-                .clip(CircleShape)
+                .width(34.dp)
+                .height(32.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .background(bgColor)
-                .border(1.dp, borderColor, CircleShape)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
@@ -1374,17 +1457,17 @@ fun TopBarClipboardIconButton(
                 imageVector = TypeFreeIcons.Clipboard,
                 contentDescription = "剪贴板",
                 tint = iconTint,
-                modifier = Modifier.size(13.dp)
+                modifier = Modifier.size(20.5.dp)
             )
         }
         if (hasFreshClip && !isOpen) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = 1.dp, y = (-1).dp)
+                    .offset(x = (-4).dp, y = 4.dp)
                     .requiredSize(6.dp)
                     .clip(CircleShape)
-                    .background(TypeFreeEmerald)
+                    .background(palette.panelAccentSolid)
             )
         }
     }
@@ -1397,10 +1480,9 @@ fun TopBarUndoIconButton(
     val palette = LocalTypeFreeKeyboardPalette.current
     Box(
         modifier = Modifier
-            .size(26.dp)
-            .clip(CircleShape)
-            .background(palette.keyCapBg)
-            .border(1.dp, palette.keyBorder, CircleShape)
+            .width(34.dp)
+            .height(32.dp)
+            .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -1408,7 +1490,7 @@ fun TopBarUndoIconButton(
             imageVector = TypeFreeIcons.Undo,
             contentDescription = "撤销",
             tint = palette.keyTextPrimary,
-            modifier = Modifier.size(13.dp)
+            modifier = Modifier.size(20.5.dp)
         )
     }
 }
@@ -2049,23 +2131,31 @@ private object Api30InlineAutofillViewHost {
         )
     }
 }
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TopBarPinnedToolIconButton(
     icon: ImageVector? = null,
     glyph: String? = null,
     contentDesc: String,
     active: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
-    val activeTint = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+    val activeTint = palette.panelAccent
     Box(
         modifier = Modifier
-            .requiredSize(26.dp)
-            .clip(CircleShape)
-            .background(if (active) TypeFreeEmerald.copy(alpha = 0.16f) else palette.keyCapBg)
-            .border(1.dp, if (active) TypeFreeEmerald.copy(alpha = 0.6f) else palette.keyBorder, CircleShape)
-            .clickable(onClick = onClick),
+            .width(34.dp)
+            .height(32.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (active) palette.panelAccentSolid.copy(alpha = 0.16f) else Color.Transparent)
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                } else {
+                    Modifier.clickable(onClick = onClick)
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         if (icon != null) {
@@ -2073,13 +2163,13 @@ private fun TopBarPinnedToolIconButton(
                 imageVector = icon,
                 contentDescription = contentDesc,
                 tint = if (active) activeTint else palette.keyTextPrimary,
-                modifier = Modifier.size(13.5.dp)
+                modifier = Modifier.size(20.5.dp)
             )
         } else if (glyph != null) {
             Text(
                 text = glyph,
                 color = if (active) activeTint else palette.keyTextPrimary,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1
             )
@@ -2095,7 +2185,7 @@ private fun ToolPanelSubViewTopBarHeader(
 ) {
     val palette = LocalTypeFreeKeyboardPalette.current
     if (uiState.isToolPanelTextEditExpanded) {
-        val activeAccent = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+        val activeAccent = palette.panelAccent
         val toastText = uiState.quickActionToast?.takeIf { it.isNotBlank() }
         val isSelectHighlighted = uiState.isTextEditSelectionMode || uiState.textEditSelectedCharCount > 0
         val statusText = when {
@@ -2111,11 +2201,11 @@ private fun ToolPanelSubViewTopBarHeader(
         val useEmeraldPill = toastText == null && isSelectHighlighted
         val pillBg = when {
             toastText != null -> palette.capsuleSelectedBg
-            useEmeraldPill -> TypeFreeEmerald.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
+            useEmeraldPill -> palette.panelAccentSolid.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
             else -> palette.capsuleTrackBg
         }
         val pillBorder = when {
-            useEmeraldPill -> TypeFreeEmerald.copy(alpha = 0.65f)
+            useEmeraldPill -> palette.panelAccentSolid.copy(alpha = 0.65f)
             else -> palette.keyBorder
         }
         val pillFg = when {

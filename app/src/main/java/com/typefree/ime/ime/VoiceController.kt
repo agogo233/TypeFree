@@ -149,8 +149,146 @@ class VoiceController(
     }
 
     fun runSelectedHelpWritePresetDirect() {
-        val selected = host.stateFlow.value.selectedHelpWritePreset ?: return
+        val curr = host.stateFlow.value
+        val typedDraft = curr.aiInlineInputBuffer.trim()
+        if (typedDraft.isNotEmpty()) {
+            host.stateFlow.update { it.copy(aiInlineInputBuffer = "", aiInlineInputCursor = 0) }
+            runHelpWriteTypedInstruction(typedDraft)
+            return
+        }
+        val selected = curr.selectedHelpWritePreset ?: return
         runHelpWritePreset(selected)
+    }
+
+    fun enterAiInlineInput(target: AiInlineInputTarget) {
+        val currPhase = host.stateFlow.value.voicePhase
+        if (currPhase is VoicePhase.Recording) {
+            cancelRecordingOrProcessing()
+        } else if (currPhase is VoicePhase.Processing) {
+            return
+        }
+        host.performKeyFeedback(strong = false)
+        host.stateFlow.update { curr ->
+            val initialBuf = when {
+                curr.aiInlineInputBuffer.isNotBlank() && curr.aiInlineInputTarget == target ->
+                    curr.aiInlineInputBuffer
+                curr.aiInlineInputBuffer.isNotBlank() &&
+                    (target == AiInlineInputTarget.HELP_WRITE || target == AiInlineInputTarget.SPEAK_TO_EDIT) ->
+                    curr.aiInlineInputBuffer
+                else -> ""
+            }
+            val anchorSubPanel = when (target) {
+                AiInlineInputTarget.HELP_WRITE -> VoiceSubPanel.HELP_ME_WRITE
+                AiInlineInputTarget.SPEAK_TO_EDIT -> VoiceSubPanel.SPEAK_TO_EDIT
+                else -> return@update curr
+            }
+            curr.copy(
+                tabMode = KeyboardTabMode.QWERTY,
+                voiceSubPanel = anchorSubPanel,
+                aiInlineInputTarget = target,
+                aiInlineInputBuffer = initialBuf,
+                aiInlineInputCursor = initialBuf.length
+            )
+        }
+    }
+
+    fun exitAiInlineInput(clearBuffer: Boolean = false) {
+        host.performKeyFeedback(strong = false)
+        host.stateFlow.update { curr ->
+            curr.copy(
+                tabMode = KeyboardTabMode.VOICE,
+                aiInlineInputTarget = null,
+                aiInlineInputBuffer = if (clearBuffer) "" else curr.aiInlineInputBuffer,
+                aiInlineInputCursor = if (clearBuffer) 0 else curr.aiInlineInputBuffer.length
+            )
+        }
+    }
+
+    fun clearAiInlineInputBuffer() {
+        host.performKeyFeedback(strong = false)
+        host.stateFlow.update {
+            it.copy(aiInlineInputBuffer = "", aiInlineInputCursor = 0)
+        }
+    }
+
+    fun submitAiInlineInput() {
+        val snap = host.stateFlow.value
+        val target = snap.aiInlineInputTarget ?: return
+        val typed = snap.aiInlineInputBuffer.trim()
+
+        if (typed.isEmpty() && !(target == AiInlineInputTarget.HELP_WRITE && snap.selectedHelpWritePreset != null)) {
+            host.showQuickActionToast("请先输入指令内容")
+            return
+        }
+
+        host.stateFlow.update { curr ->
+            curr.copy(
+                tabMode = KeyboardTabMode.VOICE,
+                aiInlineInputTarget = null,
+                aiInlineInputBuffer = "",
+                aiInlineInputCursor = 0
+            )
+        }
+
+        when (target) {
+            AiInlineInputTarget.HELP_WRITE -> {
+                if (typed.isEmpty() && snap.selectedHelpWritePreset != null) {
+                    runHelpWritePreset(snap.selectedHelpWritePreset)
+                } else {
+                    runHelpWriteTypedInstruction(typed)
+                }
+            }
+            AiInlineInputTarget.SPEAK_TO_EDIT -> {
+                runQuickEditChip(
+                    QuickEditChip(
+                        id = "typed_inline_edit",
+                        label = "打字改写",
+                        instruction = typed
+                    )
+                )
+            }
+            else -> Unit
+        }
+    }
+
+    fun runHelpWriteTypedInstruction(typedInstruction: String) {
+        val cleanTyped = typedInstruction.trim()
+        if (cleanTyped.isEmpty()) return
+        val currPhase = host.stateFlow.value.voicePhase
+        if (currPhase is VoicePhase.Recording || currPhase is VoicePhase.Processing) return
+
+        val snap = host.stateFlow.value
+        val isPassword = ImeLogic.isPasswordEditorInputType(snap.currentInputType)
+        val currentDraft = if (isPassword) "" else host.readFullEditorTextSafely().trim().ifBlank { snap.currentEditorText.trim() }
+        val selectedPreset = snap.selectedHelpWritePreset
+
+        if (currentDraft.isNotEmpty()) {
+            val combinedInstr = if (selectedPreset != null) {
+                "${selectedPreset.instruction}；补充要求：$cleanTyped"
+            } else {
+                cleanTyped
+            }
+            runHelpWriteDraftTransform(
+                HelpWritePromptPreset(
+                    id = "typed_draft_transform",
+                    label = selectedPreset?.label ?: "改写草稿",
+                    instruction = combinedInstr
+                )
+            )
+        } else {
+            val combinedInstr = if (selectedPreset != null) {
+                "${selectedPreset.instruction}\n\n具体主题与核心要点：\n$cleanTyped"
+            } else {
+                cleanTyped
+            }
+            runHelpWritePreset(
+                HelpWritePromptPreset(
+                    id = "typed_help_write",
+                    label = selectedPreset?.label ?: ImeLogic.formatSelectionPreview(cleanTyped, 14),
+                    instruction = combinedInstr
+                )
+            )
+        }
     }
 
     fun closeVoiceSubPanel() {
@@ -164,7 +302,10 @@ class VoiceController(
             it.copy(
                 voiceSubPanel = VoiceSubPanel.NONE,
                 activeIntentMode = VoiceIntentMode.DICTATE,
-                selectedHelpWritePreset = null
+                selectedHelpWritePreset = null,
+                aiInlineInputTarget = null,
+                aiInlineInputBuffer = "",
+                aiInlineInputCursor = 0
             )
         }
     }
@@ -180,6 +321,9 @@ class VoiceController(
             it.copy(
                 ignoreSelectionForThisTurn = true,
                 voiceSubPanel = VoiceSubPanel.NONE,
+                aiInlineInputTarget = null,
+                aiInlineInputBuffer = "",
+                aiInlineInputCursor = 0,
                 activeIntentMode = VoiceIntentMode.DICTATE
             )
         }
@@ -978,6 +1122,7 @@ class VoiceController(
             sttTailWaitMs = sttTailWaitMs,
             attitudeInstruction = activeAttitudeInstruction,
             editorDraft = if (resolvedIntent == VoiceIntentMode.HELP_ME_WRITE) snapshot.currentEditorText.trim() else "",
+            targetPackage = targetPkg,
             onStageChanged = { stage ->
                 host.stateFlow.update { curr ->
                     curr.copy(
@@ -1009,7 +1154,8 @@ class VoiceController(
                         composer = activeComp,
                         finalText = finalOutput,
                         rawTranscript = exec.rawTranscript,
-                        latencyMs = displayLatencyMs
+                        latencyMs = displayLatencyMs,
+                        textBeforeHint = surroundingContext
                     )
                 } else {
                     if (resolvedIntent == VoiceIntentMode.HELP_ME_WRITE && snapshot.currentEditorText.isNotBlank()) {
@@ -1156,7 +1302,25 @@ class VoiceController(
         if (currPhase is VoicePhase.Recording || currPhase is VoicePhase.Processing) return
 
         val liveSelected = host.readSelectedTextSafely().ifBlank { host.stateFlow.value.effectiveSelectedText }
-        if (liveSelected.isBlank()) return
+        if (liveSelected.isBlank()) {
+            if (chip.id == "typed_inline_edit") {
+                val snap = host.stateFlow.value
+                val isPassword = ImeLogic.isPasswordEditorInputType(snap.currentInputType)
+                val fullDraft = if (isPassword) "" else host.readFullEditorTextSafely().trim().ifBlank { snap.currentEditorText.trim() }
+                if (fullDraft.isNotEmpty()) {
+                    runHelpWriteDraftTransform(
+                        HelpWritePromptPreset(
+                            id = "typed_draft_transform",
+                            label = chip.label,
+                            instruction = chip.instruction
+                        )
+                    )
+                } else {
+                    host.showQuickActionToast("请先选中或输入待改写的文字")
+                }
+            }
+            return
+        }
 
         host.performKeyFeedback(strong = false)
         toastDismissJob?.cancel()
@@ -1165,20 +1329,32 @@ class VoiceController(
         activePipelineJob = host.scope.launch {
             val settings = host.repository.settings.value
             val snapshot = host.stateFlow.value
+            val inlineExtra = snapshot.aiInlineInputBuffer.trim()
+            val effectiveInstruction = if (inlineExtra.isNotEmpty() && chip.id != "typed_inline_edit") {
+                "${chip.instruction}；补充要求：$inlineExtra"
+            } else {
+                chip.instruction
+            }
             val targetPkg = snapshot.targetPackage
             val targetAppName = snapshot.targetAppName
             val (activeStyle, _) = host.repository.resolveActiveStyle(targetPkg, snapshot.currentInputType)
 
             host.stateFlow.update {
-                it.copy(voicePhase = VoicePhase.Processing(stageText = "${chip.label}中..."))
+                it.copy(
+                    voicePhase = VoicePhase.Processing(stageText = "${chip.label}中..."),
+                    aiInlineInputTarget = null,
+                    aiInlineInputBuffer = "",
+                    aiInlineInputCursor = 0
+                )
             }
 
             val transformResult = host.aiEngine.runTextTransform(
                 settings = settings,
                 activeStyle = activeStyle,
                 rawOrSelectedText = liveSelected,
-                explicitInstruction = chip.instruction,
-                targetAppName = targetAppName
+                explicitInstruction = effectiveInstruction,
+                targetAppName = targetAppName,
+                targetPackage = targetPkg
             )
 
             transformResult.fold(
@@ -1245,23 +1421,35 @@ class VoiceController(
         activePipelineJob = host.scope.launch {
             val settings = host.repository.settings.value
             val snapshot = host.stateFlow.value
+            val inlineExtra = snapshot.aiInlineInputBuffer.trim()
+            val effectivePresetInstruction = if (inlineExtra.isNotEmpty() && preset.id != "typed_help_write") {
+                "${preset.instruction}\n\n具体主题与核心要点：\n$inlineExtra"
+            } else {
+                preset.instruction
+            }
             val targetPkg = snapshot.targetPackage
             val targetAppName = snapshot.targetAppName
             val (activeStyle, _) = host.repository.resolveActiveStyle(targetPkg, snapshot.currentInputType)
 
             host.stateFlow.update {
-                it.copy(voicePhase = VoicePhase.Processing(stageText = "正在起草：${preset.label}..."))
+                it.copy(
+                    voicePhase = VoicePhase.Processing(stageText = "正在起草：${preset.label}..."),
+                    aiInlineInputTarget = null,
+                    aiInlineInputBuffer = "",
+                    aiInlineInputCursor = 0
+                )
             }
 
             val draftInstruction =
-                "请忽略<selected_text>中的占位文字，直接根据以下写作需求起草完整、自然得体、可直接发送的成稿正文（绝不输出任何寒暄或解释）：${preset.instruction}"
+                "请忽略<selected_text>中的占位文字，直接根据以下写作需求起草完整、自然得体、可直接发送的成稿正文（绝不输出任何寒暄或解释）：$effectivePresetInstruction"
 
             val transformResult = host.aiEngine.runTextTransform(
                 settings = settings,
                 activeStyle = activeStyle,
                 rawOrSelectedText = preset.label,
                 explicitInstruction = draftInstruction,
-                targetAppName = targetAppName
+                targetAppName = targetAppName,
+                targetPackage = targetPkg
             )
 
             transformResult.fold(
@@ -1363,24 +1551,36 @@ class VoiceController(
         composer: StreamingComposer,
         finalText: String,
         rawTranscript: String,
-        latencyMs: Long
+        latencyMs: Long,
+        textBeforeHint: String = ""
     ) {
+        val microCfg = host.repository.settings.value.safeMicroTypography()
+        val formattedFinalText = if (microCfg.hasAnyActiveRule) {
+            com.typefree.core.ai.MicroTypographyFormatter.format(
+                text = finalText,
+                config = microCfg,
+                targetPackageOrBundleId = host.stateFlow.value.targetPackage,
+                surroundingBeforeChar = textBeforeHint.lastOrNull()
+            )
+        } else {
+            finalText
+        }
         val outcome = if (composer.state == StreamingComposer.State.Done &&
-            finalText == composer.writtenRawText
+            formattedFinalText == composer.writtenRawText
         ) {
             ComposerFinalizeOutcome(
                 appliedToEditor = true,
                 wasFrozen = composer.wasFrozenDuringSession,
                 rawWrittenText = composer.writtenRawText,
-                finalCommittedText = finalText,
+                finalCommittedText = formattedFinalText,
                 undoSnapshot = ImeLogic.createUndoSnapshot(
-                    committedText = finalText,
+                    committedText = formattedFinalText,
                     replacedSelection = ""
                 )
             )
         } else {
             composer.applyPolishedResult(
-                polishedText = finalText,
+                polishedText = formattedFinalText,
                 fullRawTranscript = rawTranscript
             )
         }
@@ -1417,25 +1617,41 @@ class VoiceController(
         overwrittenSelection: String,
         latencyMs: Long
     ) {
+        val beforeBeforeCommit = if (overwrittenSelection.isEmpty()) {
+            host.readSurroundingBeforeCursor(1)
+        } else {
+            ""
+        }
+        val microCfg = host.repository.settings.value.safeMicroTypography()
+        val effectiveFinalText = if (microCfg.hasAnyActiveRule) {
+            com.typefree.core.ai.MicroTypographyFormatter.format(
+                text = finalText,
+                config = microCfg,
+                targetPackageOrBundleId = host.stateFlow.value.targetPackage,
+                surroundingBeforeChar = beforeBeforeCommit.lastOrNull()
+            )
+        } else {
+            finalText
+        }
         val ic = host.currentInputConnection()
         if (ic != null) {
             ic.beginBatchEdit()
-            val committed = ic.commitText(finalText, 1)
+            val committed = ic.commitText(effectiveFinalText, 1)
             ic.endBatchEdit()
             if (!committed) {
-                recordCommitError(site = "commitPipelineOutput", icWasNull = false, textLen = finalText.length)
+                recordCommitError(site = "commitPipelineOutput", icWasNull = false, textLen = effectiveFinalText.length)
             }
         } else {
-            recordCommitError(site = "commitPipelineOutput", icWasNull = true, textLen = finalText.length)
+            recordCommitError(site = "commitPipelineOutput", icWasNull = true, textLen = effectiveFinalText.length)
         }
 
-        val fullBufferAfterCommit = host.readFullEditorTextSafely().ifBlank { finalText }
+        val fullBufferAfterCommit = host.readFullEditorTextSafely().ifBlank { effectiveFinalText }
         host.onDictationCommittedForAutoLearn(fullBufferAfterCommit)
 
         host.performHaptic(strong = true)
-        onExternalCommitToEngine(finalText)
+        onExternalCommitToEngine(effectiveFinalText)
         val undo = ImeLogic.createUndoSnapshot(
-            committedText = finalText,
+            committedText = effectiveFinalText,
             replacedSelection = overwrittenSelection
         )
         host.pushUndoSnapshot(undo)
@@ -1443,13 +1659,16 @@ class VoiceController(
         host.stateFlow.update {
             it.copy(
                 voicePhase = VoicePhase.SuccessToast(
-                    preview = formatSuccessToastPreview(finalText),
+                    preview = formatSuccessToastPreview(effectiveFinalText),
                     latencyMs = latencyMs
                 ),
                 voiceSubPanel = VoiceSubPanel.NONE,
                 activeIntentMode = VoiceIntentMode.DICTATE,
-                currentEditorText = finalText,
+                currentEditorText = effectiveFinalText,
                 selectedHelpWritePreset = null,
+                aiInlineInputTarget = null,
+                aiInlineInputBuffer = "",
+                aiInlineInputCursor = 0,
                 undoSnapshot = host.peekTopUndoSnapshot(),
                 rawSelectedText = "",
                 ignoreSelectionForThisTurn = false,
@@ -1518,17 +1737,29 @@ class VoiceController(
             val targetPkg = snapshot.targetPackage
             val targetAppName = snapshot.targetAppName
             val (activeStyle, _) = host.repository.resolveActiveStyle(targetPkg, snapshot.currentInputType)
+            val inlineExtra = snapshot.aiInlineInputBuffer.trim()
+            val effectiveDraftInstr = if (inlineExtra.isNotEmpty() && preset.id != "typed_draft_transform") {
+                "${preset.instruction}；补充要求：$inlineExtra"
+            } else {
+                preset.instruction
+            }
 
             host.stateFlow.update {
-                it.copy(voicePhase = VoicePhase.Processing(stageText = "正在${preset.label}..."))
+                it.copy(
+                    voicePhase = VoicePhase.Processing(stageText = "正在${preset.label}..."),
+                    aiInlineInputTarget = null,
+                    aiInlineInputBuffer = "",
+                    aiInlineInputCursor = 0
+                )
             }
 
             val transformResult = host.aiEngine.runTextTransform(
                 settings = settings,
                 activeStyle = activeStyle,
                 rawOrSelectedText = currentDraft,
-                explicitInstruction = preset.instruction,
-                targetAppName = targetAppName
+                explicitInstruction = effectiveDraftInstr,
+                targetAppName = targetAppName,
+                targetPackage = targetPkg
             )
 
             transformResult.fold(

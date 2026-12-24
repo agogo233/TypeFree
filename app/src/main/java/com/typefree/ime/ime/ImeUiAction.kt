@@ -52,6 +52,10 @@ sealed interface ImeUiAction {
     data class SelectHelpWritePreset(val preset: HelpWritePromptPreset) : ImeUiAction
     data class RunHelpWriteDraftTransform(val preset: HelpWritePromptPreset) : ImeUiAction
     data object DirectGenerateHelpWrite : ImeUiAction
+    data class EnterAiInlineInput(val target: AiInlineInputTarget) : ImeUiAction
+    data class ExitAiInlineInput(val clearBuffer: Boolean = false) : ImeUiAction
+    data object ClearAiInlineInputBuffer : ImeUiAction
+    data object SubmitAiInlineInput : ImeUiAction
 
     // v3.5.0 Ask AI Card panel actions
     data object OpenAskAiCard : ImeUiAction
@@ -154,6 +158,7 @@ sealed interface ImeUiAction {
 
     // Full-panel Text Edit & TopBar customization actions
     data class ToggleTopBarTool(val toolId: String) : ImeUiAction
+    data object ToggleTopBarAiTextLabels : ImeUiAction
     data object ResetTopBarCustomization : ImeUiAction
     data object ToggleToolPanelTextEdit : ImeUiAction
     data class ExecuteTextEdit(val command: TextEditPanelCommand) : ImeUiAction

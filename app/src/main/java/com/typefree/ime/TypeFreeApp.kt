@@ -123,6 +123,7 @@ class TypeFreeApp : Application() {
             initialScheme = repository.settings.value.inputScheme,
             externalEnhancedSchemePredicate = { rimeDataManager.isSchemeHandledByEnhancedEngine(it) },
             customSchemaIdProvider = { rimeDataManager.resolveCustomSchemaId() },
+            customSchemaArchetypeProvider = { rimeDataManager.activeSchemaProfile.archetype },
             initialDoublePinyinLayout = repository.settings.value.doublePinyinLayout,
             onEnsureSchemaDeployed = { rimeDataManager.ensureBuiltInSchemaDeployedSync(it) },
             userDirectCommandRegistry = userDirectCommandRegistry

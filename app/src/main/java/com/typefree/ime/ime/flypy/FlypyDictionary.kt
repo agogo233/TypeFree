@@ -20,7 +20,8 @@ data class FlypyCandidate(
     val displayText: String = text,
     val cursorLeftOffset: Int = 0,
     val directCommand: DirectCommandType? = null,
-    val directCommitAction: CommitAction? = null
+    val directCommitAction: CommitAction? = null,
+    val isPersonalEnglish: Boolean = false
 )
 
 data class FlypyReverseEntry(

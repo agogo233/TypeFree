@@ -68,6 +68,43 @@ data class RedactionSession(
         return result
     }
 
+    fun toCombinedRestorableMap(
+        personalSlotSession: com.typefree.core.context.PersonalSlotSession? = null
+    ): Map<String, String> {
+        val hasPii = placeholderToOriginal.isNotEmpty()
+        val slotMap = personalSlotSession?.slotTokenToExpandedContent.orEmpty()
+        if (!hasPii && slotMap.isEmpty()) return emptyMap()
+        val out = LinkedHashMap<String, String>(placeholderToOriginal.size + slotMap.size)
+        for ((placeholder, entry) in placeholderToOriginal) {
+            val (category, original) = entry
+            if (category.restorable && original.isNotEmpty()) {
+                out[placeholder] = original
+            }
+        }
+        for ((token, expanded) in slotMap) {
+            if (expanded.isNotEmpty() && !out.containsKey(token)) {
+                out[token] = expanded
+            }
+        }
+        return out
+    }
+
+    fun restoreAllSafePlaceholders(
+        text: String,
+        personalSlotSession: com.typefree.core.context.PersonalSlotSession? = null
+    ): String {
+        if (text.isEmpty()) return text
+        val map = toCombinedRestorableMap(personalSlotSession)
+        if (map.isEmpty()) return text
+        var result = text
+        for ((placeholder, expanded) in map.entries.sortedByDescending { it.key.length }) {
+            if (expanded.isNotEmpty() && result.contains(placeholder)) {
+                result = result.replace(placeholder, expanded)
+            }
+        }
+        return result
+    }
+
     companion object {
         val EMPTY = RedactionSession(
             redactedText = "",

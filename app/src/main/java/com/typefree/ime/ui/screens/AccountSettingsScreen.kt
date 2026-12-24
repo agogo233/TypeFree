@@ -142,44 +142,8 @@ fun AccountSettingsScreen(
     }
     var dismissedUpdateTag by rememberSaveable { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(settings.offlineConfig.mode) {
-        if (settings.offlineConfig.mode == OfflineMode.OFFLINE_ONLY) return@LaunchedEffect
-        val latest = AppUpdateChecker.fetchLatestUpdateSilentlyIfNeeded(
-            currentVersion = BuildConfig.VERSION_NAME,
-            isPrivateDictBuild = BuildConfig.USE_PRIVATE_DICT
-        )
-        if (latest != null && latest.hasUpdate) {
-            availableUpdate = latest
-        }
-    }
-
     fun triggerUpdateCheck() {
-        if (isCheckingUpdate) return
-        isCheckingUpdate = true
-        coroutineScope.launch {
-            val result = AppUpdateChecker.fetchLatestUpdate(
-                currentVersion = BuildConfig.VERSION_NAME,
-                isPrivateDictBuild = BuildConfig.USE_PRIVATE_DICT
-            )
-            isCheckingUpdate = false
-            result.onSuccess { info ->
-                availableUpdate = info.takeIf { it.hasUpdate }
-                updateDialogState = if (info.hasUpdate) {
-                    UpdateDialogState.UpdateAvailable(info)
-                } else {
-                    UpdateDialogState.UpToDate(info)
-                }
-            }.onFailure { err ->
-                updateDialogState = UpdateDialogState.Error(
-                    err.message ?: AppStrings.pick(
-                        appLang,
-                        "检查更新失败，请稍后重试或前往 GitHub Releases 手动查看",
-                        "Update check failed. Try again later or check GitHub Releases manually.",
-                        "檢查更新失敗，請稍後重試或前往 GitHub Releases 手動查看"
-                    )
-                )
-            }
-        }
+        openExternalUrl(context, AppUpdateChecker.GITHUB_RELEASES_PAGE_URL, appLang)
     }
 
     fun selectSubTab(index: Int) {
@@ -208,7 +172,13 @@ fun AccountSettingsScreen(
                     fontWeight = FontWeight.ExtraBold
                 )
                 Surface(
-                    onClick = { triggerUpdateCheck() },
+                    onClick = {
+                        openExternalUrl(
+                            context,
+                            AppUpdateChecker.GITHUB_RELEASES_PAGE_URL,
+                            appLang
+                        )
+                    },
                     enabled = !isCheckingUpdate,
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.surfaceVariant,

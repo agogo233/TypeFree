@@ -52,6 +52,7 @@ import com.typefree.ime.ime.candidates.CandidateStrip
 import com.typefree.ime.ime.candidates.FloatingPreeditCapsule
 import com.typefree.ime.ime.candidates.PredictionCandidateBar
 import com.typefree.ime.ime.candidates.T9QuickPunctuationBar
+import com.typefree.ime.ime.chrome.AiInlinePromptTopBar
 import com.typefree.ime.ime.chrome.ErrorContextBanner
 import com.typefree.ime.ime.chrome.InlineStyleSelectorStrip
 import com.typefree.ime.ime.chrome.TypeFreeTopBar
@@ -64,7 +65,6 @@ import com.typefree.ime.ime.panels.SpeakToEditPanel
 import com.typefree.ime.ime.panels.VoiceMainPanel
 import com.typefree.ime.ui.AppDestinations
 import com.typefree.ime.ui.theme.LocalTypeFreeKeyboardPalette
-import com.typefree.ime.ui.theme.TypeFreeEmerald
 import com.typefree.ime.ui.theme.TypeFreeRose
 
 /**
@@ -184,7 +184,7 @@ fun KeyboardScreen(
     val topDividerColor by animateColorAsState(
         targetValue = when (uiState.voicePhase) {
             is VoicePhase.Error -> TypeFreeRose.copy(alpha = 0.65f)
-            is VoicePhase.SuccessToast -> TypeFreeEmerald.copy(alpha = 0.55f)
+            is VoicePhase.SuccessToast -> palette.panelAccentSolid.copy(alpha = 0.55f)
             else -> palette.keyBorder
         },
         animationSpec = tween(durationMillis = 200),
@@ -261,29 +261,30 @@ fun KeyboardScreen(
                     uiState.tabMode == KeyboardTabMode.VOICE &&
                         resolvedSubPanel == VoiceSubPanel.SPEAK_TO_EDIT -> {
                         SpeakToEditPanel(
-                            uiState = uiState,
-                            amplitudeProvider = amplitudeProvider,
-                            amplitudes = amplitudes,
-                            elapsedMs = elapsedMs,
+                            uiState = uiState, settings = settings, amplitudeProvider = amplitudeProvider,
+                            amplitudes = amplitudes, elapsedMs = elapsedMs,
                             onDismissSelection = onDismissSpeakToEdit,
                             onSwitchToQwerty = { onSelectTabMode(KeyboardTabMode.QWERTY) },
                             onOpenClipboard = onOpenClipboard,
                             onQuickChipClick = onQuickEditChipClick,
                             onStartRecording = { onMicPressDown(VoiceIntentMode.SPEAK_TO_EDIT) },
-                            onReleaseRecording = onMicPressUp,
-                            onFinishHandsFree = onFinishHandsFree,
-                            onCancelRecording = onCancelRecording,
-                            onOpenHostApp = onOpenHostApp,
-                            onRetryLastAudio = onRetryLastAudio,
-                            onDismissError = onDismissError,
-                            onHideKeyboard = onHideKeyboard,
-                            onSwitchKeyboard = onSwitchKeyboard,
-                            onShowImePicker = onShowImePicker, onAskAiSelection = { onAction(ImeUiAction.OpenAskAiCard) }
+                            onReleaseRecording = onMicPressUp, onFinishHandsFree = onFinishHandsFree,
+                            onCancelRecording = onCancelRecording, onOpenHostApp = onOpenHostApp,
+                            onRetryLastAudio = onRetryLastAudio, onDismissError = onDismissError,
+                            onHideKeyboard = onHideKeyboard, onSwitchKeyboard = onSwitchKeyboard,
+                            onShowImePicker = onShowImePicker, onAskAiSelection = { onAction(ImeUiAction.OpenAskAiCard) },
+                            onAction = onAction
                         )
                     }
 
                     else -> {
-                        val headerSidePadModifier = if (baseIsActiveQwertyGrid) Modifier.padding(horizontal = 12.dp) else Modifier
+                        val isIdleTopBar = !uiState.isFlypyComposing &&
+                            (uiState.isToolPanelOpen || (!uiState.isT9QuickPunctuationOpen && !uiState.isAiInlineInputActive && !uiState.isPredictionBarVisible))
+                        val headerSidePadModifier = when {
+                            baseIsActiveQwertyGrid && isIdleTopBar && !uiState.isToolPanelOpen -> Modifier.padding(horizontal = 6.dp)
+                            baseIsActiveQwertyGrid -> Modifier.padding(horizontal = 12.dp)
+                            else -> Modifier
+                        }
 
                         // Fixed Top Bar Slot
                         Box(modifier = Modifier.fillMaxWidth().then(headerSidePadModifier)) {
@@ -316,6 +317,8 @@ fun KeyboardScreen(
                                     onSelectSymbol = { onAction(ImeUiAction.SelectT9QuickPunctuation(it)) },
                                     onDismiss = { onAction(ImeUiAction.DismissT9QuickPunctuation) }
                                 )
+
+                                !uiState.isToolPanelOpen && uiState.isAiInlineInputActive -> AiInlinePromptTopBar(uiState = uiState, onAction = onAction)
 
                                 !uiState.isToolPanelOpen && uiState.isPredictionBarVisible -> PredictionCandidateBar(
                                     isToolPanelOpen = uiState.isToolPanelOpen,
@@ -445,8 +448,7 @@ fun KeyboardScreen(
                                             spaceLongPressAction = settings.spaceLongPressAction,
                                             languageKeyAlignment = settings.languageKeyAlignment,
                                             onNumberLayerStateChanged = { isNum, isNine -> onAction(ImeUiAction.UpdateNumberLayerState(isNum, isNine)) },
-                                            autoPopNineGridNumberPad = autoPopNineGrid,
-                                            externalNineGridOverride = uiState.externalNineGridOverride
+                                            autoPopNineGridNumberPad = autoPopNineGrid, externalNineGridOverride = uiState.externalNineGridOverride, leftRailSymbols = settings.resolvedT9LeftRailSymbols(), nineGridSideSymbols = settings.resolvedNineGridLeftRailSymbols()
                                         )
                                     } else BuiltInQwertyKeyboard(
                                         enterActionInfo = uiState.resolveEnterActionInfo(LocalAppLanguage.current != AppLang.EN),
@@ -496,7 +498,7 @@ fun KeyboardScreen(
                                         onPreferredNineGridChanged = { onAction(ImeUiAction.SelectPreferredNineGrid(it)) },
                                         onNumberLayerStateChanged = { isNum, isNine -> onAction(ImeUiAction.UpdateNumberLayerState(isNum, isNine)) },
                                         externalNineGridOverride = uiState.externalNineGridOverride,
-                                        spaceLeftSymbol = settings.resolvedSpaceLeftSymbol(uiState.isFlypyChineseMode), spaceRightSymbol = settings.resolvedSpaceRightSymbol(uiState.isFlypyChineseMode)
+                                        spaceLeftSymbol = settings.resolvedSpaceLeftSymbol(uiState.isFlypyChineseMode), spaceRightSymbol = settings.resolvedSpaceRightSymbol(uiState.isFlypyChineseMode), nineGridSideSymbols = settings.resolvedNineGridLeftRailSymbols()
                                     )
 
                                     if (

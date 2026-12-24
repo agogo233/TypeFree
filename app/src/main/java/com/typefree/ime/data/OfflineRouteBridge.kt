@@ -536,6 +536,47 @@ object LocalDictionaryPostProcessor {
         return fullOverlap < 0.30 && tailOverlap < 0.35
     }
 
+    /**
+     * Per-tier input length guard preventing prompt overflow / half-sentence truncation on 1K/2K contexts.
+     */
+    fun exceedsLocalInputBudget(
+        modelId: String,
+        task: com.typefree.core.offline.AiTask,
+        inputChars: Int
+    ): Boolean {
+        val isCompact08b = modelId.contains("0_8b", ignoreCase = true) || modelId.contains("0.8b", ignoreCase = true)
+        val maxAllowedChars = when (task) {
+            com.typefree.core.offline.AiTask.SPEAK_TO_EDIT,
+            com.typefree.core.offline.AiTask.TEXT_TRANSFORM -> if (isCompact08b) 200 else 500
+            com.typefree.core.offline.AiTask.TRANSLATE -> if (isCompact08b) 180 else 450
+            com.typefree.core.offline.AiTask.HELP_ME_WRITE -> if (isCompact08b) 160 else 450
+            com.typefree.core.offline.AiTask.DICTATE -> if (isCompact08b) 240 else 600
+            com.typefree.core.offline.AiTask.ASK_AI_CARD -> if (isCompact08b) 160 else 500
+            else -> 1200
+        }
+        return inputChars > maxAllowedChars
+    }
+
+    /**
+     * Safety net for non-dictation rewrites (`SPEAK_TO_EDIT` / `TEXT_TRANSFORM` / `HELP_ME_WRITE`):
+     * catches severe degeneration loops or extreme collapse on long inputs.
+     */
+    fun isLikelyCorruptedRewrite(
+        sourceText: String,
+        outputText: String
+    ): Boolean {
+        val cleanOut = outputText.trim()
+        if (cleanOut.isEmpty()) return true
+        if (cleanOut.length >= 32 && Regex("(.{6,30}?)\\1{3,}").containsMatchIn(cleanOut)) {
+            return true
+        }
+        val cleanSrc = NON_CONTENT_CHAR_REGEX.replace(sourceText, "")
+        val strippedOut = NON_CONTENT_CHAR_REGEX.replace(cleanOut, "")
+        if (cleanSrc.length >= 30 && strippedOut.length < 3) {
+            return true
+        }
+        return false
+    }
     private fun charOverlapRatio(source: String, target: String): Double {
         if (source.isEmpty() || target.isEmpty()) return 0.0
         val targetCounts = HashMap<Char, Int>()

@@ -1,4 +1,4 @@
-package com.typefree.ime.ime.predict
+package com.typefree.core.ime.predict
 
 import com.typefree.core.ime.enhancer.SafeMathEvaluator
 

@@ -338,8 +338,23 @@ data class SnippetEntry(
     val voiceTriggers: String = "", // 逗号分隔的语音触发口令（如：发我的邮箱,插入邮箱）
     val flypyCode: String = "", // 键盘短语快捷码（如：/yx）
     val content: String,
-    val enabled: Boolean = true
-)
+    val enabled: Boolean = true,
+    val allowAiSlot: Boolean? = true // 允许作为零明文个人资料槽位供 AI 帮写/改写/键盘联想本机回填（高危凭据无论开关一律硬隔离）
+) {
+    val isAiSlotAllowed: Boolean
+        get() = allowAiSlot != false
+
+    fun toRawPersonalSnippetInput(): com.typefree.core.context.RawPersonalSnippetInput =
+        com.typefree.core.context.RawPersonalSnippetInput(
+            id = id,
+            title = title,
+            voiceTriggers = voiceTriggers,
+            shortcutCode = flypyCode,
+            content = content,
+            enabled = enabled,
+            allowAiSlot = isAiSlotAllowed
+        )
+}
 
 data class ReplyAttitudePreset(
     val id: String = UUID.randomUUID().toString(),
@@ -683,19 +698,21 @@ data class ClipboardEntry(
 object TopBarToolIds {
     const val CLIPBOARD = "clipboard"
     const val EMOJI = "emoji"
+    const val SYMBOLS = "symbols"
     const val INCOGNITO = "incognito"
     const val WHISPER = "whisper"
     const val SCHEME = "scheme"
     const val ADJUST = "adjust"
     const val TEXT_EDIT = "text_edit"
     const val WRITE = "write"
+    const val HIDE_KEYBOARD = "hide_keyboard"
 
     const val DEFAULT_LEFT_CSV = "default"
     const val NONE_LEFT_CSV = "none"
     const val MAX_LEFT_SLOTS = 2
 
     val ALLOWED_LEFT_IDS: Set<String> = setOf(
-        CLIPBOARD, EMOJI, TEXT_EDIT, INCOGNITO, WHISPER, SCHEME, ADJUST
+        CLIPBOARD, EMOJI, SYMBOLS, TEXT_EDIT, INCOGNITO, WHISPER, SCHEME, ADJUST
     )
 }
 
@@ -766,6 +783,7 @@ data class OfflineModelConfig(
     val slmSlotOn: Boolean = true,
     val selectedAsrModelId: String? = null,
     val selectedSlmModelId: String? = null,
+    val gpuAccelerationEnabled: Boolean = true,
     val schemaVersion: Int = 1
 ) {
     fun toCoreData(): OfflineModelConfigData = OfflineModelConfigData(
@@ -774,6 +792,7 @@ data class OfflineModelConfig(
         slmSlotOn = slmSlotOn,
         selectedAsrModelId = selectedAsrModelId,
         selectedSlmModelId = selectedSlmModelId,
+        gpuAccelerationEnabled = gpuAccelerationEnabled,
         schemaVersion = schemaVersion
     )
 }
@@ -891,6 +910,60 @@ data class FuzzyPinyinConfig(
     }
 }
 
+object T9LeftRailSymbols {
+    const val MAX_SYMBOLS = 24
+    const val MAX_TOKEN_LENGTH = 6
+
+    val DEFAULT_T9_SYMBOLS: List<String> = listOf(
+        "，", "。", "@", "/", "？", "！", "、", "：", "；", "……", "“”", "（）", "—"
+    )
+
+    val DEFAULT_NINE_GRID_SYMBOLS: List<String> = listOf(
+        "+", "-", "×", "÷", ":", "¥", "@", "%", "#", "=", "(", ")", "/", "~"
+    )
+
+    val T9_PRESET_PALETTE: List<String> = listOf(
+        "，", "。", "@", "/", "？", "！", "、", "：", "；", "……", "“”", "（）", "—",
+        "《》", "【】", "「」", "‘’", "~", "·", "#", "%", "&", "+", "-", "=", "*",
+        "$", "¥", ",", ".", "?", "!", ":", ";", "\"\"", "()", "[]"
+    )
+
+    val NINE_GRID_PRESET_PALETTE: List<String> = listOf(
+        "+", "-", "×", "÷", ":", "¥", "@", "%", "#", "=", "(", ")", "/", "~",
+        ".", ",", "*", "$", "€", "_", "—", "±", "<", ">", "[]", "（）", "()"
+    )
+
+    fun sanitizeList(raw: List<*>?, fallback: List<String> = DEFAULT_T9_SYMBOLS): List<String> {
+        val cleaned = raw
+            ?.mapNotNull { item ->
+                val str = (item as? String) ?: return@mapNotNull null
+                str.trim { it == ' ' || it == '\r' || it == '\n' || it == '\t' }
+            }
+            ?.filter { it.isNotEmpty() }
+            ?.map { if (it.length > MAX_TOKEN_LENGTH) it.take(MAX_TOKEN_LENGTH) else it }
+            ?.distinct()
+            ?.take(MAX_SYMBOLS)
+            .orEmpty()
+        return cleaned.ifEmpty { fallback }
+    }
+
+    fun resolvePairedParts(symbol: String): Pair<String, String>? = when (symbol) {
+        "“”" -> "“" to "”"
+        "‘’" -> "‘" to "’"
+        "（）" -> "（" to "）"
+        "()" -> "(" to ")"
+        "《》" -> "《" to "》"
+        "【】" -> "【" to "】"
+        "[]" -> "[" to "]"
+        "{}" -> "{" to "}"
+        "「」" -> "「" to "」"
+        "『』" -> "『" to "』"
+        "\"\"" -> "\"" to "\""
+        "''" -> "'" to "'"
+        "<>" -> "<" to ">"
+        else -> null
+    }
+}
 data class AppSettings(
     val pipelineMode: PipelineMode = PipelineMode.DUAL_STAGE,
     val sttConfig: SttConfig = SttConfig(),
@@ -912,12 +985,14 @@ data class AppSettings(
     val useSurroundingContext: Boolean = true,
     val autoLearnDictionary: Boolean = true,
     val flypyEnabled: Boolean = true,
-    val flypyCommaPeriodQuickSelect: Boolean = true,
+    val flypyCommaPeriodQuickSelect: Boolean = false,
     val rememberLastKeyboardMode: Boolean = true,
     val lastKeyboardTab: String = "VOICE",
     val lastQwertyIsChinese: Boolean = true,
     val qwertyShowNumberRow: Boolean = false,
     val qwertyKeyPopupPreview: Boolean = true,
+    /** Accessibility override: always render primary keycap legends even when a blank / homing-dots skin is active. */
+    val forceShowKeyLegends: Boolean = false,
     val backspaceSwipeUpClearEnabled: Boolean = false,
     val clipboardEnabled: Boolean = true,
     val clipboardQuickPasteSuggestion: Boolean = true,
@@ -955,6 +1030,10 @@ data class AppSettings(
     val englishAutoCap: Boolean = true,
     val englishAutoCorrect: Boolean = true,
     val phraseSuggestionL2Enabled: Boolean = true,
+    val codetableTwoTierAutoPhraseEnabled: Boolean = false,
+    val personalEnglishAutoLearnEnabled: Boolean = false,
+    val leadingUppercaseTempEnglishEnabled: Boolean = true,
+    val inlineSnippetCandidatesEnabled: Boolean = false,
     val customKeyGesturesJson: String = "",
     val customT9KeyGesturesJson: String = "",
     val keycapBadgeMode: KeycapBadgeMode = KeycapBadgeMode.SWIPE_UP,
@@ -981,15 +1060,41 @@ data class AppSettings(
     val traditionalModeOverride: String = "",
     val topBarLeftToolsCsv: String = TopBarToolIds.DEFAULT_LEFT_CSV,
     val topBarShowWritePill: Boolean = true,
+    val topBarShowHideKeyboard: Boolean = true,
+    val topBarShowAiTextLabels: Boolean = false,
     val clipboardBottomSymbols: List<String>? = null,
+    val t9LeftRailSymbols: List<String>? = null,
+    val nineGridLeftRailSymbols: List<String>? = null,
     /** Embed active typing preedit directly in host input box via `setComposingText` and hide keyboard floating capsule (auto-falls back on incompatible hosts). */
     val inlinePreeditEnabled: Boolean = false,
     /** Optional custom tap symbols for space-left (comma) and space-right (period) keys; blank = default `，/,` and `。/.`. */
     val qwertySpaceLeftCnSymbol: String = "",
     val qwertySpaceLeftEnSymbol: String = "",
     val qwertySpaceRightCnSymbol: String = "",
-    val qwertySpaceRightEnSymbol: String = ""
+    val qwertySpaceRightEnSymbol: String = "",
+    val aiActionPresets: List<com.typefree.core.ai.AiActionPreset> = com.typefree.core.ai.AiActionPresetCatalog.defaultPresets(),
+    val microTypography: com.typefree.core.ai.MicroTypographyConfig = com.typefree.core.ai.MicroTypographyConfig()
 ) {
+    @Suppress("USELESS_CAST")
+    fun safeAiActionPresets(): List<com.typefree.core.ai.AiActionPreset> =
+        com.typefree.core.ai.AiActionPresetCatalog.sanitizeList(
+            ((aiActionPresets as Any?) as? List<*>)?.mapNotNull { it as? com.typefree.core.ai.AiActionPreset }
+        )
+
+    fun resolvedAiActionPresets(
+        scope: com.typefree.core.ai.AiPresetScope,
+        includeTranslationSlots: Boolean = (scope == com.typefree.core.ai.AiPresetScope.REWRITE || scope == com.typefree.core.ai.AiPresetScope.HELP_WRITE)
+    ): List<com.typefree.core.ai.AiActionPreset> =
+        com.typefree.core.ai.AiActionPresetCatalog.resolveEnabledPresets(
+            presets = safeAiActionPresets(),
+            scope = scope,
+            translationTargets = translationTargets.ifEmpty { DefaultPresets.defaultTranslationTargets() },
+            includeTranslationSlots = includeTranslationSlots
+        )
+
+    @Suppress("SENSELESS_COMPARISON")
+    fun safeMicroTypography(): com.typefree.core.ai.MicroTypographyConfig =
+        microTypography ?: com.typefree.core.ai.MicroTypographyConfig()
     @Suppress("SENSELESS_COMPARISON")
     fun resolvedSpaceLeftSymbol(isChinese: Boolean): String {
         val custom = (if (isChinese) qwertySpaceLeftCnSymbol else qwertySpaceLeftEnSymbol).orEmpty().trim().take(4)
@@ -1013,6 +1118,16 @@ data class AppSettings(
     @Suppress("USELESS_CAST")
     fun resolvedClipboardBottomSymbols(): List<String> =
         ClipboardBottomSymbols.sanitizeList((clipboardBottomSymbols as Any?) as? List<*>)
+    @Suppress("USELESS_CAST")
+    fun resolvedT9LeftRailSymbols(): List<String> =
+        T9LeftRailSymbols.sanitizeList((t9LeftRailSymbols as Any?) as? List<*>, T9LeftRailSymbols.DEFAULT_T9_SYMBOLS)
+    @Suppress("USELESS_CAST")
+    fun resolvedNineGridLeftRailSymbols(): List<String> =
+        T9LeftRailSymbols.sanitizeList((nineGridLeftRailSymbols as Any?) as? List<*>, T9LeftRailSymbols.DEFAULT_NINE_GRID_SYMBOLS)
+    fun hasCustomT9LeftRailSymbols(): Boolean =
+        t9LeftRailSymbols != null && resolvedT9LeftRailSymbols() != T9LeftRailSymbols.DEFAULT_T9_SYMBOLS
+    fun hasCustomNineGridLeftRailSymbols(): Boolean =
+        nineGridLeftRailSymbols != null && resolvedNineGridLeftRailSymbols() != T9LeftRailSymbols.DEFAULT_NINE_GRID_SYMBOLS
 
     @Suppress("USELESS_CAST")
     fun safePinyinTypoDisabledRuleIds(): List<String> =
@@ -1045,6 +1160,7 @@ data class AppSettings(
     fun isTopBarToolPinned(toolId: String): Boolean {
         return when (toolId) {
             TopBarToolIds.WRITE -> topBarShowWritePill
+            TopBarToolIds.HIDE_KEYBOARD -> topBarShowHideKeyboard
             else -> toolId in resolvedTopBarLeftTools()
         }
     }
@@ -1052,6 +1168,7 @@ data class AppSettings(
     fun withToggledTopBarTool(toolId: String): AppSettings {
         return when (toolId) {
             TopBarToolIds.WRITE -> copy(topBarShowWritePill = !topBarShowWritePill)
+            TopBarToolIds.HIDE_KEYBOARD -> copy(topBarShowHideKeyboard = !topBarShowHideKeyboard)
             in TopBarToolIds.ALLOWED_LEFT_IDS -> {
                 val curr = resolvedTopBarLeftTools()
                 val next = if (toolId in curr) {
@@ -1074,7 +1191,9 @@ data class AppSettings(
 
     fun withResetTopBarCustomization(): AppSettings = copy(
         topBarLeftToolsCsv = TopBarToolIds.DEFAULT_LEFT_CSV,
-        topBarShowWritePill = true
+        topBarShowWritePill = true,
+        topBarShowHideKeyboard = true,
+        topBarShowAiTextLabels = false
     )
     /**
      * Resolves effective continuous portrait key-area height scale (`0.85f..1.25f`).

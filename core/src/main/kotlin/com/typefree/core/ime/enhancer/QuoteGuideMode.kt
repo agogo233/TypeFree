@@ -27,16 +27,24 @@ sealed interface QuoteGuideStepResult {
  */
 class QuoteGuideMode(
     private var fullCodeToCharsMap: Map<String, List<String>> = emptyMap(),
-    private val englishWordTrie: EnglishWordTrie = DEFAULT_TRIE
+    private val englishWordTrie: EnglishWordTrie = DEFAULT_TRIE,
+    var userEnglishLexiconStore: UserEnglishLexiconStore? = null
 ) {
     var isActive: Boolean = false
+        private set
+
+    var isMixedEnglishMode: Boolean = false
         private set
 
     var buffer: String = ""
         private set
 
     val preeditWithGuide: String
-        get() = if (isActive) "'$buffer" else ""
+        get() = when {
+            !isActive -> ""
+            isMixedEnglishMode -> buffer
+            else -> "'$buffer"
+        }
 
     fun updateFullCodeMap(newMap: Map<String, List<String>>) {
         fullCodeToCharsMap = newMap
@@ -46,11 +54,19 @@ class QuoteGuideMode(
 
     fun enter() {
         isActive = true
+        isMixedEnglishMode = false
         buffer = ""
+    }
+
+    fun enterWithMixedBuffer(initialBuffer: String) {
+        isActive = true
+        isMixedEnglishMode = true
+        buffer = initialBuffer.take(MAX_BUFFER_LENGTH)
     }
 
     fun reset() {
         isActive = false
+        isMixedEnglishMode = false
         buffer = ""
     }
 
@@ -98,6 +114,10 @@ class QuoteGuideMode(
 
     fun onBackspace(): QuoteGuideStepResult {
         if (!isActive) return QuoteGuideStepResult.ExitCancelled
+        if (isMixedEnglishMode && buffer.length <= 1) {
+            reset()
+            return QuoteGuideStepResult.ExitCancelled
+        }
         return if (buffer.isNotEmpty()) {
             buffer = buffer.dropLast(1)
             QuoteGuideStepResult.Stay
@@ -184,7 +204,17 @@ class QuoteGuideMode(
             }
         }
 
-        // Route 4: Raw English string + EnglishWordTrie completions
+        // Route 4: Raw English string + personal learned English words (CamelCase-preserved) + EnglishWordTrie completions
+        val seenLower = HashSet<String>(16)
+        for (existing in seen) {
+            seenLower.add(existing.lowercase(Locale.ROOT))
+        }
+        val personalMatches = if (isPureAsciiAlpha && buffer.length >= 2) {
+            userEnglishLexiconStore?.suggestWords(buffer, limit = 6, minPrefixLen = 2).orEmpty()
+        } else {
+            emptyList()
+        }
+
         if (seen.add(buffer)) {
             out.add(
                 EnhancedCandidate(
@@ -194,13 +224,31 @@ class QuoteGuideMode(
                     action = CommitAction.PlainText(buffer, fromRimeNative = false)
                 )
             )
+            // Allow a differently-cased learned brand word (e.g. `zcode` -> `ZCode`, `workbuddy` -> `WorkBuddy`)
+            // to still appear right after the raw lowercase buffer!
         }
 
         if (isPureAsciiAlpha && buffer.length >= 2) {
+            for (learned in personalMatches) {
+                if (seen.add(learned)) {
+                    seenLower.add(learned.lowercase(Locale.ROOT))
+                    out.add(
+                        EnhancedCandidate(
+                            displayText = learned,
+                            commitText = learned,
+                            codeHint = "个人",
+                            action = CommitAction.PlainText(learned, fromRimeNative = false)
+                        )
+                    )
+                    if (out.size >= MAX_CANDIDATES) return out
+                }
+            }
+
             val isAllUpper = buffer.length >= 2 && buffer.all { it in 'A'..'Z' }
             val isCapitalized = !isAllUpper && buffer[0] in 'A'..'Z'
             val suggestions = englishWordTrie.suggestWords(buffer.lowercase(Locale.ROOT), limit = 8)
             for (word in suggestions) {
+                if (!seenLower.add(word.lowercase(Locale.ROOT))) continue
                 val cased = when {
                     isAllUpper -> word.uppercase(Locale.ROOT)
                     isCapitalized -> word.replaceFirstChar { it.uppercaseChar() }

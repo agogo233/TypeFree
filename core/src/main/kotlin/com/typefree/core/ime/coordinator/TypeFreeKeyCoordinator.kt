@@ -12,6 +12,7 @@ import com.typefree.core.ime.enhancer.ReverseSplitEngine
 import com.typefree.core.ime.enhancer.ShadowDictManager
 import com.typefree.core.ime.enhancer.SnippetTemplateExpander
 import com.typefree.core.ime.enhancer.SplitResult
+import com.typefree.core.ime.enhancer.UserEnglishLexiconStore
 import com.typefree.core.ime.enhancer.Utf8Safety
 import com.typefree.core.ime.enhancer.VModeAndStrokeHelper
 import com.typefree.core.ime.overlay.OverlayStepResult
@@ -164,6 +165,8 @@ class TypeFreeKeyCoordinator(
 
     val isQuoteGuideActive: Boolean
         get() = quoteGuideMode.isActive
+
+    var leadingUppercaseTempEnglishEnabled: Boolean = true
 
     fun setQuoteGuideEnabled(enabled: Boolean) {
         quoteGuideEnabled = enabled
@@ -325,8 +328,16 @@ class TypeFreeKeyCoordinator(
     private var isSlashSnippetMode: Boolean = false
     private var slashBuffer: String = ""
     private var slashSnippetEntries: List<SlashSnippetEntry> = emptyList()
+    private var rawOrderedSlashSnippets: List<SlashSnippetEntry> = emptyList()
+    private var slashSnippetCodePrefixes: Set<String> = emptySet()
+    private var slashSnippetStrictPrefixes: Set<String> = emptySet()
     private var extraUserWordsByCode: Map<String, List<String>> = emptyMap()
     private var extraUserWordPrefixes: Set<String> = emptySet()
+    private var extraUserWordStrictPrefixes: Set<String> = emptySet()
+    private var tempUserWordsByCode: Map<String, List<String>> = emptyMap()
+    private var tempUserWordPrefixes: Set<String> = emptySet()
+    var userEnglishLexiconStore: UserEnglishLexiconStore? = null
+        private set
     private var shadowRuleState: ShadowDictManager.ShadowRuleState =
         shadowDictManager?.loadRules() ?: ShadowDictManager.ShadowRuleState()
 
@@ -410,6 +421,35 @@ class TypeFreeKeyCoordinator(
         extraUserWordsByCode = wordsByCode
         if (wordsByCode.isEmpty()) {
             extraUserWordPrefixes = emptySet()
+            extraUserWordStrictPrefixes = emptySet()
+            return
+        }
+        val prefixes = HashSet<String>(wordsByCode.size * 2)
+        val strictPrefixes = HashSet<String>(wordsByCode.size * 2)
+        for ((code, words) in wordsByCode) {
+            if (code.isNotEmpty() && words.isNotEmpty()) {
+                for (len in 1..code.length) {
+                    val sub = code.substring(0, len)
+                    prefixes.add(sub)
+                    if (len < code.length) {
+                        strictPrefixes.add(sub)
+                    }
+                }
+            }
+        }
+        extraUserWordPrefixes = prefixes
+        extraUserWordStrictPrefixes = strictPrefixes
+    }
+
+    fun setUserEnglishLexiconStore(store: UserEnglishLexiconStore?) {
+        userEnglishLexiconStore = store
+        quoteGuideMode.userEnglishLexiconStore = store
+    }
+
+    fun updateTempUserWordsByCode(wordsByCode: Map<String, List<String>>) {
+        tempUserWordsByCode = wordsByCode
+        if (wordsByCode.isEmpty()) {
+            tempUserWordPrefixes = emptySet()
             return
         }
         val prefixes = HashSet<String>(wordsByCode.size * 2)
@@ -420,12 +460,14 @@ class TypeFreeKeyCoordinator(
                 }
             }
         }
-        extraUserWordPrefixes = prefixes
+        tempUserWordPrefixes = prefixes
     }
 
     private fun hasKotlinCodePrefix(codePrefix: String): Boolean {
         if (codePrefix.isEmpty()) return false
         if (codePrefix in extraUserWordPrefixes) return true
+        if (codePrefix in tempUserWordPrefixes) return true
+        if (inlineSnippetCandidatesEnabled && codePrefix in slashSnippetCodePrefixes) return true
         if (contextTriggerManager?.hasRulesWithCodePrefix(codePrefix) == true) return true
         if (directCommandEngine.hasUserAlphaDirectPrefix(codePrefix, enabled = profile.directCommandsEnabled)) {
             return true
@@ -436,24 +478,55 @@ class TypeFreeKeyCoordinator(
         return false
     }
 
+    private fun hasStrictLongerKotlinCodePrefix(codePrefix: String): Boolean {
+        if (codePrefix.isEmpty()) return false
+        if (codePrefix in extraUserWordStrictPrefixes) return true
+        if (inlineSnippetCandidatesEnabled && codePrefix in slashSnippetStrictPrefixes) return true
+        for (pinnedCode in shadowRuleState.pinnedByCode.keys) {
+            if (pinnedCode.length > codePrefix.length && pinnedCode.startsWith(codePrefix)) return true
+        }
+        return false
+    }
+
+    private fun hasExactInlineSnippet(code: String): Boolean {
+        return inlineSnippetCandidatesEnabled &&
+            code.isNotEmpty() &&
+            slashSnippetEntries.any { it.code == code }
+    }
+
     fun updateSlashSnippets(entries: List<SlashSnippetEntry>) {
+        val ordered = ArrayList<SlashSnippetEntry>(entries.size)
         val coded = ArrayList<SlashSnippetEntry>()
         val uncoded = ArrayList<SlashSnippetEntry>()
+        val prefixes = HashSet<String>(entries.size * 2)
+        val strictPrefixes = HashSet<String>(entries.size * 2)
         for (entry in entries) {
             if (entry.content.isBlank()) continue
             val cleanCode = entry.code.trim().trimStart('/', ';', '；').lowercase(Locale.ROOT)
             val normalized = SlashSnippetEntry(
                 code = cleanCode,
                 title = entry.title.trim(),
-                content = entry.content
+                content = entry.content,
+                allowAiSlot = entry.allowAiSlot
             )
+            ordered.add(normalized)
             if (cleanCode.isNotEmpty()) {
                 coded.add(normalized)
+                for (len in 1..cleanCode.length) {
+                    val sub = cleanCode.substring(0, len)
+                    prefixes.add(sub)
+                    if (len < cleanCode.length) {
+                        strictPrefixes.add(sub)
+                    }
+                }
             } else {
                 uncoded.add(normalized)
             }
         }
+        rawOrderedSlashSnippets = ordered
         slashSnippetEntries = coded + uncoded
+        slashSnippetCodePrefixes = prefixes
+        slashSnippetStrictPrefixes = strictPrefixes
     }
 
     private fun isDateOffsetModeActive(): Boolean {
@@ -620,9 +693,19 @@ class TypeFreeKeyCoordinator(
             incognito = incognito,
             zoneId = directCommandEngine.zoneId
         ).filter { hit ->
-            hit.candidate.commitText !in blocked &&
-                (!singleCharMode || triggerCode.isEmpty() || triggerCode == ContextTriggerDictManager.DEFAULT_DUAL_LOOKUP_CODE || Utf8Safety.isSingleCharacter(hit.candidate.commitText))
+            hit.candidate.commitText !in blocked
         }
+    }
+
+    @JvmOverloads
+    fun hasMatchingDualLookup(
+        targetCode: String = ContextTriggerDictManager.DEFAULT_DUAL_LOOKUP_CODE,
+        nowMillis: Long = SystemClockProvider.nowMs()
+    ): Boolean {
+        val effectiveCode = targetCode.trim().lowercase(Locale.ROOT).ifEmpty {
+            ContextTriggerDictManager.DEFAULT_DUAL_LOOKUP_CODE
+        }
+        return matchContextTriggers(effectiveCode, nowMillis).isNotEmpty()
     }
 
     /**
@@ -774,6 +857,15 @@ class TypeFreeKeyCoordinator(
                 slashBuffer = ""
                 return CoordinatorKeyOutcome.Consumed(snapshotUi(nowMillis))
             }
+            if (leadingUppercaseTempEnglishEnabled &&
+                profile.archetype != SchemaArchetype.SENTENCE_PINYIN &&
+                ch in 'A'..'Z' &&
+                !profile.isCodeAlphabetChar(ch) &&
+                !isSentencePinyinSpecialChar(ch)
+            ) {
+                quoteGuideMode.enterWithMixedBuffer(ch.toString())
+                return CoordinatorKeyOutcome.Consumed(snapshotUi(nowMillis))
+            }
             if (ch == '\'') {
                 if (shouldEnterQuoteGuideOnIdleApostrophe()) {
                     if (!quoteGuideMode.hasFullCodeMap() && directCommandEngine.hasReverseLookupLoaded()) {
@@ -801,6 +893,26 @@ class TypeFreeKeyCoordinator(
             if (currentCands.size == 1) {
                 return selectCandidate(0, nowMillis)
             }
+        }
+
+        // Mid-composition uppercase letter (`iPhone`, `zCode`) transitions seamlessly into temporary mixed English
+        if (leadingUppercaseTempEnglishEnabled &&
+            rawBuffer.isNotEmpty() &&
+            rawBuffer.all { it in 'a'..'z' } &&
+            ch in 'A'..'Z' &&
+            !profile.isCodeAlphabetChar(ch) &&
+            !isSentencePinyinSpecialChar(ch)
+        ) {
+            val seed = rawBuffer + ch
+            rimePort.clearComposition()
+            rawBuffer = ""
+            activeSplit = null
+            activeDirectCandidates = emptyList()
+            syntheticRimeCandidatesOverride = null
+            rimeClearedByCoordinator = false
+            orqDateOffsetDays = 0
+            quoteGuideMode.enterWithMixedBuffer(seed)
+            return CoordinatorKeyOutcome.Consumed(snapshotUi(nowMillis))
         }
 
         // Non-alphabet punctuation while composing -> push-commit #1 + converted punctuation
@@ -1049,10 +1161,13 @@ class TypeFreeKeyCoordinator(
         // Stage 6: Empty-code 2+(1~2) ReverseSplitEngine fallback (with 6 strict gates & >4-code ok*/os* guard)
         // Never split dedicated dual-lookup code `ocul` into garbage `-双` when dual-lookup rules are loaded!
         val extraUserWords = lookupValidExtraUserWords(rawBuffer)
+        val tempUserWords = lookupValidTempUserWords(rawBuffer)
         val activeContextMatches = matchContextTriggers(rawBuffer, nowMillis)
         val isUnmatchedDualLookupCode = isDedicatedDualLookupBuffer(rawBuffer)
         activeSplit = if (validNats.isNotEmpty() ||
             extraUserWords.isNotEmpty() ||
+            tempUserWords.isNotEmpty() ||
+            hasExactInlineSnippet(rawBuffer) ||
             activeContextMatches.isNotEmpty() ||
             isUnmatchedDualLookupCode
         ) {
@@ -1072,6 +1187,7 @@ class TypeFreeKeyCoordinator(
             profile.maxCodeLength > 0 &&
             rawBuffer.length == profile.maxCodeLength &&
             !isExtendedGuardBuffer(rawBuffer) &&
+            !hasStrictLongerKotlinCodePrefix(rawBuffer) &&
             !rawBuffer.contains('`') &&
             activeDirectCandidates.isEmpty()
         ) {
@@ -1598,6 +1714,8 @@ class TypeFreeKeyCoordinator(
         val contextMatchesAfterBs = matchContextTriggers(rawBuffer, nowMillis)
         activeSplit = if (validNats.isNotEmpty() ||
             lookupValidExtraUserWords(rawBuffer).isNotEmpty() ||
+            lookupValidTempUserWords(rawBuffer).isNotEmpty() ||
+            hasExactInlineSnippet(rawBuffer) ||
             contextMatchesAfterBs.isNotEmpty() ||
             isDedicatedDualLookupBuffer(rawBuffer)
         ) {
@@ -2152,21 +2270,109 @@ class TypeFreeKeyCoordinator(
         }
         val directSlots = activeDirectCandidates.map { CandidateSlot(it, rimeIndex = null, isDirectCommand = true) }
         val regularSlots = buildRegularCandidateSlots(frame, nowMillis)
-        if (directSlots.isEmpty()) return regularSlots
+        val semanticSlots = buildSemanticSnippetCandidateSlots(
+            regularSlots = regularSlots,
+            directSlots = directSlots,
+            nowMillis = nowMillis
+        )
+        val injectedAfterTop1 = if (directSlots.isEmpty() && semanticSlots.isEmpty()) {
+            emptyList()
+        } else {
+            directSlots + semanticSlots
+        }
+        if (injectedAfterTop1.isEmpty()) return regularSlots
         val firstExactIdx = regularSlots.indexOfFirst { !isCompletionComment(it.candidate.codeHint) }
         return if (firstExactIdx >= 0) {
-            // Non-destructive merge: preserve exact codetable word at slot #1, place direct commands at slot #2+
-            val merged = ArrayList<CandidateSlot>(regularSlots.size + directSlots.size)
+            // Non-destructive merge: preserve exact word at slot #1, place direct commands & semantic snippets at slot #2+
+            val merged = ArrayList<CandidateSlot>(regularSlots.size + injectedAfterTop1.size)
             merged.add(regularSlots[firstExactIdx])
-            merged.addAll(directSlots)
+            merged.addAll(injectedAfterTop1)
             for (i in regularSlots.indices) {
                 if (i != firstExactIdx) merged.add(regularSlots[i])
             }
             merged
         } else {
-            // No exact codetable word: direct commands lead at slot #1
-            directSlots + regularSlots
+            // No exact codetable word: direct commands lead at slot #1 (semanticSlots is always empty when firstExactIdx < 0)
+            injectedAfterTop1 + regularSlots
         }
+    }
+
+    private fun buildSemanticSnippetCandidateSlots(
+        regularSlots: List<CandidateSlot>,
+        directSlots: List<CandidateSlot>,
+        nowMillis: Long
+    ): List<CandidateSlot> {
+        // Only surface natural-language semantic snippet candidates on phonetic/sentence schemas.
+        // Shape-code, yinxing, and push-topup schemas rely on deterministic 4-code unique auto-commit
+        // and fixed 2nd/3rd heavy-code slots (explicit `/` shortcuts remain available).
+        if (profile.archetype != SchemaArchetype.SENTENCE_PINYIN) {
+            return emptyList()
+        }
+        val sourceEntries = rawOrderedSlashSnippets.ifEmpty { slashSnippetEntries }
+        if (singleCharMode || sourceEntries.isEmpty() || regularSlots.isEmpty()) {
+            return emptyList()
+        }
+        if (runCatching { snippetIncognitoProvider() }.getOrDefault(false)) {
+            return emptyList()
+        }
+        val topExactWords = regularSlots.asSequence()
+            .filter { !isCompletionComment(it.candidate.codeHint) }
+            .take(2)
+            .map { it.candidate.commitText }
+            .toList()
+        if (topExactWords.isEmpty()) return emptyList()
+
+        val rawInputs = sourceEntries.mapIndexed { idx, entry ->
+            com.typefree.core.context.RawPersonalSnippetInput(
+                id = "slash_$idx",
+                title = entry.title,
+                shortcutCode = entry.code,
+                content = entry.content,
+                enabled = true,
+                allowAiSlot = entry.allowAiSlot
+            )
+        }
+        val matches = com.typefree.core.context.PersonalContextBus.matchSemanticCandidatesForTopWords(
+            topCandidateWords = topExactWords,
+            snippets = rawInputs,
+            incognito = false,
+            nowMillis = nowMillis,
+            lastCommittedText = lastCommittedPreview,
+            maxResults = 2
+        )
+        if (matches.isEmpty()) return emptyList()
+
+        val existingTexts = HashSet<String>(regularSlots.size + directSlots.size)
+        regularSlots.forEach { existingTexts.add(it.candidate.commitText) }
+        directSlots.forEach { existingTexts.add(it.candidate.commitText) }
+
+        val out = ArrayList<CandidateSlot>(matches.size)
+        for (m in matches) {
+            if (!existingTexts.add(m.expandedText)) continue
+            val action = if (m.cursorLeftOffset > 0 && m.cursorLeftOffset <= m.expandedText.length) {
+                val splitIdx = m.expandedText.length - m.cursorLeftOffset
+                CommitAction.PairedText(
+                    left = m.expandedText.substring(0, splitIdx),
+                    right = m.expandedText.substring(splitIdx)
+                )
+            } else {
+                CommitAction.PlainText(m.expandedText, fromRimeNative = false)
+            }
+            val display = if (m.expandedText.contains('\n')) m.displayTitle else m.expandedText
+            out.add(
+                CandidateSlot(
+                    candidate = EnhancedCandidate(
+                        displayText = display,
+                        commitText = m.expandedText,
+                        codeHint = "📋${m.displayTitle}",
+                        action = action
+                    ),
+                    rimeIndex = null,
+                    isDirectCommand = true
+                )
+            )
+        }
+        return out
     }
 
     private fun buildSplitCandidateSlots(split: SplitResult): List<CandidateSlot> {
@@ -2273,6 +2479,72 @@ class TypeFreeKeyCoordinator(
                 slots.addAll(insertAt, extraSlots)
             } else {
                 slots.addAll(extraSlots)
+            }
+        }
+
+        // Tail temporary auto-coined phrases (`<schemaId>.temp_phrases.tsv`):
+        // Always appended after main & permanent user candidates so 1/2-briefs and top slots are locked.
+        for (tempWord in lookupValidTempUserWords(rawBuffer)) {
+            if (!seenWords.add(tempWord)) continue
+            slots.add(
+                CandidateSlot(
+                    candidate = EnhancedCandidate(
+                        displayText = tempWord,
+                        commitText = tempWord,
+                        codeHint = "",
+                        action = CommitAction.PlainText(tempWord, fromRimeNative = false)
+                    ),
+                    rimeIndex = null
+                )
+            )
+        }
+
+        // Pinyin / Double-Pinyin ONLY (`SENTENCE_PINYIN`): recall personal learned English vocabulary
+        // (e.g. `WorkBuddy`, `TypeFree`, `ZCode`) on >= 3 lowercase letters without touching 4-code shape schemas!
+        if (profile.archetype == SchemaArchetype.SENTENCE_PINYIN &&
+            rawBuffer.length >= 3 &&
+            rawBuffer.all { it in 'a'..'z' } &&
+            !runCatching { snippetIncognitoProvider() }.getOrDefault(false)
+        ) {
+            val personalEn = userEnglishLexiconStore?.suggestWords(
+                prefix = rawBuffer,
+                limit = 3,
+                minPrefixLen = 3
+            ).orEmpty()
+            if (personalEn.isNotEmpty()) {
+                val existingLower = slots.mapTo(HashSet(slots.size * 2)) {
+                    it.candidate.commitText.lowercase(Locale.ROOT)
+                }
+                val enSlots = ArrayList<CandidateSlot>(personalEn.size)
+                for (word in personalEn) {
+                    // Replace a pure-lowercase Rime melt_eng duplicate if user learned a richer CamelCase form (`TypeFree`)
+                    if (word.any { it in 'A'..'Z' }) {
+                        val lowerDupIdx = slots.indexOfFirst {
+                            it.candidate.commitText != word &&
+                                it.candidate.commitText.equals(word, ignoreCase = true)
+                        }
+                        if (lowerDupIdx >= 0) {
+                            slots.removeAt(lowerDupIdx)
+                            existingLower.remove(word.lowercase(Locale.ROOT))
+                        }
+                    }
+                    if (!existingLower.add(word.lowercase(Locale.ROOT)) || !seenWords.add(word)) continue
+                    enSlots.add(
+                        CandidateSlot(
+                            candidate = EnhancedCandidate(
+                                displayText = word,
+                                commitText = word,
+                                codeHint = "",
+                                action = CommitAction.PlainText(word, fromRimeNative = false)
+                            ),
+                            rimeIndex = null
+                        )
+                    )
+                }
+                if (enSlots.isNotEmpty()) {
+                    val insertAt = minOf(1, slots.size)
+                    slots.addAll(insertAt, enSlots)
+                }
             }
         }
 
@@ -2478,6 +2750,15 @@ class TypeFreeKeyCoordinator(
             emptyList()
         }
         return (direct + normalized).distinct().filter { w ->
+            w !in blocked && (!singleCharMode || Utf8Safety.isSingleCharacter(w))
+        }
+    }
+
+    private fun lookupValidTempUserWords(code: String): List<String> {
+        if (code.isEmpty()) return emptyList()
+        val blocked = shadowRuleState.blockedWords
+        val direct = tempUserWordsByCode[code].orEmpty()
+        return direct.distinct().filter { w ->
             w !in blocked && (!singleCharMode || Utf8Safety.isSingleCharacter(w))
         }
     }

@@ -246,10 +246,20 @@ Predict the most natural next clause or short continuation immediately following
         targetAppName: String,
         dictionary: List<DictionaryEntry>,
         surroundingBeforeCursor: String,
-        isChineseLocale: Boolean = true
+        isChineseLocale: Boolean = true,
+        personalSlotSession: com.typefree.core.context.PersonalSlotSession? = null
     ): Pair<String, String> {
         val sceneBlock = buildSceneAndToneXmlBlock(style, targetAppName, isChineseLocale)
         val dictBlock = buildDictionaryXmlBlock(dictionary, rawSpeech, isChineseLocale)
+        val slotsBlock = if (com.typefree.core.context.PersonalContextBus.hasRelevantDictationMention(rawSpeech, personalSlotSession)) {
+            com.typefree.core.context.PersonalContextBus.buildAvailableSlotsXmlBlock(
+                session = personalSlotSession,
+                isChineseLocale = isChineseLocale,
+                turnContextTexts = listOf(rawSpeech)
+            )
+        } else {
+            ""
+        }
         val contextPart = if (surroundingBeforeCursor.isNotBlank()) {
             "<cursor_before_context>\n${surroundingBeforeCursor.takeLast(80)}\n</cursor_before_context>\n"
         } else {
@@ -265,6 +275,7 @@ Predict the most natural next clause or short continuation immediately following
         val userPrompt = buildString {
             append(sceneBlock)
             append(dictBlock)
+            append(slotsBlock)
             append(contextPart)
             append("<raw_speech_transcript>\n")
             append(rawSpeech)
@@ -302,7 +313,8 @@ Predict the most natural next clause or short continuation immediately following
         surroundingBeforeCursor: String,
         attitudeInstruction: String = "",
         editorDraft: String = "",
-        isChineseLocale: Boolean = true
+        isChineseLocale: Boolean = true,
+        personalSlotSession: com.typefree.core.context.PersonalSlotSession? = null
     ): Pair<String, String> {
         val alreadyCombined = voiceInstruction.contains("【选定回复态度】") ||
             voiceInstruction.contains("[Selected Tone/Angle]")
@@ -323,6 +335,11 @@ Predict the most natural next clause or short continuation immediately following
         } else {
             ""
         }
+        val slotsBlock = com.typefree.core.context.PersonalContextBus.buildAvailableSlotsXmlBlock(
+            session = personalSlotSession,
+            isChineseLocale = isChineseLocale,
+            turnContextTexts = listOf(mergedRequest, editorDraft)
+        )
 
         val closingLine = if (isChineseLocale) {
             "\n</writing_request>\n\n请直接输出可直接发送的成稿正文："
@@ -333,6 +350,7 @@ Predict the most natural next clause or short continuation immediately following
         val userPrompt = buildString {
             append(sceneBlock)
             append(dictBlock)
+            append(slotsBlock)
             append(contextPart)
             append(draftPart)
             append("<writing_request>\n")
@@ -349,10 +367,16 @@ Predict the most natural next clause or short continuation immediately following
         voiceInstruction: String,
         style: ToneStyle,
         dictionary: List<DictionaryEntry>,
-        isChineseLocale: Boolean = true
+        isChineseLocale: Boolean = true,
+        personalSlotSession: com.typefree.core.context.PersonalSlotSession? = null
     ): Pair<String, String> {
         val sceneBlock = buildSceneAndToneXmlBlock(style, isChineseLocale = isChineseLocale)
         val dictBlock = buildDictionaryXmlBlock(dictionary, "$selectedText $voiceInstruction", isChineseLocale)
+        val slotsBlock = com.typefree.core.context.PersonalContextBus.buildAvailableSlotsXmlBlock(
+            session = personalSlotSession,
+            isChineseLocale = isChineseLocale,
+            turnContextTexts = listOf(voiceInstruction)
+        )
         val closingLine = if (isChineseLocale) {
             "\n</voice_instruction>\n\n请直接输出替换后的文本结果："
         } else {
@@ -362,6 +386,7 @@ Predict the most natural next clause or short continuation immediately following
         val userPrompt = buildString {
             append(sceneBlock)
             append(dictBlock)
+            append(slotsBlock)
             append("<selected_text>\n")
             append(selectedText)
             append("\n</selected_text>\n\n<voice_instruction>\n")
@@ -466,9 +491,24 @@ Predict the most natural next clause or short continuation immediately following
         surroundingBeforeCursor: String,
         attitudeInstruction: String = "",
         editorDraft: String = "",
-        isChineseLocale: Boolean = true
+        isChineseLocale: Boolean = true,
+        personalSlotSession: com.typefree.core.context.PersonalSlotSession? = null
     ): String {
         val dictBlock = buildDictionaryXmlBlock(dictionary, "$selectedText $editorDraft", isChineseLocale)
+        val slotsBlock = if (intentMode == VoiceIntentMode.HELP_ME_WRITE || intentMode == VoiceIntentMode.SPEAK_TO_EDIT) {
+            val turnSignals = if (intentMode == VoiceIntentMode.HELP_ME_WRITE) {
+                listOf(attitudeInstruction, editorDraft)
+            } else {
+                listOf(attitudeInstruction)
+            }
+            com.typefree.core.context.PersonalContextBus.buildAvailableSlotsXmlBlock(
+                session = personalSlotSession,
+                isChineseLocale = isChineseLocale,
+                turnContextTexts = turnSignals
+            )
+        } else {
+            ""
+        }
         if (!isChineseLocale) {
             val (enStyleName, enStyleInstr) = resolveEnglishToneStylePair(style)
             val appHint = if (targetAppName.isNotBlank()) "Host App: $targetAppName\n" else ""
@@ -496,7 +536,7 @@ Listen to the spoken editing instruction in the audio and rewrite, translate, po
 1. Transcribe and apply any audible human speech! ONLY output `[EMPTY_SPEECH]` when the entire audio contains 100% pure silence or mic friction with zero human speech (never hallucinate "Hmm" or "Uh").
 2. Ignore filler words and mid-sentence self-corrections; apply the speaker's final intended edit to <selected_text>.
 3. Output ONLY the final replacement text — zero explanations or preambles!
-$dictBlock<selected_text>
+$dictBlock$slotsBlock<selected_text>
 $selectedText
 </selected_text>
                 """.trimIndent()
@@ -510,7 +550,7 @@ Listen to the user's spoken writing request in the audio and draft a natural, re
 2. Ignore filler words and self-corrections; output ONLY the ready-to-send message body without any preamble like "Sure, here is a draft:"!
 $appHint$attitudeSection[Tone: $enStyleName]
 $enStyleInstr
-$dictBlock$contextSection$draftSection
+$dictBlock$slotsBlock$contextSection$draftSection
                 """.trimIndent()
 
                 intentMode == VoiceIntentMode.TRANSLATE -> {
@@ -570,7 +610,7 @@ $dictBlock$contextSection
 1. 只要音频中包含任何人声说话（哪怕音量较轻、语速较快或带有环境底噪），都必须尽力识别并完成处理！仅当整段音频完全没有任何人说话（100% 无人声的纯静音或纯按键摩擦声）时，才仅输出：[EMPTY_SPEECH]（严禁将纯无声片段猜测输出为 "Hmm"、"Uh" 等拟声词）。
 2. 自动忽略语音指令中的口头禅与中途改口，按说话人最终意图修改 <selected_text>。
 3. 只输出可直接替换原文的最终文本，严禁附带任何解释说明或前后缀！
-$dictBlock<selected_text>
+$dictBlock$slotsBlock<selected_text>
 $selectedText
 </selected_text>
             """.trimIndent()
@@ -585,7 +625,7 @@ $selectedText
 3. 严禁输出“好的，为您撰写如下：”等任何寒暄或解释，仅输出成稿正文！
 $appHint$attitudeSection【参考风格：${style.name}】
 ${style.promptInstruction}
-$dictBlock$contextSection$draftSection
+$dictBlock$slotsBlock$contextSection$draftSection
             """.trimIndent()
 
             intentMode == VoiceIntentMode.TRANSLATE -> {

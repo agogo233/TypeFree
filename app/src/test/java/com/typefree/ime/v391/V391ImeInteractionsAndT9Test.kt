@@ -632,8 +632,8 @@ class V391ImeInteractionsAndT9Test {
         org.junit.Assert.assertNotNull("BuiltInT9Keyboard.kt must exist", t9File)
         val t9Src = t9File!!.readText()
         assertTrue(
-            "BuiltInT9Keyboard must render T9TopNumberRow when showNumberRow is enabled",
-            t9Src.contains("if (showNumberRow && activeLayer != T9KeyboardLayer.NUMBER)") &&
+            "BuiltInT9Keyboard must render T9TopNumberRow when showNumberRow is enabled (hidden on NUMBER / HORIZONTAL_NUM_SYM)",
+            t9Src.contains("if (showNumberRow && activeLayer != T9KeyboardLayer.NUMBER && activeLayer != T9KeyboardLayer.HORIZONTAL_NUM_SYM)") &&
                 t9Src.contains("T9TopNumberRow(")
         )
     }

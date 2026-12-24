@@ -27,11 +27,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.typefree.core.ai.AiActionPresetCatalog
+import com.typefree.core.ai.AiPresetScope
 import com.typefree.ime.data.AppSettings
 import com.typefree.ime.i18n.AppLang
 import com.typefree.ime.i18n.AppStrings
 import com.typefree.ime.i18n.LocalAppLanguage
 import com.typefree.ime.i18n.tr
+import com.typefree.ime.ime.AiInlineInputTarget
 import com.typefree.ime.ime.HelpWritePromptPreset
 import com.typefree.ime.ime.ImeLogic
 import com.typefree.ime.ime.ImeUiAction
@@ -45,7 +48,6 @@ import com.typefree.ime.ime.chrome.SubPanelWriteModeBadge
 import com.typefree.ime.ui.AppDestinations
 import com.typefree.ime.ui.components.TypeFreeIcons
 import com.typefree.ime.ui.theme.LocalTypeFreeKeyboardPalette
-import com.typefree.ime.ui.theme.TypeFreeEmerald
 
 /**
  * Smart filter for `HelpMeWritePanel` presets:
@@ -302,9 +304,34 @@ fun HelpMeWritePanel(
     val hasDraft = editorDraft.isNotBlank()
     val isSocialContent = HelpWriteChipFilter.isSocialContentPackage(uiState.targetPackage)
     val selectedPreset = uiState.selectedHelpWritePreset
-    val genres = remember(uiState.targetPackage) {
-        HelpWriteChipFilter.resolveCreativeGenres(uiState.targetPackage)
+    val langCode = when (appLang) {
+        AppLang.EN -> "en"
+        AppLang.ZH_TW -> "zh-TW"
+        else -> "zh-CN"
     }
+    val customHelpWritePresets = remember(settings.aiActionPresets, settings.translationTargets, hasDraft, langCode) {
+        settings.resolvedAiActionPresets(
+            scope = AiPresetScope.HELP_WRITE,
+            includeTranslationSlots = hasDraft
+        ).map { p ->
+            HelpWritePromptPreset(
+                id = p.id,
+                label = AiActionPresetCatalog.localizedChipLabel(p, langCode),
+                instruction = p.instruction
+            )
+        }
+    }
+    val genres = remember(uiState.targetPackage, customHelpWritePresets) {
+        val base = HelpWriteChipFilter.resolveCreativeGenres(uiState.targetPackage)
+        val seenIds = base.map { it.id }.toHashSet()
+        base + customHelpWritePresets.filter { seenIds.add(it.id) }
+    }
+    val draftChips = remember(customHelpWritePresets) {
+        val base = HelpWriteChipFilter.draftTransformPresets
+        val seenIds = base.map { it.id }.toHashSet()
+        base + customHelpWritePresets.filter { seenIds.add(it.id) }
+    }
+    val inlineTypedDraft = uiState.aiInlineInputBuffer.trim()
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -334,13 +361,13 @@ fun HelpMeWritePanel(
                             modifier = Modifier
                                 .height(22.dp)
                                 .clip(RoundedCornerShape(11.dp))
-                                .background(TypeFreeEmerald.copy(alpha = 0.14f))
-                                .border(1.dp, TypeFreeEmerald.copy(alpha = 0.48f), RoundedCornerShape(11.dp))
+                                .background(palette.panelAccentSolid.copy(alpha = 0.14f))
+                                .border(1.dp, palette.panelAccentSolid.copy(alpha = 0.48f), RoundedCornerShape(11.dp))
                                 .padding(horizontal = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            val badgeFg = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                            val badgeFg = palette.panelAccent
                             Icon(
                                 imageVector = TypeFreeIcons.VoicePen,
                                 contentDescription = null,
@@ -366,13 +393,13 @@ fun HelpMeWritePanel(
                             modifier = Modifier
                                 .height(22.dp)
                                 .clip(RoundedCornerShape(11.dp))
-                                .background(TypeFreeEmerald.copy(alpha = 0.14f))
-                                .border(1.dp, TypeFreeEmerald.copy(alpha = 0.48f), RoundedCornerShape(11.dp))
+                                .background(palette.panelAccentSolid.copy(alpha = 0.14f))
+                                .border(1.dp, palette.panelAccentSolid.copy(alpha = 0.48f), RoundedCornerShape(11.dp))
                                 .padding(horizontal = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            val badgeFg = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                            val badgeFg = palette.panelAccent
                             Text(
                                 text = tr("创作优先", "Creator Mode", "創作優先"),
                                 color = badgeFg,
@@ -412,7 +439,7 @@ fun HelpMeWritePanel(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
                             .background(palette.cardElevatedBg)
-                            .border(1.dp, TypeFreeEmerald.copy(alpha = 0.38f), RoundedCornerShape(10.dp))
+                            .border(1.dp, palette.panelAccentSolid.copy(alpha = 0.38f), RoundedCornerShape(10.dp))
                             .padding(horizontal = 10.dp, vertical = (5f * s).dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -420,7 +447,7 @@ fun HelpMeWritePanel(
                         Icon(
                             imageVector = TypeFreeIcons.VoicePen,
                             contentDescription = null,
-                            tint = TypeFreeEmerald,
+                            tint = palette.panelAccentSolid,
                             modifier = Modifier.size(12.dp)
                         )
                         Text(
@@ -436,17 +463,17 @@ fun HelpMeWritePanel(
                         )
                     }
 
-                    // 免开口一键成稿动作芯片
+                    // 免开口一键成稿动作芯片 + 自定义胶囊 + 多语种翻译插槽
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        HelpWriteChipFilter.draftTransformPresets.forEach { preset ->
+                        draftChips.forEach { preset ->
                             val isExpand = preset.id == "transform_expand_note"
-                            val chipBg = if (isExpand) TypeFreeEmerald else palette.cardElevatedBg
-                            val chipBorder = if (isExpand) TypeFreeEmerald else palette.keyBorder
+                            val chipBg = if (isExpand) palette.panelAccentSolid else palette.cardElevatedBg
+                            val chipBorder = if (isExpand) palette.panelAccentSolid else palette.keyBorder
                             val chipFg = if (isExpand) Color.White else palette.keyTextPrimary
                             Box(
                                 modifier = Modifier
@@ -473,21 +500,25 @@ fun HelpMeWritePanel(
                 val selectedLabel = selectedPreset?.let { HelpWriteChipFilter.presetDisplayLabel(it, appLang) }
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(
-                        text = if (selectedLabel != null) {
-                            tr(
-                                "已选「$selectedLabel」· 按住下方麦克风说出要点即可成稿",
-                                "Selected \"$selectedLabel\" · Hold mic to speak key points",
-                                "已選「$selectedLabel」· 按住下方麥克風說出要點即可成稿"
+                        text = when {
+                            inlineTypedDraft.isNotEmpty() -> tr(
+                                "⌨ 已补充：「${ImeLogic.formatSelectionPreview(inlineTypedDraft, 22)}」· 可点体裁芯片或直接生成",
+                                "⌨ Typed: \"${ImeLogic.formatSelectionPreview(inlineTypedDraft, 22)}\" · Tap a chip or Draft Now",
+                                "⌨ 已補充：「${ImeLogic.formatSelectionPreview(inlineTypedDraft, 22)}」· 可點體裁晶片或直接生成"
                             )
-                        } else {
-                            tr(
-                                "选择体裁直接口述要点，或先回键盘敲几个关键词：",
-                                "Pick a format and speak key points, or type a few keywords first:",
-                                "選擇體裁直接口述要點，或先回鍵盤敲幾個關鍵詞："
+                            selectedLabel != null -> tr(
+                                "已选「$selectedLabel」· 按住麦克风说出要点或点右下角打字",
+                                "Selected \"$selectedLabel\" · Speak key points or tap Type",
+                                "已選「$selectedLabel」· 按住麥克風說出要點或點右下角打字"
+                            )
+                            else -> tr(
+                                "选择体裁后口述要点，或不方便说话时点右下角「⌨ 打字」：",
+                                "Pick a format and speak key points, or tap \"⌨ Type\" on the bottom right:",
+                                "選擇體裁後口述要點，或不方便說話時點右下角「⌨ 打字」："
                             )
                         },
-                        color = if (selectedPreset != null) {
-                            if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                        color = if (selectedPreset != null || inlineTypedDraft.isNotEmpty()) {
+                            palette.panelAccent
                         } else {
                             palette.keyTextMuted
                         },
@@ -511,16 +542,16 @@ fun HelpMeWritePanel(
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(
                                         when {
-                                            isSelected -> TypeFreeEmerald
-                                            isRecommend -> TypeFreeEmerald.copy(alpha = 0.12f)
+                                            isSelected -> palette.panelAccentSolid
+                                            isRecommend -> palette.panelAccentSolid.copy(alpha = 0.12f)
                                             else -> palette.cardElevatedBg
                                         }
                                     )
                                     .border(
                                         width = 1.dp,
                                         color = when {
-                                            isSelected -> TypeFreeEmerald
-                                            isRecommend -> TypeFreeEmerald.copy(alpha = 0.5f)
+                                            isSelected -> palette.panelAccentSolid
+                                            isRecommend -> palette.panelAccentSolid.copy(alpha = 0.5f)
                                             else -> palette.keyBorder
                                         },
                                         shape = RoundedCornerShape(14.dp)
@@ -533,7 +564,7 @@ fun HelpMeWritePanel(
                                     color = when {
                                         isBusy -> palette.keyTextMuted
                                         isSelected -> Color.White
-                                        isRecommend -> if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857)
+                                        isRecommend -> palette.panelAccent
                                         else -> palette.keyTextPrimary
                                     },
                                     fontSize = 11.5.sp,
@@ -567,8 +598,16 @@ fun HelpMeWritePanel(
                     selectedPresetLabel != null -> tr("已选「$selectedPresetLabel」· 正在聆听要点", "Listening for \"$selectedPresetLabel\" points…", "已選「$selectedPresetLabel」· 正在聆聽要點")
                     else -> tr("Describe what to write · 正在聆听需求", "Listening… Describe what to write", "正在聆聽需求")
                 },
-                directActionLabel = if (selectedPreset != null && !hasDraft) tr("直接生成", "Draft Now", "直接生成") else null,
+                directActionLabel = if (inlineTypedDraft.isNotEmpty() || (selectedPreset != null && !hasDraft)) {
+                    tr("直接生成", "Draft Now", "直接生成")
+                } else null,
                 onDirectActionClick = onDirectGenerate,
+                inlineTypeActionLabel = if (inlineTypedDraft.isNotEmpty()) {
+                    tr("⌨ 改字", "⌨ Edit", "⌨ 改字")
+                } else {
+                    tr("⌨ 打字", "⌨ Type", "⌨ 打字")
+                },
+                onInlineTypeClick = { onAction(ImeUiAction.EnterAiInlineInput(AiInlineInputTarget.HELP_WRITE)) },
                 onStartRecording = onStartRecording,
                 onReleaseRecording = onReleaseRecording,
                 onFinishHandsFree = onFinishHandsFree,

@@ -1271,6 +1271,39 @@ class LocalModelRegistry(
         return total
     }
 
+    fun hasOfficialUpdateAvailable(modelId: String): Boolean {
+        val rec = _snapshot.value.records[modelId] ?: return false
+        if (rec.status != LocalModelInstallStatus.INSTALLED || rec.localDirPath.isBlank()) return false
+        val dir = File(rec.localDirPath)
+        if (!dir.isDirectory) return false
+        val desc = OfflineModelCatalog.findById(modelId) ?: return false
+        return when (desc.slot) {
+            LocalModelSlot.SLM -> {
+                val src = LocalInferenceEngineRegistry.getSlmDownloadSource(modelId) ?: return false
+                val manifest = runCatching {
+                    val f = File(dir, SlmModelManifest.FILE_NAME)
+                    if (f.isFile && f.length() > 0L) {
+                        gson.fromJson(f.readText(Charsets.UTF_8), SlmModelManifest::class.java)
+                    } else null
+                }.getOrNull()
+                val baseMatchesOfficial = src.baseExpectedSha256.isBlank() ||
+                    (manifest != null && manifest.baseSha256.equals(src.baseExpectedSha256, ignoreCase = true)) ||
+                    rec.sha256.equals(src.baseExpectedSha256, ignoreCase = true)
+                if (!baseMatchesOfficial) return false
+                val targetVer = src.promptTemplateVersion.coerceAtLeast(1)
+                val installedVer = manifest?.promptTemplateVersion ?: 1
+                if (installedVer < targetVer) return true
+                val expectedLoraSha = src.loraExpectedSha256.trim()
+                expectedLoraSha.isNotEmpty() && !manifest?.loraSha256.orEmpty().equals(expectedLoraSha, ignoreCase = true)
+            }
+            LocalModelSlot.ASR -> {
+                val src = LocalInferenceEngineRegistry.getAsrDownloadSource(modelId)
+                val expectedSha = (src?.expectedSha256?.ifBlank { null } ?: desc.expectedSha256).trim()
+                expectedSha.isNotEmpty() && rec.sha256.isNotBlank() && !rec.sha256.equals(expectedSha, ignoreCase = true)
+            }
+        }
+    }
+
     /**
      * Removes any leftover `.part` / `.staging` / `.tmp` files and orphan directories not referenced
      * by an [LocalModelInstallStatus.INSTALLED] record in `registry.json`.

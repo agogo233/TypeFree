@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -70,18 +73,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.typefree.ime.TypeFreeApp
 import com.typefree.ime.data.AppRepository
 import com.typefree.ime.data.DefaultPresets
@@ -191,7 +200,25 @@ fun SharedSnippetEditorDialog(
             initialSnippet?.flypyCode?.let { SnippetMatcher.normalizeFlypyCode(it) }.orEmpty()
         )
     }
-    var expandedContent by rememberSaveable { mutableStateOf(initialSnippet?.content.orEmpty()) }
+    var contentField by rememberSaveable(stateSaver = TextFieldValue.Saver) {
+        val initText = initialSnippet?.content.orEmpty()
+        mutableStateOf(TextFieldValue(text = initText, selection = TextRange(initText.length)))
+    }
+    val expandedContent = contentField.text
+    var allowAiSlot by rememberSaveable { mutableStateOf(initialSnippet?.isAiSlotAllowed ?: true) }
+    val previewAutoSafety = remember(title, voiceTriggers, flypyCode, expandedContent) {
+        com.typefree.core.context.PersonalContextBus.classifySafety(
+            com.typefree.core.context.RawPersonalSnippetInput(
+                id = initialSnippet?.id ?: "preview",
+                title = title,
+                voiceTriggers = voiceTriggers,
+                shortcutCode = flypyCode,
+                content = expandedContent,
+                enabled = true,
+                allowAiSlot = true
+            )
+        )
+    }
 
     val normCode = SnippetMatcher.normalizeFlypyCode(flypyCode)
     val t9Digits = if (normCode.startsWith("/") && normCode.length > 1) {
@@ -200,186 +227,532 @@ fun SharedSnippetEditorDialog(
     } else ""
     val canSave = expandedContent.trim().isNotEmpty()
 
-    val fieldColors = OutlinedTextFieldDefaults.colors(
-        focusedBorderColor = TypeFreeEmerald,
-        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.42f),
-        focusedLabelColor = TypeFreeEmerald,
-        cursorColor = TypeFreeEmerald,
-        focusedContainerColor = MaterialTheme.colorScheme.surface,
-        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f)
-    )
+    fun insertVariableAtCursor(token: String) {
+        val cur = contentField.text
+        val start = contentField.selection.min.coerceIn(0, cur.length)
+        val end = contentField.selection.max.coerceIn(start, cur.length)
+        val nextText = cur.substring(0, start) + token + cur.substring(end)
+        val nextCursor = start + token.length
+        contentField = TextFieldValue(text = nextText, selection = TextRange(nextCursor))
+    }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        shape = ContinuousRoundedCornerShape(22.dp),
-        title = {
-            Text(
-                text = if (initialSnippet == null) {
-                    tr("新建常用语", "New Common Phrase", "新增常用語")
-                } else {
-                    tr("编辑常用语", "Edit Common Phrase", "編輯常用語")
-                },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+                .imePadding(),
+            shape = ContinuousRoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 4.dp,
+            shadowElevation = 14.dp,
+            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = 18.dp, vertical = 16.dp)
             ) {
-                OutlinedTextField(
-                    value = expandedContent,
-                    onValueChange = { expandedContent = it },
+                // Header Row
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    minLines = 3,
-                    maxLines = 6,
-                    shape = ContinuousRoundedCornerShape(12.dp),
-                    colors = fieldColors,
-                    label = { Text(tr("常用语正文 *", "Phrase Content *", "常用語內文 *")) },
-                    placeholder = { Text(tr("输入常用语内容，可点按下方芯片插入动态变量", "Type phrase text, or tap a chip below for dynamic variables", "輸入常用語內容，可點按下方標籤插入動態變數")) }
-                )
-
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = tr(
-                            "快捷插入动态变量（输出时自动展开）",
-                            "Quick-insert dynamic variables (auto-expanded on output)",
-                            "快捷插入動態變數（輸出時自動展開）"
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = if (initialSnippet == null) {
+                            tr("新建常用语", "New Common Phrase", "新增常用語")
+                        } else {
+                            tr("编辑常用语", "Edit Common Phrase", "編輯常用語")
+                        },
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(30.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                     ) {
-                        val quickVars = listOf(
-                            "{{date}}" to tr("日期", "Date", "日期"),
-                            "{{time}}" to tr("时间", "Time", "時間"),
-                            "{{lunar}}" to tr("农历", "Lunar", "農曆"),
-                            "{{clipboard}}" to tr("剪贴板", "Clipboard", "剪貼簿"),
-                            "{{cursor}}" to tr("光标居中", "Cursor", "游標置中")
-                        )
-                        quickVars.forEach { (token, label) ->
-                            Surface(
-                                modifier = Modifier
-                                    .clip(ContinuousRoundedCornerShape(8.dp))
-                                    .clickable { expandedContent += token },
-                                shape = ContinuousRoundedCornerShape(8.dp),
-                                color = TypeFreeEmerald.copy(alpha = 0.10f),
-                                border = BorderStroke(0.8.dp, TypeFreeEmerald.copy(alpha = 0.34f))
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = tr("关闭", "Close", "關閉"),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(13.dp)
+                ) {
+                    // 1. Phrase Content + Unclipped FlowRow Variable Chips
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
-                                    text = "+ $label",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = TypeFreeEmerald,
+                                    text = tr("常用语正文", "Phrase Content", "常用語內文"),
+                                    style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = tr("必填", "Required", "必填"),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = TypeFreeEmerald,
+                                    modifier = Modifier
+                                        .clip(ContinuousRoundedCornerShape(5.dp))
+                                        .background(TypeFreeEmerald.copy(alpha = 0.12f))
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                )
+                            }
+                            Text(
+                                text = tr("键盘敲 / 可唤出菜单", "Type / on keyboard to open", "鍵盤敲 / 可喚出選單"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                            )
+                        }
+
+                        SnippetCleanTextFieldValueBox(
+                            value = contentField,
+                            onValueChange = { contentField = it },
+                            placeholder = tr(
+                                "输入常用语正文，如邮箱、地址、常用回复模板…",
+                                "Enter phrase text, e.g. email, address, reply template…",
+                                "輸入常用語內文，如信箱、地址、常用回覆範本…"
+                            ),
+                            minHeight = 88.dp,
+                            maxLines = 6
+                        )
+
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val quickVars = listOf(
+                                "{{date}}" to tr("日期", "Date", "日期"),
+                                "{{time}}" to tr("时间", "Time", "時間"),
+                                "{{lunar}}" to tr("农历", "Lunar", "農曆"),
+                                "{{clipboard}}" to tr("剪贴板", "Clipboard", "剪貼簿"),
+                                "{{cursor}}" to tr("光标落位", "Cursor", "游標落位")
+                            )
+                            quickVars.forEach { (token, label) ->
+                                Surface(
+                                    onClick = { insertVariableAtCursor(token) },
+                                    shape = ContinuousRoundedCornerShape(8.dp),
+                                    color = TypeFreeEmerald.copy(alpha = 0.10f),
+                                    border = BorderStroke(0.8.dp, TypeFreeEmerald.copy(alpha = 0.32f))
+                                ) {
+                                    Text(
+                                        text = "+ $label",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TypeFreeEmerald,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // 2. Two-Column Compact Row: Label (备注名称) & Shortcut Code (快捷编码)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1.08f),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                SnippetFieldHeader(
+                                    title = tr("备注名称", "Label", "備註名稱"),
+                                    tag = tr("选填", "Optional", "選填")
+                                )
+                                SnippetCleanTextBox(
+                                    value = title,
+                                    onValueChange = { title = it },
+                                    placeholder = tr("如：工作邮箱", "e.g. Work Email", "如：工作信箱"),
+                                    singleLine = true
+                                )
+                            }
+
+                            Column(
+                                modifier = Modifier.weight(0.92f),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                SnippetFieldHeader(
+                                    title = tr("快捷编码", "Shortcut", "快捷編碼"),
+                                    tag = tr("选填", "Optional", "選填")
+                                )
+                                SnippetCleanTextBox(
+                                    value = flypyCode,
+                                    onValueChange = { flypyCode = it },
+                                    placeholder = tr("如：/yx、/rq", "e.g. /yx, /rq", "如：/yx、/rq"),
+                                    singleLine = true,
+                                    monospace = true
+                                )
+                            }
+                        }
+
+                        SmoothDisclosure(expanded = normCode.isNotEmpty()) {
+                            val t9Hint = if (t9Digits.isNotEmpty()) tr(" · 九键 $t9Digits", " · T9 $t9Digits", " · 九鍵 $t9Digits") else ""
+                            val dateOverrideHint = if (normCode == "/rq" || normCode == "/orq") {
+                                tr(" · 将置顶覆盖默认日期首项", " · Overrides #1 date candidate", " · 將置頂覆蓋預設日期首項")
+                            } else ""
+                            Surface(
+                                shape = ContinuousRoundedCornerShape(8.dp),
+                                color = TypeFreeEmerald.copy(alpha = 0.10f)
+                            ) {
+                                Text(
+                                    text = tr(
+                                        "触发码：$normCode$t9Hint$dateOverrideHint",
+                                        "Trigger: $normCode$t9Hint$dateOverrideHint",
+                                        "觸發碼：$normCode$t9Hint$dateOverrideHint"
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = TypeFreeEmerald,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                 )
                             }
                         }
                     }
-                    Text(
-                        text = tr(
-                            "支持 {{date}} / {{time}} / {{lunar}} / {{clipboard}}，{{cursor}} 可定位落位光标；键盘空缓冲敲 / 即可展开常用语菜单。",
-                            "Supports {{date}}, {{time}}, {{lunar}}, {{clipboard}}, and {{cursor}} caret placement; type / on an empty buffer to open the phrase menu.",
-                            "支援 {{date}} / {{time}} / {{lunar}} / {{clipboard}}，{{cursor}} 可定位落位游標；鍵盤空緩衝敲 / 即可展開常用語選單。"
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
-                        lineHeight = 16.sp
-                    )
-                }
 
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = ContinuousRoundedCornerShape(12.dp),
-                    colors = fieldColors,
-                    label = { Text(tr("备注名称（选填）", "Label (optional)", "備註名稱（選填）")) },
-                    placeholder = { Text(tr("如：工作邮箱、默认收货地址、自定义日期", "e.g. Work Email, Shipping Address, Custom Date", "如：工作信箱、預設收件地址、自訂日期")) }
-                )
-
-                OutlinedTextField(
-                    value = flypyCode,
-                    onValueChange = { flypyCode = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = ContinuousRoundedCornerShape(12.dp),
-                    colors = fieldColors,
-                    label = { Text(tr("编码快捷码（选填，如 /yx、/rq、/orq）", "Shortcut Code (optional, e.g. /yx, /rq, /orq)", "編碼快捷碼（選填，如 /yx、/rq、/orq）")) },
-                    placeholder = { Text(tr("留空仅在面板点选；填 /rq 或 /orq 可置顶自定义日期格式", "Leave blank for tap-only; /rq or /orq overrides #1 date format", "留空僅在面板點選；填 /rq 或 /orq 可置頂自訂日期格式")) },
-                    supportingText = if (normCode.isNotEmpty()) {
-                        {
-                            val suffix = if (t9Digits.isNotEmpty()) "（九键敲 $t9Digits）" else ""
-                            Text(tr("将保存为：$normCode$suffix", "Saved as: $normCode", "將儲存為：$normCode$suffix"))
+                    // 3. Voice Triggers (Single-line clean box, expands up to 2 lines)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            SnippetFieldHeader(
+                                title = tr("语音触发口令", "Voice Triggers", "語音觸發口令"),
+                                tag = tr("选填", "Optional", "選填")
+                            )
+                            Text(
+                                text = tr("多个口令用逗号分隔", "Comma-separated", "多個口令用逗號分隔"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.76f)
+                            )
                         }
-                    } else null
-                )
-
-                OutlinedTextField(
-                    value = voiceTriggers,
-                    onValueChange = { voiceTriggers = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    maxLines = 2,
-                    shape = ContinuousRoundedCornerShape(12.dp),
-                    colors = fieldColors,
-                    label = { Text(tr("语音触发口令（逗号分隔，选填）", "Voice Triggers (comma-separated, optional)", "語音觸發口令（逗號分隔，選填）")) },
-                    placeholder = { Text(tr("如：发我的邮箱, 我的工作邮箱", "e.g. send my email, my work email", "如：發我的信箱, 我的工作信箱")) }
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = canSave,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = TypeFreeEmerald,
-                    contentColor = Color.White
-                ),
-                shape = ContinuousRoundedCornerShape(10.dp),
-                onClick = {
-                    val cleanTitle = title.trim()
-                    val base = initialSnippet ?: SnippetEntry(
-                        title = cleanTitle,
-                        voiceTriggers = "",
-                        flypyCode = "",
-                        content = ""
-                    )
-                    onSave(
-                        base.copy(
-                            title = cleanTitle,
-                            voiceTriggers = voiceTriggers.trim(),
-                            flypyCode = normCode,
-                            content = expandedContent.trim(),
-                            enabled = true
+                        SnippetCleanTextBox(
+                            value = voiceTriggers,
+                            onValueChange = { voiceTriggers = it },
+                            placeholder = tr("如：发我的邮箱, 我的工作邮箱", "e.g. send my email, my work email", "如：發我的信箱, 我的工作信箱"),
+                            singleLine = false,
+                            maxLines = 2
                         )
-                    )
+                    }
+
+                    // 4. Privacy & AI Slot Card
+                    val isHardForbidden = expandedContent.trim().isNotEmpty() &&
+                        previewAutoSafety == com.typefree.core.context.PersonalSlotSafety.AI_FORBIDDEN
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = ContinuousRoundedCornerShape(13.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = tr(
+                                        "允许 AI 智能填槽与打字联想",
+                                        "Allow AI Slot & Typing Recall",
+                                        "允許 AI 智慧填槽與打字聯想"
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (isHardForbidden) {
+                                        tr(
+                                            "已识别为密钥或宏指令，强制本机隔离，不向 AI 暴露",
+                                            "Credential or macro detected — strictly isolated on-device",
+                                            "已識別為金鑰或巨集指令，強制本機隔離，不向 AI 暴露"
+                                        )
+                                    } else {
+                                        tr(
+                                            "AI 仅看备注名占位，正文留在本机回填；拼音敲备注名亦可候选",
+                                            "AI only sees label placeholder; real text stays on-device",
+                                            "AI 僅看備註名佔位，內文留在本機回填；拼音敲備註名亦可候選"
+                                        )
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isHardForbidden) TypeFreeAmber else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    lineHeight = 15.sp
+                                )
+                            }
+                            TypeFreeSwitch(
+                                checked = allowAiSlot && !isHardForbidden,
+                                enabled = !isHardForbidden,
+                                onCheckedChange = { allowAiSlot = it }
+                            )
+                        }
+                    }
                 }
-            ) {
-                Text(tr("保存并启用", "Save & Enable", "儲存並啟用"), fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(tr("取消", "Cancel", "取消"))
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Footer Action Buttons
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .weight(0.85f)
+                            .height(42.dp),
+                        shape = ContinuousRoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = tr("取消", "Cancel", "取消"),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Button(
+                        enabled = canSave,
+                        modifier = Modifier
+                            .weight(1.35f)
+                            .height(42.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = TypeFreeEmerald,
+                            contentColor = Color.White,
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                        ),
+                        shape = ContinuousRoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        onClick = {
+                            val cleanTitle = title.trim()
+                            val base = initialSnippet ?: SnippetEntry(
+                                title = cleanTitle,
+                                voiceTriggers = "",
+                                flypyCode = "",
+                                content = ""
+                            )
+                            onSave(
+                                base.copy(
+                                    title = cleanTitle,
+                                    voiceTriggers = voiceTriggers.trim(),
+                                    flypyCode = normCode,
+                                    content = expandedContent.trim(),
+                                    enabled = true,
+                                    allowAiSlot = allowAiSlot
+                                )
+                            )
+                        }
+                    ) {
+                        Text(
+                            text = tr("保存并启用", "Save & Enable", "儲存並啟用"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
         }
-    )
+    }
+}
+
+@Composable
+private fun SnippetFieldHeader(
+    title: String,
+    tag: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false
+        )
+        Text(
+            text = tag,
+            fontSize = 10.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
+private fun SnippetCleanTextFieldValueBox(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    placeholder: String,
+    minHeight: Dp = 84.dp,
+    maxLines: Int = 6
+) {
+    var focused by remember { mutableStateOf(false) }
+    val bgColor = if (focused) {
+        MaterialTheme.colorScheme.surface
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)
+    }
+    val borderColor = if (focused) {
+        TypeFreeEmerald
+    } else {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = minHeight)
+            .clip(ContinuousRoundedCornerShape(13.dp))
+            .background(bgColor)
+            .border(
+                width = if (focused) 1.3.dp else 0.9.dp,
+                color = borderColor,
+                shape = ContinuousRoundedCornerShape(13.dp)
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        contentAlignment = Alignment.TopStart
+    ) {
+        if (value.text.isEmpty()) {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 19.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f)
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            maxLines = maxLines,
+            textStyle = TextStyle(
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            ),
+            cursorBrush = SolidColor(TypeFreeEmerald),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = minHeight - 20.dp)
+        )
+    }
+}
+
+@Composable
+private fun SnippetCleanTextBox(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    singleLine: Boolean = true,
+    maxLines: Int = 1,
+    monospace: Boolean = false
+) {
+    var focused by remember { mutableStateOf(false) }
+    val bgColor = if (focused) {
+        MaterialTheme.colorScheme.surface
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f)
+    }
+    val borderColor = if (focused) {
+        TypeFreeEmerald
+    } else {
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 40.dp)
+            .clip(ContinuousRoundedCornerShape(12.dp))
+            .background(bgColor)
+            .border(
+                width = if (focused) 1.3.dp else 0.9.dp,
+                color = borderColor,
+                shape = ContinuousRoundedCornerShape(12.dp)
+            )
+            .onFocusChanged { focused = it.isFocused }
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.58f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = singleLine,
+            maxLines = if (singleLine) 1 else maxLines,
+            textStyle = TextStyle(
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 13.5.sp,
+                fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
+                fontWeight = if (monospace && value.isNotEmpty()) FontWeight.SemiBold else FontWeight.Normal,
+                lineHeight = 18.sp
+            ),
+            cursorBrush = SolidColor(TypeFreeEmerald),
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
 
 private fun buildSharedAiDevPresetPack(lang: AppLang): List<DictionaryEntry> = listOf(

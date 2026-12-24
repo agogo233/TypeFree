@@ -6,7 +6,7 @@ import com.typefree.ime.ime.KeyGestureActionType
 import com.typefree.ime.ime.KeyGestureBinding
 import com.typefree.ime.ime.KeyGestureConfig
 import com.typefree.ime.ime.predict.EnglishWordSuggester
-import com.typefree.ime.ime.predict.PassiveCalculatorHelper
+import com.typefree.core.ime.predict.PassiveCalculatorHelper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

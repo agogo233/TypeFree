@@ -38,6 +38,10 @@ class V362SettingsAndNavTest {
         assertTrue(defaults.passiveCalculatorEnabled)
         assertTrue(defaults.englishModeWordSuggestionEnabled)
         assertTrue(defaults.phraseSuggestionL2Enabled)
+        assertFalse(defaults.codetableTwoTierAutoPhraseEnabled)
+        assertFalse(defaults.personalEnglishAutoLearnEnabled)
+        assertTrue(defaults.leadingUppercaseTempEnglishEnabled)
+        assertFalse(defaults.inlineSnippetCandidatesEnabled)
         assertEquals("", defaults.customKeyGesturesJson)
         assertEquals(KeycapBadgeMode.SWIPE_UP, defaults.keycapBadgeMode)
 
@@ -51,6 +55,7 @@ class V362SettingsAndNavTest {
             {
               "inputScheme": "FLYPY_TABLE",
               "whisperModeEnabled": true,
+              "phraseSuggestionL2Enabled": true,
               "snippets": [
                 {"id": "s1", "title": "收货", "voiceTriggers": "收货", "flypyCode": ";sd", "content": "上海市", "enabled": true}
               ]
@@ -74,6 +79,10 @@ class V362SettingsAndNavTest {
         assertTrue(loaded.passiveCalculatorEnabled)
         assertTrue(loaded.englishModeWordSuggestionEnabled)
         assertTrue(loaded.phraseSuggestionL2Enabled)
+        assertFalse(loaded.codetableTwoTierAutoPhraseEnabled)
+        assertFalse(loaded.personalEnglishAutoLearnEnabled)
+        assertTrue(loaded.leadingUppercaseTempEnglishEnabled)
+        assertFalse(loaded.inlineSnippetCandidatesEnabled)
         assertEquals("", loaded.customKeyGesturesJson)
         assertEquals(KeycapBadgeMode.SWIPE_UP, loaded.keycapBadgeMode)
         assertEquals("/sd", loaded.snippets.first().flypyCode)
@@ -88,6 +97,10 @@ class V362SettingsAndNavTest {
                 passiveCalculatorEnabled = false,
                 englishModeWordSuggestionEnabled = false,
                 phraseSuggestionL2Enabled = false,
+                codetableTwoTierAutoPhraseEnabled = true,
+                personalEnglishAutoLearnEnabled = true,
+                leadingUppercaseTempEnglishEnabled = false,
+                inlineSnippetCandidatesEnabled = true,
                 customKeyGesturesJson = """{"swipeUp":{},"longPress":{}}""",
                 keycapBadgeMode = KeycapBadgeMode.LONG_PRESS
             )
@@ -106,6 +119,10 @@ class V362SettingsAndNavTest {
         assertFalse(reloaded.passiveCalculatorEnabled)
         assertFalse(reloaded.englishModeWordSuggestionEnabled)
         assertFalse(reloaded.phraseSuggestionL2Enabled)
+        assertTrue(reloaded.codetableTwoTierAutoPhraseEnabled)
+        assertTrue(reloaded.personalEnglishAutoLearnEnabled)
+        assertFalse(reloaded.leadingUppercaseTempEnglishEnabled)
+        assertTrue(reloaded.inlineSnippetCandidatesEnabled)
         assertTrue(reloaded.customKeyGesturesJson.contains("swipeUp"))
         assertEquals(KeycapBadgeMode.LONG_PRESS, reloaded.keycapBadgeMode)
     }
@@ -116,7 +133,8 @@ class V362SettingsAndNavTest {
         assertEquals("/sd", SnippetMatcher.normalizeFlypyCode("sd"))
         assertEquals("/sd", SnippetMatcher.normalizeFlypyCode("/sd"))
         assertEquals("/yx", SnippetMatcher.normalizeFlypyCode("  ;YX "))
-        assertEquals("/abcd", SnippetMatcher.normalizeFlypyCode("/abcdef"))
+        assertEquals("/email", SnippetMatcher.normalizeFlypyCode("/email"))
+        assertEquals("/abcdefghijklmnop", SnippetMatcher.normalizeFlypyCode("/abcdefghijklmnopqrst"))
         assertEquals("", SnippetMatcher.normalizeFlypyCode("/"))
         assertEquals("", SnippetMatcher.normalizeFlypyCode(";"))
         assertEquals("", SnippetMatcher.normalizeFlypyCode("   "))

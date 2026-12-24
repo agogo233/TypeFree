@@ -1,6 +1,8 @@
 package com.typefree.ime.ime.engine
 
 import com.typefree.core.ime.enhancer.UserDirectCommandRegistry
+import com.typefree.core.ime.enhancer.UserEnglishLexiconStore
+import com.typefree.core.ime.profile.SchemaArchetype
 import com.typefree.ime.data.DoublePinyinLayout
 import com.typefree.ime.data.InputScheme
 import com.typefree.ime.data.SnippetEntry
@@ -27,10 +29,14 @@ class RimeInputEngine(
     initialScheme: InputScheme = InputScheme.RIME_PINYIN,
     var externalEnhancedSchemePredicate: (InputScheme) -> Boolean = { it == InputScheme.FLYPY_TABLE },
     var customSchemaIdProvider: () -> String = { "custom" },
+    var customSchemaArchetypeProvider: () -> SchemaArchetype = { SchemaArchetype.SENTENCE_PINYIN },
     initialDoublePinyinLayout: DoublePinyinLayout = DoublePinyinLayout.FLYPY,
     var onEnsureSchemaDeployed: ((String) -> Boolean)? = null,
     var clipboardReader: () -> String = { "" },
-    var userDirectCommandRegistry: UserDirectCommandRegistry? = null
+    var userDirectCommandRegistry: UserDirectCommandRegistry? = null,
+    var userEnglishLexiconStore: UserEnglishLexiconStore? = null,
+    var personalEnglishAutoLearnEnabled: Boolean = false,
+    var inlineSnippetCandidatesEnabled: Boolean = false
 ) : InputEngine {
 
     var inputScheme: InputScheme = initialScheme
@@ -57,6 +63,15 @@ class RimeInputEngine(
 
     private val isT9Mode: Boolean
         get() = !isTemporaryXiaoheShuangpinActive && inputScheme == InputScheme.RIME_T9_PINYIN
+
+    private fun allowsSemanticSnippetSuggestions(): Boolean = when (inputScheme) {
+        InputScheme.RIME_PINYIN,
+        InputScheme.RIME_DOUBLE_PINYIN_FLYPY,
+        InputScheme.RIME_T9_PINYIN -> true
+        InputScheme.FLYPY_TABLE -> false
+        InputScheme.RIME_CUSTOM -> runCatching { customSchemaArchetypeProvider() }
+            .getOrDefault(SchemaArchetype.FIXED_SHAPECODE) == SchemaArchetype.SENTENCE_PINYIN
+    }
 
     var isTemporaryXiaoheShuangpinActive: Boolean = false
         private set
@@ -287,15 +302,30 @@ class RimeInputEngine(
             clear()
             return EngineResult.ExecuteCommitAction(picked.directCommitAction)
         }
+        if (picked.isPersonalEnglish) {
+            val finalOut = t9PendingCommittedPrefix + picked.text
+            clear()
+            lastCommittedText = finalOut
+            if (!isIncognito && personalEnglishAutoLearnEnabled) {
+                userEnglishLexiconStore?.observeCommittedText(
+                    rawText = picked.text,
+                    fromChineseRawEnter = false
+                )
+            }
+            return EngineResult.Commit(finalOut, remainComposing = false)
+        }
         if (!currentRawCode.startsWith(";") && !currentRawCode.startsWith("/")) {
+            val dynCmds = CandidateMerger.dynamicCommandCandidates(currentRawCode)
             val prefixCount = CandidateMerger.exactSnippetsForCode(
                 code = currentRawCode,
                 normalizedSnippets = normalizedSnippets,
+                allowSlashAlias = inlineSnippetCandidatesEnabled || dynCmds.isNotEmpty(),
                 clipboardText = safeClipboardText(),
                 incognito = isIncognito,
                 lastCommittedText = lastCommittedText
             ).size +
-                CandidateMerger.dynamicCommandCandidates(currentRawCode).size
+                dynCmds.size +
+                cands.subList(0, index).count { it.isPersonalEnglish }
             val rimeIdx = index - prefixCount
             if (rimeIdx >= 0) {
                 val committed = rimeBridge.selectCandidate(rimeIdx)
@@ -954,6 +984,12 @@ class RimeInputEngine(
         val raw = currentRawCode
         clear()
         lastCommittedText = raw
+        if (!isIncognito && personalEnglishAutoLearnEnabled && raw.length in 3..24 && raw.all { it in 'a'..'z' || it in 'A'..'Z' }) {
+            userEnglishLexiconStore?.observeCommittedText(
+                rawText = raw,
+                fromChineseRawEnter = true
+            )
+        }
         return EngineResult.Commit(raw, remainComposing = false)
     }
 
@@ -1124,13 +1160,43 @@ class RimeInputEngine(
             nowMillis = nowMillis,
             includeBuiltInQuickSymbols = true,
             clipboardText = safeClipboardText(),
-            incognito = isIncognito
+            incognito = isIncognito,
+            inlineSnippetCandidatesEnabled = inlineSnippetCandidatesEnabled,
+            allowSemanticSnippetCandidates = allowsSemanticSnippetSuggestions()
         )
+        val finalCandidates = if (
+            !isT9Mode &&
+            currentRawCode.length >= 3 &&
+            currentRawCode.all { it in 'a'..'z' }
+        ) {
+            val personalEn = userEnglishLexiconStore
+                ?.suggestWords(currentRawCode, limit = 3, minPrefixLen = 3)
+                .orEmpty()
+            if (personalEn.isEmpty()) {
+                merged
+            } else {
+                val existingTexts = merged.mapTo(HashSet(merged.size + 4)) { it.text }
+                val toInject = personalEn.filter { it !in existingTexts }.map { word ->
+                    FlypyCandidate(text = word, codeHint = "个人", isPersonalEnglish = true)
+                }
+                if (toInject.isEmpty()) {
+                    merged
+                } else {
+                    val out = ArrayList<FlypyCandidate>(merged.size + toInject.size)
+                    out.addAll(merged)
+                    val insertIdx = 1.coerceAtMost(out.size)
+                    out.addAll(insertIdx, toInject)
+                    out
+                }
+            }
+        } else {
+            merged
+        }
         val preeditStr = rimeCtx.preedit.ifEmpty { currentRawCode }
         _state.value = EngineState(
             preedit = preeditStr,
             rawCode = currentRawCode,
-            candidates = merged,
+            candidates = finalCandidates,
             hasMore = rimeCtx.hasMore && currentMaxCandidates < MAX_CANDIDATE_FETCH_LIMIT,
             isComposing = true
         )

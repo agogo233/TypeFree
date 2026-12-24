@@ -2,10 +2,15 @@ package com.typefree.ime.ui.screens
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,8 +22,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -56,8 +64,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +86,7 @@ import com.typefree.ime.data.AppSettings
 import com.typefree.ime.data.InputScheme
 import com.typefree.ime.data.KeycapBadgeMode
 import com.typefree.ime.data.SpaceLongPressAction
+import com.typefree.ime.data.T9LeftRailSymbols
 import com.typefree.ime.i18n.AppLang
 import com.typefree.ime.i18n.AppStrings
 import com.typefree.ime.i18n.LocalAppLanguage
@@ -90,12 +101,14 @@ import com.typefree.ime.ui.components.AlignedOptionTile
 import com.typefree.ime.ui.components.AlignedSelectionGrid
 import com.typefree.ime.ui.components.ContinuousRoundedCornerShape
 import com.typefree.ime.ui.components.MochiGroupedCard
+import com.typefree.ime.ui.components.SmoothDisclosure
 import com.typefree.ime.ui.components.SpringSegmentedControl
 import com.typefree.ime.ui.search.LocalSettingsSearchController
 import com.typefree.ime.ui.search.SettingAnchorId
 import com.typefree.ime.ui.search.SettingsExpandSectionIds
 import com.typefree.ime.ui.search.settingSearchAnchor
 import com.typefree.ime.ui.theme.TypeFreeEmerald
+import com.typefree.ime.ui.theme.TypeFreeRose
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,6 +119,7 @@ enum class KeyGestureActionKind(val title: String) {
     COMMIT_PAIRED("成对居中符号"),
     UNDO_LAST("撤回上屏"),
     REPEAT_LAST("重复上屏"),
+    DUAL_LOOKUP_OCUL("智能双检 (ocul)"),
     EDITOR_SHORTCUT("编辑快捷操作"),
     T9_LETTER_STRIP("字母滑选条"),
     SPACE_DEFAULT_HOLD("跟随空格长按设置"),
@@ -117,6 +131,7 @@ enum class KeyGestureActionKind(val title: String) {
         COMMIT_PAIRED -> AppStrings.pick(lang, "成对居中符号", "Paired Brackets", "成對置中符號")
         UNDO_LAST -> AppStrings.pick(lang, "撤回上屏", "Undo Commit", "復原上屏")
         REPEAT_LAST -> AppStrings.pick(lang, "重复上屏", "Repeat Last", "重複上屏")
+        DUAL_LOOKUP_OCUL -> AppStrings.pick(lang, "智能双检 (ocul)", "Smart Dual-Lookup (ocul)", "智慧雙檢 (ocul)")
         EDITOR_SHORTCUT -> AppStrings.pick(lang, "编辑快捷操作", "Edit Shortcut", "編輯快捷操作")
         T9_LETTER_STRIP -> AppStrings.pick(lang, "字母/数字滑选条", "Letter/Digit Strip", "字母/數字滑選條")
         SPACE_DEFAULT_HOLD -> AppStrings.pick(lang, "跟随空格长按设置", "Follow Space Hold", "跟隨空白鍵長按設定")
@@ -129,6 +144,7 @@ enum class KeyGestureActionKind(val title: String) {
         COMMIT_PAIRED -> KeyGestureActionType.COMMIT_PAIRED
         UNDO_LAST -> KeyGestureActionType.UNDO_LAST
         REPEAT_LAST -> KeyGestureActionType.REPEAT_LAST
+        DUAL_LOOKUP_OCUL -> KeyGestureActionType.DUAL_LOOKUP_OCUL
         EDITOR_SHORTCUT -> KeyGestureActionType.EDITOR_SHORTCUT
         T9_LETTER_STRIP -> KeyGestureActionType.T9_LETTER_STRIP
         SPACE_DEFAULT_HOLD -> KeyGestureActionType.SPACE_DEFAULT_HOLD
@@ -142,6 +158,7 @@ enum class KeyGestureActionKind(val title: String) {
             COMMIT_PAIRED,
             UNDO_LAST,
             REPEAT_LAST,
+            DUAL_LOOKUP_OCUL,
             EDITOR_SHORTCUT,
             HIDE_KEYBOARD,
             NONE
@@ -161,6 +178,7 @@ enum class KeyGestureActionKind(val title: String) {
             KeyGestureActionType.COMMIT_PAIRED -> COMMIT_PAIRED
             KeyGestureActionType.UNDO_LAST -> UNDO_LAST
             KeyGestureActionType.REPEAT_LAST -> REPEAT_LAST
+            KeyGestureActionType.DUAL_LOOKUP_OCUL -> DUAL_LOOKUP_OCUL
             KeyGestureActionType.EDITOR_SHORTCUT -> EDITOR_SHORTCUT
             KeyGestureActionType.T9_LETTER_STRIP -> T9_LETTER_STRIP
             KeyGestureActionType.SPACE_DEFAULT_HOLD -> SPACE_DEFAULT_HOLD
@@ -888,9 +906,11 @@ fun KeyGestureCustomizerCard(
         KeyGestureConfigCodec.t9FromJsonOrDefault(settings.customT9KeyGesturesJson)
     }
     val t9Defaults = remember { KeyGestureConfigCodec.defaultT9Profile() }
-    val hasT9Changes = remember(t9Profile) {
+    val hasT9GestureChanges = remember(t9Profile) {
         KeyGestureConfigCodec.isT9Customized(t9Profile)
     }
+    val hasT9RailChanges = settings.hasCustomT9LeftRailSymbols() || settings.hasCustomNineGridLeftRailSymbols()
+    val hasT9Changes = hasT9GestureChanges || hasT9RailChanges
 
     val rimeDataManager = remember { TypeFreeApp.instance.rimeDataManager }
     val deployState by rimeDataManager.deploymentState.collectAsState()
@@ -993,9 +1013,9 @@ fun KeyGestureCustomizerCard(
                             "點按字母、底排符號或空白鍵，自訂單擊符號與手勢"
                         )
                         1 -> tr(
-                            "点按九键或空格，独立定制上滑、下滑与长按",
-                            "Tap any T9 key or Space to edit gestures",
-                            "點按九鍵或空白鍵，獨立自訂上滑、下滑與長按"
+                            "点按九键或空格定制手势，下方可自定义左侧符号栏顺序",
+                            "Tap any T9 key or Space for gestures; reorder left symbol rail below",
+                            "點按九鍵或空白鍵自訂手勢，下方可自訂左側符號欄順序"
                         )
                         else -> tr(
                             "点按字母键编辑单码与同首字母多码快符",
@@ -1034,10 +1054,21 @@ fun KeyGestureCustomizerCard(
                                 ).show()
                             }
                             1 -> {
-                                repository.updateSettings { it.copy(customT9KeyGesturesJson = "") }
+                                repository.updateSettings {
+                                    it.copy(
+                                        customT9KeyGesturesJson = "",
+                                        t9LeftRailSymbols = null,
+                                        nineGridLeftRailSymbols = null
+                                    )
+                                }
                                 Toast.makeText(
                                     context,
-                                    AppStrings.pick(appLang, "已恢复 9 键默认手势", "Restored 9-key defaults", "已恢復 9 鍵預設手勢"),
+                                    AppStrings.pick(
+                                        appLang,
+                                        "已恢复 9 键默认手势与左侧符号顺序",
+                                        "Restored 9-key gestures & left symbols",
+                                        "已恢復 9 鍵預設手勢與左側符號順序"
+                                    ),
                                     Toast.LENGTH_SHORT
                                 ).show()
                             }
@@ -1816,6 +1847,13 @@ fun KeyGestureCustomizerCard(
                     }
                 }
             }
+        }
+
+        if (keyboardModeTab == 1) {
+            T9LeftRailSymbolCustomizerSection(
+                repository = repository,
+                settings = settings
+            )
         }
 
         if (keyboardModeTab == 2) {
@@ -2936,6 +2974,531 @@ private fun QuickSymbolEntryDialog(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun T9LeftRailSymbolCustomizerSection(
+    repository: AppRepository,
+    settings: AppSettings
+) {
+    val context = LocalContext.current
+    val appLang = LocalAppLanguage.current
+    var railTabIdx by rememberSaveable { mutableIntStateOf(0) } // 0 = 九键主盘左侧, 1 = 九宫数字盘左侧
+    var selectedSlotIdx by rememberSaveable(railTabIdx) { mutableStateOf<Int?>(null) }
+    var lastSelectedIdx by remember { mutableIntStateOf(0) }
+    var customInput by rememberSaveable(railTabIdx) { mutableStateOf("") }
+    var showPresetPalette by rememberSaveable { mutableStateOf(false) }
+
+    val isNineGridRail = railTabIdx == 1
+    val defaultList = if (isNineGridRail) {
+        T9LeftRailSymbols.DEFAULT_NINE_GRID_SYMBOLS
+    } else {
+        T9LeftRailSymbols.DEFAULT_T9_SYMBOLS
+    }
+    val activeSymbols = remember(isNineGridRail, settings.t9LeftRailSymbols, settings.nineGridLeftRailSymbols) {
+        if (isNineGridRail) settings.resolvedNineGridLeftRailSymbols() else settings.resolvedT9LeftRailSymbols()
+    }
+    val isCurrentRailCustom = if (isNineGridRail) {
+        settings.hasCustomNineGridLeftRailSymbols()
+    } else {
+        settings.hasCustomT9LeftRailSymbols()
+    }
+
+    val validSelectedIdx = selectedSlotIdx?.takeIf { it in activeSymbols.indices }
+    if (validSelectedIdx != null) {
+        lastSelectedIdx = validSelectedIdx
+    }
+
+    fun commitRailSymbols(newList: List<String>) {
+        val sanitized = T9LeftRailSymbols.sanitizeList(newList, defaultList)
+        val stored = if (sanitized == defaultList) null else sanitized
+        repository.updateSettings { cur ->
+            if (isNineGridRail) cur.copy(nineGridLeftRailSymbols = stored)
+            else cur.copy(t9LeftRailSymbols = stored)
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = tr("左侧纵向符号栏排序", "Left Symbol Rail Order", "左側縱向符號欄排序"),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = TypeFreeEmerald.copy(alpha = 0.12f)
+                ) {
+                    Text(
+                        text = "${activeSymbols.size}/${T9LeftRailSymbols.MAX_SYMBOLS}",
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        color = TypeFreeEmerald,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+            }
+            if (isCurrentRailCustom) {
+                TextButton(
+                    onClick = {
+                        selectedSlotIdx = null
+                        repository.updateSettings { cur ->
+                            if (isNineGridRail) cur.copy(nineGridLeftRailSymbols = null)
+                            else cur.copy(t9LeftRailSymbols = null)
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = tr("重置符号栏", "Reset Rail", "重置符號欄"),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+        }
+
+        SpringSegmentedControl(
+            options = listOf(
+                if (settings.hasCustomT9LeftRailSymbols()) {
+                    tr("九键主盘左侧 ·", "9-Key Main Rail ·", "九鍵主盤左側 ·")
+                } else {
+                    tr("九键主盘左侧", "9-Key Main Rail", "九鍵主盤左側")
+                },
+                if (settings.hasCustomNineGridLeftRailSymbols()) {
+                    tr("九宫数字左侧 ·", "9-Grid Number Rail ·", "九宮數字左側 ·")
+                } else {
+                    tr("九宫数字左侧", "9-Grid Number Rail", "九宮數字左側")
+                }
+            ),
+            selectedIndex = railTabIdx,
+            onSelect = {
+                railTabIdx = it
+                selectedSlotIdx = null
+            },
+            compact = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = ContinuousRoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.24f))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    activeSymbols.forEachIndexed { idx, sym ->
+                        val isSelected = validSelectedIdx == idx
+                        Surface(
+                            onClick = {
+                                selectedSlotIdx = if (isSelected) null else idx
+                            },
+                            modifier = Modifier.height(34.dp),
+                            shape = ContinuousRoundedCornerShape(9.dp),
+                            color = if (isSelected) {
+                                TypeFreeEmerald.copy(alpha = 0.16f)
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                            border = BorderStroke(
+                                width = if (isSelected) 1.4.dp else 0.9.dp,
+                                color = if (isSelected) {
+                                    TypeFreeEmerald
+                                } else {
+                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.32f)
+                                }
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "${idx + 1}",
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = if (isSelected) {
+                                        TypeFreeEmerald
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                    }
+                                )
+                                Text(
+                                    text = sym,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                                    color = if (isSelected) {
+                                        TypeFreeEmerald
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SmoothDisclosure(expanded = validSelectedIdx != null) {
+                    val safeIdx = lastSelectedIdx.coerceIn(0, (activeSymbols.size - 1).coerceAtLeast(0))
+                    val safeSym = activeSymbols.getOrNull(safeIdx).orEmpty()
+                    val canMoveUp = validSelectedIdx != null && safeIdx > 0
+                    val canMoveDown = validSelectedIdx != null && safeIdx < activeSymbols.lastIndex
+                    val canRemove = validSelectedIdx != null && activeSymbols.size > 1
+
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = ContinuousRoundedCornerShape(10.dp),
+                        color = TypeFreeEmerald.copy(alpha = 0.08f),
+                        border = BorderStroke(1.dp, TypeFreeEmerald.copy(alpha = 0.28f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 9.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "#${safeIdx + 1} $safeSym",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
+                                color = TypeFreeEmerald,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(end = 6.dp)
+                            )
+                            Row(
+                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RailActionPill(
+                                    label = tr("⇈ 置顶", "⇈ Top", "⇈ 置頂"),
+                                    enabled = canMoveUp,
+                                    onClick = {
+                                        if (safeIdx > 0) {
+                                            val updated = activeSymbols.toMutableList()
+                                            val item = updated.removeAt(safeIdx)
+                                            updated.add(0, item)
+                                            selectedSlotIdx = 0
+                                            commitRailSymbols(updated)
+                                        }
+                                    }
+                                )
+                                RailActionPill(
+                                    label = tr("↑ 前移", "↑ Up", "↑ 前移"),
+                                    enabled = canMoveUp,
+                                    onClick = {
+                                        if (safeIdx > 0) {
+                                            val updated = activeSymbols.toMutableList()
+                                            val tmp = updated[safeIdx - 1]
+                                            updated[safeIdx - 1] = updated[safeIdx]
+                                            updated[safeIdx] = tmp
+                                            selectedSlotIdx = safeIdx - 1
+                                            commitRailSymbols(updated)
+                                        }
+                                    }
+                                )
+                                RailActionPill(
+                                    label = tr("↓ 后移", "↓ Down", "↓ 後移"),
+                                    enabled = canMoveDown,
+                                    onClick = {
+                                        if (safeIdx < activeSymbols.lastIndex) {
+                                            val updated = activeSymbols.toMutableList()
+                                            val tmp = updated[safeIdx + 1]
+                                            updated[safeIdx + 1] = updated[safeIdx]
+                                            updated[safeIdx] = tmp
+                                            selectedSlotIdx = safeIdx + 1
+                                            commitRailSymbols(updated)
+                                        }
+                                    }
+                                )
+                                RailActionPill(
+                                    label = tr("✕ 删除", "✕ Remove", "✕ 刪除"),
+                                    enabled = canRemove,
+                                    isDanger = true,
+                                    onClick = {
+                                        if (activeSymbols.size > 1) {
+                                            val updated = activeSymbols.toMutableList()
+                                            updated.removeAt(safeIdx)
+                                            selectedSlotIdx = null
+                                            commitRailSymbols(updated)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = tr(
+                            "序号 #1~#4 首屏直出，其余上下滑动可见；“” （） 【】 等成对符号自动光标居中",
+                            "#1–#4 visible immediately, scroll for more; paired brackets auto-center cursor",
+                            "序號 #1~#4 首屏直出，其餘上下滑動可見；“” （） 【】 等成對符號自動游標置中"
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+                    Surface(
+                        onClick = { showPresetPalette = !showPresetPalette },
+                        shape = ContinuousRoundedCornerShape(8.dp),
+                        color = if (showPresetPalette) {
+                            TypeFreeEmerald.copy(alpha = 0.14f)
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        },
+                        border = BorderStroke(
+                            0.9.dp,
+                            if (showPresetPalette) TypeFreeEmerald else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                        )
+                    ) {
+                        Text(
+                            text = if (showPresetPalette) {
+                                tr("收起增补 ▴", "Done ▴", "收起增補 ▴")
+                            } else {
+                                tr("+ 添加符号", "+ Add Symbol", "+ 新增符號")
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (showPresetPalette) TypeFreeEmerald else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+
+                SmoothDisclosure(expanded = showPresetPalette) {
+                    val palette = if (isNineGridRail) {
+                        T9LeftRailSymbols.NINE_GRID_PRESET_PALETTE
+                    } else {
+                        T9LeftRailSymbols.T9_PRESET_PALETTE
+                    }
+                    val activeSet = remember(activeSymbols) { activeSymbols.toSet() }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            var inputFocused by remember { mutableStateOf(false) }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .clip(ContinuousRoundedCornerShape(10.dp))
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .border(
+                                        width = if (inputFocused) 1.3.dp else 0.9.dp,
+                                        color = if (inputFocused) TypeFreeEmerald else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                                        shape = ContinuousRoundedCornerShape(10.dp)
+                                    )
+                                    .onFocusChanged { inputFocused = it.isFocused }
+                                    .padding(horizontal = 10.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                if (customInput.isEmpty()) {
+                                    Text(
+                                        text = tr("输入自定义符号（如 【】、->、¥）", "Custom symbol (e.g. [], ->, ¥)", "輸入自訂符號（如 【】、->、¥）"),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                BasicTextField(
+                                    value = customInput,
+                                    onValueChange = { if (it.length <= T9LeftRailSymbols.MAX_TOKEN_LENGTH) customInput = it },
+                                    singleLine = true,
+                                    textStyle = TextStyle(
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    cursorBrush = SolidColor(TypeFreeEmerald),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                            val cleanCustom = customInput.trim()
+                            Surface(
+                                onClick = {
+                                    if (cleanCustom.isNotEmpty()) {
+                                        if (cleanCustom in activeSet) {
+                                            selectedSlotIdx = activeSymbols.indexOf(cleanCustom).takeIf { it >= 0 }
+                                            customInput = ""
+                                        } else if (activeSymbols.size >= T9LeftRailSymbols.MAX_SYMBOLS) {
+                                            Toast.makeText(
+                                                context,
+                                                AppStrings.pick(
+                                                    appLang,
+                                                    "最多保留 ${T9LeftRailSymbols.MAX_SYMBOLS} 个符号，请先删除不常用项",
+                                                    "Max ${T9LeftRailSymbols.MAX_SYMBOLS} symbols reached",
+                                                    "最多保留 ${T9LeftRailSymbols.MAX_SYMBOLS} 個符號"
+                                                ),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        } else {
+                                            val updated = activeSymbols.toMutableList()
+                                            val insertPos = if (validSelectedIdx != null) validSelectedIdx + 1 else updated.size
+                                            updated.add(insertPos, cleanCustom)
+                                            commitRailSymbols(updated)
+                                            selectedSlotIdx = insertPos
+                                            customInput = ""
+                                        }
+                                    }
+                                },
+                                enabled = cleanCustom.isNotEmpty(),
+                                shape = ContinuousRoundedCornerShape(10.dp),
+                                color = if (cleanCustom.isNotEmpty()) TypeFreeEmerald else MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier.height(38.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = tr("添加", "Add", "新增"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (cleanCustom.isNotEmpty()) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+
+                        AlignedSelectionGrid(
+                            items = palette,
+                            columns = 6,
+                            horizontalSpacing = 6.dp,
+                            verticalSpacing = 6.dp
+                        ) { sym, tileMod ->
+                            val isActive = sym in activeSet
+                            AlignedOptionTile(
+                                label = sym,
+                                selected = isActive,
+                                minHeight = 34.dp,
+                                onClick = {
+                                    if (isActive) {
+                                        if (activeSymbols.size <= 1) {
+                                            Toast.makeText(
+                                                context,
+                                                AppStrings.pick(appLang, "至少保留 1 个符号", "Keep at least 1 symbol", "至少保留 1 個符號"),
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        } else {
+                                            selectedSlotIdx = null
+                                            commitRailSymbols(activeSymbols.filterNot { it == sym })
+                                        }
+                                    } else if (activeSymbols.size >= T9LeftRailSymbols.MAX_SYMBOLS) {
+                                        Toast.makeText(
+                                            context,
+                                            AppStrings.pick(
+                                                appLang,
+                                                "最多保留 ${T9LeftRailSymbols.MAX_SYMBOLS} 个符号",
+                                                "Max ${T9LeftRailSymbols.MAX_SYMBOLS} symbols",
+                                                "最多保留 ${T9LeftRailSymbols.MAX_SYMBOLS} 個符號"
+                                            ),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    } else {
+                                        val updated = activeSymbols + sym
+                                        commitRailSymbols(updated)
+                                        selectedSlotIdx = updated.lastIndex
+                                    }
+                                },
+                                modifier = tileMod
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RailActionPill(
+    label: String,
+    enabled: Boolean,
+    isDanger: Boolean = false,
+    onClick: () -> Unit
+) {
+    val fg = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f)
+        isDanger -> TypeFreeRose
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val bg = when {
+        !enabled -> MaterialTheme.colorScheme.surface.copy(alpha = 0.45f)
+        isDanger -> TypeFreeRose.copy(alpha = 0.14f)
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val border = when {
+        !enabled -> MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+        isDanger -> TypeFreeRose.copy(alpha = 0.42f)
+        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)
+    }
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = ContinuousRoundedCornerShape(8.dp),
+        color = bg,
+        border = BorderStroke(0.9.dp, border)
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
+}
+
 @Composable
 private fun T9PreviewKeyCell(
     mainLabel: String,
@@ -3066,6 +3629,12 @@ private fun buildKeyGestureBindingSpec(
         KeyGestureActionKind.REPEAT_LAST -> KeyGestureBindingSpec(
             type = KeyGestureActionKind.REPEAT_LAST,
             label = label.trim().ifEmpty { "重复" }
+        )
+        KeyGestureActionKind.DUAL_LOOKUP_OCUL -> KeyGestureBindingSpec(
+            type = KeyGestureActionKind.DUAL_LOOKUP_OCUL,
+            text = text,
+            rightText = "",
+            label = label.trim().ifEmpty { text.take(4).ifEmpty { "双检" } }
         )
         KeyGestureActionKind.HIDE_KEYBOARD -> KeyGestureBindingSpec(
             type = KeyGestureActionKind.HIDE_KEYBOARD,
@@ -3320,6 +3889,50 @@ private fun KeyGestureBindingEditorBody(
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        KeyGestureActionKind.DUAL_LOOKUP_OCUL -> {
+            Text(
+                text = tr(
+                    "光标前命中双检词条（如药品前缀）时自动触发 ocul 双检；未命中时回退输出下方符号（留空则仅触发双检）。",
+                    "Triggers ocul dual-lookup when context before cursor matches; otherwise commits the fallback symbol below.",
+                    "游標前命中雙檢詞條時自動觸發 ocul 雙檢；未命中時回退輸出下方符號（留空則僅觸發雙檢）。"
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            OutlinedTextField(
+                value = activeText,
+                onValueChange = { onTextChange(it) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                label = {
+                    Text(
+                        tr(
+                            "未命中时回退输出符号（选填，如 @）",
+                            "Fallback Symbol When Unmatched (optional, e.g. @)",
+                            "未命中時回退輸出符號（選填，如 @）"
+                        )
+                    )
+                },
+                placeholder = { Text("@") }
+            )
+            OutlinedTextField(
+                value = activeLabel,
+                onValueChange = { onLabelChange(it.take(4)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                label = {
+                    Text(
+                        tr(
+                            "键帽角标（选填，留空跟随回退符号或显示“检”）",
+                            "Keycap Badge (optional)",
+                            "鍵帽角標（選填）"
+                        )
+                    )
+                }
             )
         }
         KeyGestureActionKind.HIDE_KEYBOARD -> {

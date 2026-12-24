@@ -120,6 +120,74 @@ object TypeFreeIcons {
     }
 
     /**
+     * Clean full-bleed iOS-style monoline writing pen + baseline stroke (`✍️`) for TopBar Help Write / Rewrite.
+     */
+    val EditPen: ImageVector by lazy {
+        ImageVector.Builder("EditPen", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.95f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                // Sleek 45-degree pen body & nib filling 3.8..20.2 viewport
+                moveTo(16.2f, 3.8f)
+                lineTo(20.0f, 7.6f)
+                lineTo(8.6f, 19.0f)
+                lineTo(4.0f, 20.0f)
+                lineTo(5.0f, 15.4f)
+                close()
+                // Pen collar band
+                moveTo(13.7f, 6.3f)
+                lineTo(17.5f, 10.1f)
+                // Crisp writing baseline on lower right
+                moveTo(13.2f, 20.0f)
+                lineTo(20.2f, 20.0f)
+            }
+        }.build()
+    }
+
+    /**
+     * Clean monoline Keyboard-Hide icon (compact rounded keyboard outline + downward chevron `∨`)
+     * aligned with iOS `keyboard.chevron.compact.down` for TopBar far-right dismiss button.
+     */
+    val KeyboardHide: ImageVector by lazy {
+        ImageVector.Builder("KeyboardHide", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                // Rounded keyboard frame (x=3.2..20.8, y=3.8..14.2)
+                moveTo(5.4f, 3.8f)
+                lineTo(18.6f, 3.8f)
+                curveTo(19.8f, 3.8f, 20.8f, 4.8f, 20.8f, 6.0f)
+                lineTo(20.8f, 12.0f)
+                curveTo(20.8f, 13.2f, 19.8f, 14.2f, 18.6f, 14.2f)
+                lineTo(5.4f, 14.2f)
+                curveTo(4.2f, 14.2f, 3.2f, 13.2f, 3.2f, 12.0f)
+                lineTo(3.2f, 6.0f)
+                curveTo(3.2f, 4.8f, 4.2f, 3.8f, 5.4f, 3.8f)
+                close()
+                // Key row dots & spacebar
+                moveTo(7.0f, 7.4f)
+                lineTo(7.3f, 7.4f)
+                moveTo(12.0f, 7.4f)
+                lineTo(12.3f, 7.4f)
+                moveTo(17.0f, 7.4f)
+                lineTo(17.3f, 7.4f)
+                moveTo(8.5f, 11.0f)
+                lineTo(15.5f, 11.0f)
+                // Downward dismiss chevron below keyboard
+                moveTo(8.5f, 17.3f)
+                lineTo(12.0f, 20.6f)
+                lineTo(15.5f, 17.3f)
+            }
+        }.build()
+    }
+
+    /**
      * Translate / Multi-language (`文A`) icon.
      */
     val Translate: ImageVector by lazy {
@@ -981,7 +1049,7 @@ object TypeFreeIcons {
         }.build()
     }
 
-    /** Clean minimalist smiley face icon for Emoji & Symbols. */
+    /** Clean minimalist smiley face icon for Emoji. */
     val EmojiSmile: ImageVector by lazy {
         ImageVector.Builder("EmojiSmile", 24.dp, 24.dp, 24f, 24f).apply {
             path(
@@ -1003,6 +1071,41 @@ object TypeFreeIcons {
                 close()
                 moveTo(14.7f, 9.8f)
                 arcTo(1.1f, 1.1f, 0f, true, true, 14.69f, 9.8f)
+                close()
+            }
+        }.build()
+    }
+
+    /** Clean monoline `#` + `%` symbol mark for standalone Symbols panel & TopBar shortcut. */
+    val SymbolsMark: ImageVector by lazy {
+        ImageVector.Builder("SymbolsMark", 24.dp, 24.dp, 24f, 24f).apply {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                // Upper-left `#`
+                moveTo(6.3f, 3.8f)
+                lineTo(5.5f, 11.8f)
+                moveTo(9.8f, 3.8f)
+                lineTo(9.0f, 11.8f)
+                moveTo(3.8f, 6.4f)
+                lineTo(11.4f, 6.4f)
+                moveTo(3.5f, 9.4f)
+                lineTo(11.1f, 9.4f)
+                // Lower-right `%` slash
+                moveTo(13.2f, 19.8f)
+                lineTo(19.8f, 13.2f)
+            }
+            path(fill = SolidColor(Color.White)) {
+                // `%` upper-left dot
+                moveTo(14.3f, 14.2f)
+                arcTo(1.2f, 1.2f, 0f, true, true, 14.29f, 14.2f)
+                close()
+                // `%` lower-right dot
+                moveTo(18.9f, 18.8f)
+                arcTo(1.2f, 1.2f, 0f, true, true, 18.89f, 18.8f)
                 close()
             }
         }.build()
