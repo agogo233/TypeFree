@@ -33,10 +33,10 @@ jobs:
           curl -fL --retry 3 --retry-delay 3 -o dist/base.dict.yaml "$RIME_RAW/base.dict.yaml"
           curl -fL --retry 3 --retry-delay 3 -o dist/ext.dict.yaml "$RIME_RAW/ext.dict.yaml"
           curl -fL --retry 3 --retry-delay 3 -o dist/others.dict.yaml "$RIME_RAW/others.dict.yaml"
-          curl -fL --retry 3 --retry-delay 3 -o dist/typefree_slm_0_8b_v3-lora.gguf \
-            "https://typefree.xuezhao.space/downloads/models/typefree_slm_0_8b_v3-lora.gguf"
+          curl -fL --retry 3 --retry-delay 3 -o dist/typefree_slm_0_8b_v5-lora.gguf \
+            "https://typefree.xuezhao.space/downloads/models/typefree_slm_0_8b_v5-lora.gguf"
 
-      - name: Verify Rime dictionary SHA-256
+      - name: Verify offline resource SHA-256
         run: |
           set -euo pipefail
           check() {
@@ -51,6 +51,7 @@ jobs:
           check dist/base.dict.yaml   5a10ef44d5939071c026d954e181c5ebea2b96468da84da391966866d12cbe9f
           check dist/ext.dict.yaml    436a551937c496c5d6a46e95f8858d239d226a2204c2d64c8beefbff744f6bdd
           check dist/others.dict.yaml 6a6b1a77d94c7cdf9203cf426e67f350215d2d73259fe3769c97d2a18f521c28
+          check dist/typefree_slm_0_8b_v5-lora.gguf 1288ee210894bd23b6259ef80c8f49023166e6daac7d6c223455ec3c163baed7
 
       - name: Package Rime dictionaries into single zip
         run: |
@@ -66,7 +67,7 @@ jobs:
             sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2 \
             silero_vad.int8.onnx \
             rime-ice-full-dicts.zip \
-            typefree_slm_0_8b_v3-lora.gguf > checksums.txt
+            typefree_slm_0_8b_v5-lora.gguf > checksums.txt
           cat > README.txt <<'EOF'
           TypeFree 离线资源包（免联网导入）
 
@@ -80,12 +81,16 @@ jobs:
               语音活动检测（VAD）模型，App 内选择「导入 VAD 模型」(.onnx)。
           - rime-ice-full-dicts.zip
               雾凇拼音完整词库（base/ext/others 三个 .dict.yaml），App 内选择「导入雾凇词库包」(.zip)。
-          - typefree_slm_0_8b_v3-lora.gguf
-              0.8B 写作模型增强件（LoRA），导入主模型时可选搭配。
+          - typefree_slm_0_8b_v5-lora.gguf
+              0.8B 写作模型增强件（LoRA v5），导入主模型时可选搭配。
 
           说明：
-          - 0.8B 主模型（.gguf）不在此托管，请从 ModelScope 获取：
-            unsloth/Qwen3.5-0.8B-GGUF（推荐 UD-Q4_K_XL，备选 Q4_K_M）。
+          - 0.8B 主模型（.gguf）不在此托管，请从以下镜像获取（推荐 Q5_K_M，590MB）：
+            https://modelscope.cn/models/unsloth/Qwen3.5-0.8B-GGUF/resolve/master/Qwen3.5-0.8B-Q5_K_M.gguf
+            https://hf-mirror.com/unsloth/Qwen3.5-0.8B-GGUF/resolve/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0/Qwen3.5-0.8B-Q5_K_M.gguf
+            https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/6ab461498e2023f6e3c1baea90a8f0fe38ab64d0/Qwen3.5-0.8B-Q5_K_M.gguf
+            SHA-256: c3ef5827b322c4be08a3a26ce424460d8b37daf593356c2cc1f4e40a7ab0581b
+          - LoRA v5 SHA-256: 1288ee210894bd23b6259ef80c8f49023166e6daac7d6c223455ec3c163baed7
           - 校验完整性请参考 checksums.txt（sha256sum -c）。
           - 雾凇词库 (iDvel/rime-ice) 以 GPL-3.0 许可再分发，源码见：
             https://github.com/iDvel/rime-ice
