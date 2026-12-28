@@ -1,5 +1,8 @@
 package com.typefree.core.ime.profile
 
+import java.io.File
+import java.nio.charset.StandardCharsets
+
 /**
  * Static & probing-assisted Rime `.schema.yaml` inspector that infers [SchemaProfile] across
  * all four major Chinese input archetypes (`FIXED_YINXING`, `PUSH_TOPUP_CODE`, `FIXED_SHAPECODE`,
@@ -300,6 +303,40 @@ object SchemaInspector {
             schemaYaml = schemaYaml,
             dictLinesProvider = dictYamlContent?.let { content -> { content.lineSequence() } },
             probedTwoBriefMultiCharRatio = probedTwoBriefMultiCharRatio,
+            tomlOverrideContent = tomlOverrideContent
+        )
+    }
+
+    /**
+     * Streams [dictFile] via `bufferedReader().useLines` ONLY when [schemaYaml] is neither a
+     * sentence script schema nor a push-topup schema, avoiding multi-megabyte `File.readText()`
+     * heap allocations on large codetable dictionaries (e.g. Tiger / Wubi).
+     */
+    fun inspectFromDictFile(
+        schemaYaml: String,
+        dictFile: File?,
+        tomlOverrideContent: String? = null
+    ): SchemaProfile {
+        val meta = parseSchemaYaml(schemaYaml)
+        val hasPrimaryScriptTranslator = meta.translators.any { it == "script_translator" }
+        val hasPrimaryTableTranslator = meta.translators.any { it == "table_translator" }
+        val isSentenceScript = !hasPrimaryTableTranslator &&
+            meta.enableSentence != false &&
+            (hasPrimaryScriptTranslator || meta.translators.any { it.startsWith("script_translator@") })
+        val isPushTopup = !isSentenceScript && isPushTopupPattern(meta)
+        val probedRatio = if (!isSentenceScript && !isPushTopup && dictFile != null && dictFile.isFile) {
+            runCatching {
+                dictFile.bufferedReader(StandardCharsets.UTF_8).useLines { lines ->
+                    computeTwoBriefMultiCharRatioFromLines(lines)
+                }
+            }.getOrNull()
+        } else {
+            null
+        }
+        return inspectWithLazyDictLines(
+            schemaYaml = schemaYaml,
+            dictLinesProvider = null,
+            probedTwoBriefMultiCharRatio = probedRatio,
             tomlOverrideContent = tomlOverrideContent
         )
     }

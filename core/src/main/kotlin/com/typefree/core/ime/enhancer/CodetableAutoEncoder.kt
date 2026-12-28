@@ -644,6 +644,11 @@ class PersistentCodetablePhraseLearner(
     private val tempEntries = LinkedHashMap<String, TempPhraseEntry>(256, 0.75f, false)
     private val dismissedWords = LinkedHashSet<String>(128)
     private var mutationsSinceFlush: Int = 0
+    private var lastTempFileSig: String? = null
+
+    private fun computeTempFileSig(): String {
+        return if (tempFile.isFile) "${tempFile.lastModified()}:${tempFile.length()}" else "missing"
+    }
 
     init {
         loadTempFromDisk()
@@ -653,6 +658,13 @@ class PersistentCodetablePhraseLearner(
     fun resetWindow() {
         window.clear()
         lastCommitAtMs = 0L
+    }
+
+    @Synchronized
+    fun reloadIfModified(): Boolean {
+        if (computeTempFileSig() == lastTempFileSig) return false
+        loadTempFromDisk()
+        return true
     }
 
     @Synchronized
@@ -1005,7 +1017,10 @@ class PersistentCodetablePhraseLearner(
     private fun loadTempFromDisk() {
         tempEntries.clear()
         dismissedWords.clear()
-        if (!tempFile.isFile) return
+        if (!tempFile.isFile) {
+            lastTempFileSig = "missing"
+            return
+        }
         val lines = runCatching { tempFile.readLines(StandardCharsets.UTF_8) }.getOrNull() ?: return
         for (raw in lines) {
             val trimmed = raw.trim()
@@ -1025,6 +1040,7 @@ class PersistentCodetablePhraseLearner(
             val ts = parts.getOrNull(3)?.trim()?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
             tempEntries["$word\t$code"] = TempPhraseEntry(word = word, code = code, count = count, updatedAtMs = ts)
         }
+        lastTempFileSig = computeTempFileSig()
     }
 
     private fun persistTempToDisk() {
@@ -1058,6 +1074,7 @@ class PersistentCodetablePhraseLearner(
             runCatching { tempFile.writeText(content, StandardCharsets.UTF_8) }
             runCatching { tmp.delete() }
         }
+        lastTempFileSig = computeTempFileSig()
     }
 
     companion object {

@@ -930,7 +930,11 @@ class DirectCommandEngine(
          * (including `[text, weight, code, stem]`) and preserving CJK Extension B~I 4-byte characters.
          */
         fun loadReverseLookupFromDictLines(lines: Sequence<String>): Map<String, List<String>> {
-            return RimeDictTableParser.parseTable(lines).reverseLookupMap
+            return RimeDictTableParser.parseTable(
+                lines = lines,
+                singleCharReverseOnly = false,
+                includeCodeCounts = false
+            ).reverseLookupMap
         }
     }
 }

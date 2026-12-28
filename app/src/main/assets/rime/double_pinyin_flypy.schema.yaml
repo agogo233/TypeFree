@@ -10,6 +10,8 @@ schema:
   description: |
     雾凇拼音 - 小鹤双拼
     https://github.com/iDvel/rime-ice
+  dependencies:
+    - melt_eng
 
 switches:
   - name: ascii_mode
@@ -24,7 +26,6 @@ switches:
 
 engine:
   processors:
-    - predictor
     - ascii_composer
     - recognizer
     - key_binder
@@ -40,7 +41,6 @@ engine:
     - punct_segmentor
     - fallback_segmentor
   translators:
-    - predict_translator
     - punct_translator
     - script_translator
     - table_translator@melt_eng
@@ -54,10 +54,14 @@ traditionalize:
   opencc_config: s2t.json
   tips: none
 
-predictor:
-  db: predict.db
-  max_candidates: 8
-  max_iterations: 1
+grammar:
+  language: typefree-zh-hans-lt
+  collocation_max_length: 4
+  collocation_min_length: 3
+  collocation_penalty: -12
+  non_collocation_penalty: -12
+  weak_collocation_penalty: -24
+  rear_penalty: -18
 
 translator:
   dictionary: rime_ice
@@ -66,45 +70,13 @@ translator:
   enable_word_completion: true
   enable_completion: true
   enable_sentence: true
-  max_sentences: 1
+  max_sentences: 3
+  sentence_cutoff_threshold: 0.048
+  contextual_suggestions: true
+  max_homophones: 7
+  max_homographs: 7
   initial_quality: 1.2
-  preedit_format:
-    - xform/(^|[ '])aa/$1a/
-    - xform/(^|[ '])ee/$1e/
-    - xform/(^|[ '])oo/$1o/
-    - xform/([bpmfdtnljqx])n/$1iao/
-    - xform/(\w)g/$1eng/
-    - xform/(\w)q/$1iu/
-    - xform/(\w)w/$1ei/
-    - xform/([dtnlgkhjqxyvuirzcs])r/$1uan/
-    - xform/(\w)t/$1ve/
-    - xform/(\w)y/$1un/
-    - xform/([dtnlgkhvuirzcs])o/$1uo/
-    - xform/(\w)p/$1ie/
-    - xform/([jqx])s/$1iong/
-    - xform/(\w)s/$1ong/
-    - xform/(\w)d/$1ai/
-    - xform/(\w)f/$1en/
-    - xform/(\w)h/$1ang/
-    - xform/(\w)j/$1an/
-    - xform/([gkhvuirzcs])k/$1uai/
-    - xform/(\w)k/$1ing/
-    - xform/([jqxnlb])l/$1iang/
-    - xform/(\w)l/$1uang/
-    - xform/(\w)z/$1ou/
-    - xform/([gkhvuirzcs])x/$1ua/
-    - xform/(\w)x/$1ia/
-    - xform/(\w)c/$1ao/
-    - xform/([dtgkhvuirzcs])v/$1ui/
-    - xform/(\w)b/$1in/
-    - xform/(\w)m/$1ian/
-    - xform/([aoe])\1(\w)/$1$2/
-    - "xform/(^|[ '])v/$1zh/"
-    - "xform/(^|[ '])i/$1ch/"
-    - "xform/(^|[ '])u/$1sh/"
-    - xform/([jqxy])v/$1u/
-    - xform/([nl])v/$1ü/
-    - xform/ü/v/
+  preedit_format: []
 
 melt_eng:
   dictionary: melt_eng
@@ -120,7 +92,7 @@ cn_en:
   db_class: stabledb
   enable_completion: true
   enable_sentence: false
-  initial_quality: 0.6
+  initial_quality: 0.65
   comment_format:
     - xform/^.+$//
 

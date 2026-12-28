@@ -99,6 +99,7 @@ bool g_setup_done = false;
 bool g_initialized = false;
 RimeSessionId g_session_id = 0;
 RimeSessionId g_probe_session_id = 0;
+std::string g_probe_schema;
 RimeSessionId g_temp_session_id = 0;
 std::string g_temp_schema;
 bool g_temp_session_active = false;
@@ -423,6 +424,7 @@ bool deploySchemaWithDependenciesLocked(RimeApi* api, const std::string& schemaI
 }
 
 void destroyProbeSessionLocked(RimeApi* api) {
+  g_probe_schema.clear();
   if (api && g_probe_session_id != 0) {
     if (api->find_session(g_probe_session_id)) {
       api->destroy_session(g_probe_session_id);
@@ -492,16 +494,20 @@ RimeSessionId ensureTempSessionLocked(RimeApi* api, const std::string& schemaId)
 
 RimeSessionId ensureProbeSessionLocked(RimeApi* api) {
   if (!api || !g_initialized) return 0;
+  bool created = false;
   if (g_probe_session_id == 0 || !api->find_session(g_probe_session_id)) {
     g_probe_session_id = api->create_session();
-    if (g_probe_session_id != 0) {
-      if (!g_active_schema.empty()) {
-        api->select_schema(g_probe_session_id, g_active_schema.c_str());
-      }
-      api->set_option(g_probe_session_id, "_incognito", True);
-      api->set_option(g_probe_session_id, "fixed_candidate_order", True);
-      api->set_option(g_probe_session_id, "enable_user_dict", False);
+    g_probe_schema.clear();
+    created = true;
+  }
+  if (g_probe_session_id != 0 && (created || (!g_active_schema.empty() && g_probe_schema != g_active_schema))) {
+    if (!g_active_schema.empty()) {
+      api->select_schema(g_probe_session_id, g_active_schema.c_str());
+      g_probe_schema = g_active_schema;
     }
+    api->set_option(g_probe_session_id, "_incognito", True);
+    api->set_option(g_probe_session_id, "fixed_candidate_order", True);
+    api->set_option(g_probe_session_id, "enable_user_dict", False);
   }
   return g_probe_session_id;
 }
@@ -759,12 +765,9 @@ Java_com_typefree_rime_RimeBridge_nativeSelectSchema(
   char currentSchema[256] = {0};
   Bool hasCurrent = api->get_current_schema(sid, currentSchema, sizeof(currentSchema));
   applySessionOptionsLocked(api, sid);
-  if (g_probe_session_id != 0 && api->find_session(g_probe_session_id)) {
-    api->select_schema(g_probe_session_id, g_active_schema.c_str());
-    api->set_option(g_probe_session_id, "_incognito", True);
-    api->set_option(g_probe_session_id, "fixed_candidate_order", True);
-    api->set_option(g_probe_session_id, "enable_user_dict", False);
-  }
+  // Defer `g_probe_session_id` schema alignment lazily to `ensureProbeSessionLocked` so switching
+  // to non-probing schemas (Pinyin / Double Pinyin / T9) never pays double ConcreteEngine load +
+  // double `user.yaml` disk writes on the synchronous schema-switch path.
   return (ok == True && hasCurrent == True && g_active_schema == currentSchema)
       ? JNI_TRUE
       : JNI_FALSE;
@@ -1026,9 +1029,9 @@ Java_com_typefree_rime_RimeBridge_nativeProbeCandidatesForCodeUtf8(
 }
 
 /**
- * Single-session batch prober for Track 5.2 702-slot (`26 + 676`) dynamic index building:
- * creates one temporary `_incognito` session, selects schema once, probes all codes in a single
- * JNI crossing with `clear_composition` between slots, and destroys the temporary session.
+ * Batch prober reusing the persistent `_incognito` probe session (`ensureProbeSessionLocked`):
+ * probes all codes in a single JNI crossing with `clear_composition` between slots without
+ * repeatedly creating/destroying Rime sessions, reloading translators, or rewriting `user.yaml`.
  * Each slot result is returned as UTF-8 bytes joined by ASCII Unit Separator (`0x1F`).
  */
 extern "C" JNIEXPORT jobjectArray JNICALL
@@ -1049,16 +1052,10 @@ Java_com_typefree_rime_RimeBridge_nativeProbeBatchCodesUtf8(
     return env->NewObjectArray(0, byteArrCls, nullptr);
   }
 
-  RimeSessionId probeSid = api->create_session();
+  RimeSessionId probeSid = ensureProbeSessionLocked(api);
   if (!probeSid) {
     return env->NewObjectArray(0, byteArrCls, nullptr);
   }
-  if (!g_active_schema.empty()) {
-    api->select_schema(probeSid, g_active_schema.c_str());
-  }
-  api->set_option(probeSid, "_incognito", True);
-  api->set_option(probeSid, "fixed_candidate_order", True);
-  api->set_option(probeSid, "enable_user_dict", False);
 
   jobjectArray resultArr = env->NewObjectArray(total, byteArrCls, nullptr);
   const int limit = static_cast<int>(maxCount);
@@ -1082,7 +1079,6 @@ Java_com_typefree_rime_RimeBridge_nativeProbeBatchCodesUtf8(
     }
   }
 
-  api->destroy_session(probeSid);
   return resultArr;
 }
 

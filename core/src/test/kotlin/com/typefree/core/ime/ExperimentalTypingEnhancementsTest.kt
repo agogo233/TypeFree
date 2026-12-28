@@ -92,6 +92,7 @@ class ExperimentalTypingEnhancementsTest {
             relaxRareCharsForCurrentSession = false
         )
         assertEquals(listOf("苯磺酸", "布", "饕餮"), strict.candidates.map { it.displayText })
+        assertEquals(listOf(0, 1, 4), strict.originIndices)
         assertEquals(2, strict.hiddenRareCount)
         assertFalse(strict.rareCharsRelaxed)
 
@@ -102,6 +103,7 @@ class ExperimentalTypingEnhancementsTest {
             relaxRareCharsForCurrentSession = true
         )
         assertEquals(listOf("苯磺酸", "布", "饕餮", "瓿", "𩽾"), relaxed.candidates.map { it.displayText })
+        assertEquals(listOf(0, 1, 4, 2, 3), relaxed.originIndices)
         assertEquals(0, relaxed.hiddenRareCount)
         assertTrue(relaxed.rareCharsRelaxed)
         assertTrue(relaxed.candidates[3].codeHint.contains(Common8105RareCharFilter.RARE_TAG))
@@ -249,5 +251,100 @@ class ExperimentalTypingEnhancementsTest {
                 baseCandidatesProvider = baseLookup
             )
         )
+    }
+
+    @Test
+    fun `10_pinyin_partial_segment_preserves_confirmed_prefix_on_punct_topup_and_skips_full_buffer_injections`() {
+        val port = object : com.typefree.core.ime.coordinator.RimeCoreSessionPort {
+            var raw = ""
+            var preedit = ""
+            var currentCands = emptyList<Pair<String, String>>()
+            private val opts = mutableMapOf<String, Boolean>()
+
+            override fun sendChar(ch: Char): com.typefree.core.ime.coordinator.RimeDecodeFrame {
+                raw += ch
+                preedit = if (raw == "moren") "mo ren" else raw
+                currentCands = if (raw == "moren") listOf("默认" to "", "摸" to "") else listOf("摸" to "")
+                return currentFrame(24)
+            }
+
+            override fun sendBackspace(): com.typefree.core.ime.coordinator.RimeDecodeFrame {
+                if (raw.isNotEmpty()) raw = raw.dropLast(1)
+                preedit = raw
+                return currentFrame(24)
+            }
+
+            override fun selectCandidate(index: Int): Pair<String?, com.typefree.core.ime.coordinator.RimeDecodeFrame> {
+                if (raw == "moren" && preedit == "mo ren" && index == 1) {
+                    preedit = "摸 ren"
+                    currentCands = listOf("人" to "", "仁" to "")
+                    return null to currentFrame(24)
+                }
+                val chosen = currentCands.getOrNull(index)?.first.orEmpty()
+                val prefix = if (preedit.startsWith("摸 ")) "摸" else ""
+                raw = ""
+                preedit = ""
+                currentCands = emptyList()
+                return (prefix + chosen) to currentFrame(24)
+            }
+
+            override fun commitCurrentComposition(): String? {
+                val top = currentCands.firstOrNull()?.first.orEmpty()
+                val prefix = if (preedit.startsWith("摸 ")) "摸" else ""
+                val out = (prefix + top).ifEmpty { null }
+                raw = ""
+                preedit = ""
+                currentCands = emptyList()
+                return out
+            }
+
+            override fun clearComposition() {
+                raw = ""
+                preedit = ""
+                currentCands = emptyList()
+            }
+
+            override fun currentFrame(maxCandidates: Int): com.typefree.core.ime.coordinator.RimeDecodeFrame =
+                com.typefree.core.ime.coordinator.RimeDecodeFrame(
+                    rawInput = raw,
+                    preedit = preedit,
+                    candidates = currentCands
+                )
+
+            override fun moveCursor(left: Boolean): com.typefree.core.ime.coordinator.RimeDecodeFrame = currentFrame(24)
+            override fun sendEditKey(keysym: Int, mask: Int): com.typefree.core.ime.coordinator.RimeDecodeFrame = currentFrame(24)
+            override fun setOption(option: String, value: Boolean) { opts[option] = value }
+            override fun getOption(option: String): Boolean = opts[option] ?: false
+        }
+
+        val coord = com.typefree.core.ime.coordinator.TypeFreeKeyCoordinator(
+            profile = SchemaProfile.defaultSentencePinyin("rime_ice"),
+            rimePort = port
+        )
+        coord.updateExtraUserWordsByCode(mapOf("moren" to listOf("整串自定义词")))
+        coord.updateTempUserWordsByCode(mapOf("moren" to listOf("整串临时词")))
+
+        for (c in "moren") coord.onCharKey(c, 1000L)
+        assertEquals("摸", coord.extractConfirmedPinyinPrefix("摸 ren"))
+        assertEquals("", coord.extractConfirmedPinyinPrefix("mo ren"))
+
+        // Before selecting segment 1, full-buffer extra word is present
+        val seg1Cands = coord.snapshotUi(1000L).candidates
+        assertTrue(seg1Cands.any { it.commitText == "整串自定义词" })
+        val moIdx = seg1Cands.indexOfFirst { it.commitText == "摸" }
+        assertTrue("Expected 摸 in seg1 candidates, got ${seg1Cands.map { it.commitText }}", moIdx >= 0)
+
+        // Select `摸` -> advances to `preedit = "摸 ren"`, full-buffer injections MUST be suppressed
+        val seg1 = coord.selectCandidate(moIdx, 1000L)
+        assertTrue(seg1 is com.typefree.core.ime.coordinator.CoordinatorKeyOutcome.Consumed)
+        val seg2Cands = coord.snapshotUi(1000L).candidates.map { it.commitText }
+        assertEquals(listOf("人", "仁"), seg2Cands)
+
+        // Pressing `,` while composing segment 2 commits `摸人，` (never drops `摸`)
+        val commaCommit = coord.onCharKey(',', 1000L) as com.typefree.core.ime.coordinator.CoordinatorKeyOutcome.Commit
+        val composite = commaCommit.action as com.typefree.core.ime.coordinator.CommitAction.Composite
+        val committedText = composite.steps.filterIsInstance<com.typefree.core.ime.coordinator.CommitAction.PlainText>()
+            .joinToString("") { it.text }
+        assertEquals("摸人，", committedText)
     }
 }

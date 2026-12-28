@@ -11,9 +11,11 @@ class PinyinTypoCorrectionCatalogTest {
     private fun resolveRepoRoot(): File {
         var dir = File(".").canonicalFile
         repeat(6) {
-            if (File(dir, "app/src/main/assets/rime/rime_ice.schema.yaml").isFile &&
-                File(dir, "core").isDirectory
-            ) {
+            val isMonorepo = File(dir, "assets/rime/rime_ice.schema.yaml").isFile &&
+                File(dir, "core-oss").isDirectory
+            val isOssRepo = File(dir, "app/src/main/assets/rime/rime_ice.schema.yaml").isFile &&
+                (File(dir, "core").isDirectory || File(dir, "core-oss").isDirectory)
+            if (isMonorepo || isOssRepo) {
                 return dir
             }
             dir = dir.parentFile ?: return@repeat
@@ -22,7 +24,7 @@ class PinyinTypoCorrectionCatalogTest {
     }
 
     @Test
-    fun `catalog contains exactly 28 unique verified rules matching android schema`() {
+    fun `catalog contains exactly 28 unique verified rules matching desktop and android schemas`() {
         assertEquals(16, PinyinTypoCorrectionCatalog.SAFE_EXTRA_RULES.size)
         assertEquals(12, PinyinTypoCorrectionCatalog.CLASSIC_RULES.size)
         assertEquals(28, PinyinTypoCorrectionCatalog.ALL_RULES.size)
@@ -30,14 +32,27 @@ class PinyinTypoCorrectionCatalogTest {
         assertEquals(28, PinyinTypoCorrectionCatalog.ALL_ALGEBRA_LINES.size)
 
         val root = resolveRepoRoot()
+        val desktopSchemaFile = File(root, "assets/rime/rime_ice.schema.yaml")
         val androidSchemaFile = File(root, "app/src/main/assets/rime/rime_ice.schema.yaml")
-        assertTrue("Missing Android rime_ice.schema.yaml at ${androidSchemaFile.path}", androidSchemaFile.isFile)
-        val androidSchema = androidSchemaFile.readText()
+        assertTrue(
+            "Expected desktop or android rime_ice.schema.yaml under ${root.path}",
+            desktopSchemaFile.isFile || androidSchemaFile.isFile
+        )
+        val desktopSchema = if (desktopSchemaFile.isFile) desktopSchemaFile.readText() else null
+        val androidSchema = if (androidSchemaFile.isFile) androidSchemaFile.readText() else null
         for (rule in PinyinTypoCorrectionCatalog.ALL_RULES) {
-            assertTrue(
-                "Android rime_ice.schema.yaml missing rule ${rule.id}: ${rule.rimeAlgebraLine}",
-                androidSchema.contains(rule.rimeAlgebraLine)
-            )
+            if (desktopSchema != null) {
+                assertTrue(
+                    "Desktop rime_ice.schema.yaml missing rule ${rule.id}: ${rule.rimeAlgebraLine}",
+                    desktopSchema.contains(rule.rimeAlgebraLine)
+                )
+            }
+            if (androidSchema != null) {
+                assertTrue(
+                    "Android rime_ice.schema.yaml missing rule ${rule.id}: ${rule.rimeAlgebraLine}",
+                    androidSchema.contains(rule.rimeAlgebraLine)
+                )
+            }
         }
     }
 
@@ -93,7 +108,7 @@ class PinyinTypoCorrectionCatalogTest {
     }
 
     @Test
-    fun `persisted state conversion round-trips cleanly`() {
+    fun `persisted state conversion round-trips cleanly and mirrors macOS and Windows UI catalogs`() {
         val (enAll, disAll) = PinyinTypoCorrectionCatalog.toPersistedStateFromEnabledIds(PinyinTypoCorrectionCatalog.ALL_RULE_IDS)
         assertTrue(enAll)
         assertTrue(disAll.isEmpty())
@@ -108,5 +123,21 @@ class PinyinTypoCorrectionCatalogTest {
         assertTrue(enSub)
         assertEquals(listOf("ng_gn", "iao_aio"), disSub)
         assertEquals(subset, PinyinTypoCorrectionCatalog.resolveEnabledIds(enSub, disSub))
+
+        val root = resolveRepoRoot()
+        val macUiFile = File(root, "macos/companion-swiftui/Sources/KeyboardTabView.swift")
+        val winUiFile = File(root, "windows/TypeFree.Windows.App/Views/Settings/KeyboardTabView.xaml.cs")
+        if (macUiFile.isFile) {
+            val macSrc = macUiFile.readText()
+            for (id in PinyinTypoCorrectionCatalog.ALL_RULE_IDS) {
+                assertTrue("macOS KeyboardTabView.swift missing typo rule id '$id'", macSrc.contains("id: \"$id\""))
+            }
+        }
+        if (winUiFile.isFile) {
+            val winSrc = winUiFile.readText()
+            for (id in PinyinTypoCorrectionCatalog.ALL_RULE_IDS) {
+                assertTrue("Windows KeyboardTabView.xaml.cs missing typo rule id '$id'", winSrc.contains("(\"$id\","))
+            }
+        }
     }
 }

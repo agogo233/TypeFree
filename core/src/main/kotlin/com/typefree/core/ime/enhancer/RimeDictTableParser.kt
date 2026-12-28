@@ -2,6 +2,8 @@ package com.typefree.core.ime.enhancer
 
 import java.io.File
 import java.nio.charset.StandardCharsets
+import java.util.Arrays
+import java.util.Collections
 import java.util.Locale
 
 /**
@@ -311,11 +313,114 @@ object RimeDictTableParser {
         if (!headerNotified) finalizeHeaderIndices()
     }
 
+    private val SHORT_1_CODES: Array<String> = Array(26) { idx -> ('a' + idx).toString() }
+    private val SHORT_2_CODES: Array<String> = Array(26 * 26) { idx ->
+        val c0 = ('a' + (idx / 26))
+        val c1 = ('a' + (idx % 26))
+        "$c0$c1"
+    }
+
+    private fun internShortAsciiCode(code: String): String {
+        return when (code.length) {
+            1 -> {
+                val c0 = code[0]
+                if (c0 in 'a'..'z') SHORT_1_CODES[c0 - 'a'] else code
+            }
+            2 -> {
+                val c0 = code[0]
+                val c1 = code[1]
+                if (c0 in 'a'..'z' && c1 in 'a'..'z') {
+                    SHORT_2_CODES[(c0 - 'a') * 26 + (c1 - 'a')]
+                } else {
+                    code
+                }
+            }
+            else -> code
+        }
+    }
+
+    private fun compactCodeList(codes: List<String>): List<String> {
+        return when (codes.size) {
+            0 -> emptyList()
+            1 -> Collections.singletonList(codes[0])
+            else -> Collections.unmodifiableList(Arrays.asList(*codes.toTypedArray()))
+        }
+    }
+
+    private data class MetadataCacheKey(
+        val dirPath: String,
+        val primaryDictName: String,
+        val singleCharReverseOnly: Boolean,
+        val includeCodeCounts: Boolean
+    )
+
+    private data class FileStatSnapshot(
+        val path: String,
+        val exists: Boolean,
+        val lastModified: Long,
+        val length: Long
+    ) {
+        fun matchesLiveFile(): Boolean {
+            val f = File(path)
+            val liveExists = f.isFile
+            if (liveExists != exists) return false
+            if (!liveExists) return true
+            return f.lastModified() == lastModified && f.length() == length
+        }
+
+        companion object {
+            fun capture(file: File): FileStatSnapshot {
+                val exists = file.isFile
+                return FileStatSnapshot(
+                    path = file.absolutePath,
+                    exists = exists,
+                    lastModified = if (exists) file.lastModified() else -1L,
+                    length = if (exists) file.length() else -1L
+                )
+            }
+        }
+    }
+
+    private data class CachedDictMetadata(
+        val fileStats: List<FileStatSnapshot>,
+        val table: ParsedRimeDictTable
+    ) {
+        fun isFresh(): Boolean = fileStats.all { it.matchesLiveFile() }
+    }
+
+    private const val MAX_METADATA_CACHE_ENTRIES = 3
+    private val metadataCacheLock = Any()
+    private val metadataCache = object : LinkedHashMap<MetadataCacheKey, CachedDictMetadata>(4, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<MetadataCacheKey, CachedDictMetadata>?
+        ): Boolean = size > MAX_METADATA_CACHE_ENTRIES
+    }
+
     @JvmStatic
-    fun parseTable(lines: Sequence<String>): ParsedRimeDictTable {
-        val reverseMap = LinkedHashMap<String, MutableList<String>>(9600)
-        val stemMap = LinkedHashMap<String, String>(4096)
-        val codeCounts = HashMap<String, Int>(16384)
+    fun clearMetadataCache() {
+        synchronized(metadataCacheLock) {
+            metadataCache.clear()
+        }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun parseTable(
+        lines: Sequence<String>,
+        singleCharReverseOnly: Boolean = false,
+        includeCodeCounts: Boolean = true
+    ): ParsedRimeDictTable {
+        val reverseMap: MutableMap<String, MutableList<String>> = if (singleCharReverseOnly) {
+            HashMap(9600)
+        } else {
+            LinkedHashMap(9600)
+        }
+        val stemMap: MutableMap<String, String> = if (singleCharReverseOnly) {
+            HashMap(1024)
+        } else {
+            LinkedHashMap(4096)
+        }
+        val codeCounts: MutableMap<String, Int>? = if (includeCodeCounts) HashMap(16384) else null
         var parsedRules: List<RimeEncoderRule> = emptyList()
         var parsedExcludes: List<String> = emptyList()
         var parsedImports: List<String> = emptyList()
@@ -328,88 +433,153 @@ object RimeDictTableParser {
                 parsedImports = imports
             }
         ) { row ->
-            val cleanCode = row.code.trimEnd('\'')
-            if (cleanCode.isEmpty() || cleanCode.startsWith("ok")) return@forEachRow
+            val rawCleanCode = row.code.trimEnd('\'')
+            if (rawCleanCode.isEmpty() || rawCleanCode.startsWith("ok")) return@forEachRow
+            val cleanCode = internShortAsciiCode(rawCleanCode)
+            if (codeCounts != null && cleanCode.all { it in 'a'..'z' }) {
+                codeCounts[cleanCode] = (codeCounts[cleanCode] ?: 0) + 1
+            }
+            if (singleCharReverseOnly && !Utf8Safety.isSingleCharacter(row.text)) {
+                return@forEachRow
+            }
             val list = reverseMap.getOrPut(row.text) { ArrayList(2) }
             if (cleanCode !in list) {
                 list.add(cleanCode)
             }
             val cleanStem = row.stem?.trim()?.lowercase(Locale.ROOT)
             if (!cleanStem.isNullOrEmpty() && cleanStem.all { it in 'a'..'z' } && !stemMap.containsKey(row.text)) {
-                stemMap[row.text] = cleanStem
+                stemMap[row.text] = internShortAsciiCode(cleanStem)
             }
-            if (cleanCode.all { it in 'a'..'z' }) {
-                codeCounts[cleanCode] = (codeCounts[cleanCode] ?: 0) + 1
+        }
+
+        val compactReverse: MutableMap<String, List<String>> = if (singleCharReverseOnly) {
+            HashMap(reverseMap.size * 4 / 3 + 4)
+        } else {
+            LinkedHashMap(reverseMap.size)
+        }
+        for ((word, codes) in reverseMap) {
+            if (codes.isNotEmpty()) {
+                compactReverse[word] = compactCodeList(codes)
             }
         }
 
         return ParsedRimeDictTable(
-            reverseLookupMap = reverseMap,
-            stemByChar = stemMap,
+            reverseLookupMap = if (compactReverse.isEmpty()) emptyMap() else Collections.unmodifiableMap(compactReverse),
+            stemByChar = if (stemMap.isEmpty()) emptyMap() else Collections.unmodifiableMap(stemMap),
             encoderRules = parsedRules.ifEmpty { RimeEncoderRule.DEFAULT_FOUR_CODE_RULES },
             excludeCodePrefixes = parsedExcludes,
             importTables = parsedImports,
-            existingCodeCounts = codeCounts
+            existingCodeCounts = if (codeCounts.isNullOrEmpty()) emptyMap() else Collections.unmodifiableMap(codeCounts)
         )
     }
 
     /**
      * Loads merged codetable metadata (`reverseLookupMap`, `stemByChar`, `encoderRules`,
      * `existingCodeCounts`) from `<primaryDictName>.dict.yaml` plus any `import_tables` in [dir].
+     *
+     * - Streams rows directly into the target containers in a single pass without allocating
+     *   intermediate per-file [ParsedRimeDictTable] maps (halving peak transient heap usage).
+     * - When [singleCharReverseOnly] is `true`, skips multi-character phrase entries in
+     *   `reverseLookupMap` and `stemByChar` (eliminating 130K+ phrase nodes on schemas like Tiger `tigress`).
+     * - When [includeCodeCounts] is `false`, skips building the 170K-entry `existingCodeCounts` map
+     *   (callers with a live native `librime` session probe candidate collisions via `mmap` on demand).
+     * - Caches the immutable result keyed by file `(lastModified, length)` signatures across all
+     *   participating `import_tables` so `RimeDataManager` and `CodetableEnhancedInputEngine` share
+     *   a single in-memory instance with 0ms repeat cost.
      */
     @JvmStatic
+    @JvmOverloads
     fun loadSchemaDictMetadataFromDir(
         dir: File,
-        primaryDictName: String
+        primaryDictName: String,
+        singleCharReverseOnly: Boolean = false,
+        includeCodeCounts: Boolean = true
     ): ParsedRimeDictTable? {
         val cleanPrimary = primaryDictName.trim().removeSuffix(".dict.yaml")
         if (cleanPrimary.isEmpty() || !dir.isDirectory) return null
         val mainFile = File(dir, "$cleanPrimary.dict.yaml")
         if (!mainFile.isFile) return null
 
-        val mergedReverse = LinkedHashMap<String, MutableList<String>>(9600)
-        val mergedStems = LinkedHashMap<String, String>(4096)
-        val mergedCounts = HashMap<String, Int>(32768)
+        val cacheKey = MetadataCacheKey(
+            dirPath = dir.absolutePath,
+            primaryDictName = cleanPrimary,
+            singleCharReverseOnly = singleCharReverseOnly,
+            includeCodeCounts = includeCodeCounts
+        )
+        synchronized(metadataCacheLock) {
+            val cached = metadataCache[cacheKey]
+            if (cached != null && cached.isFresh()) {
+                return cached.table
+            }
+        }
+
+        val mergedReverse: MutableMap<String, MutableList<String>> = if (singleCharReverseOnly) {
+            HashMap(16384)
+        } else {
+            LinkedHashMap(9600)
+        }
+        val mergedStems: MutableMap<String, String> = if (singleCharReverseOnly) {
+            HashMap(1024)
+        } else {
+            LinkedHashMap(4096)
+        }
+        val mergedCounts: MutableMap<String, Int>? = if (includeCodeCounts) HashMap(32768) else null
         var chosenRules: List<RimeEncoderRule> = emptyList()
         var chosenExcludes: List<String> = emptyList()
 
-        val visited = HashSet<String>()
+        val visited = LinkedHashSet<String>()
         val queue = ArrayDeque<String>()
+        val recordedStats = ArrayList<FileStatSnapshot>(4)
+        var sawAnyValidRow = false
         queue.add(cleanPrimary)
 
         while (queue.isNotEmpty() && visited.size < 12) {
             val tableName = queue.removeFirst()
             if (!visited.add(tableName)) continue
             val file = File(dir, "$tableName.dict.yaml")
+            recordedStats.add(FileStatSnapshot.capture(file))
             if (!file.isFile) continue
 
-            val parsed = runCatching {
+            var fileImports: List<String> = emptyList()
+            val streamedOk = runCatching {
                 file.bufferedReader(StandardCharsets.UTF_8).useLines { seq ->
-                    parseTable(seq)
+                    forEachRow(
+                        lines = seq,
+                        onHeaderParsed = { rules, excludes, imports ->
+                            if (chosenRules.isEmpty() && rules.isNotEmpty()) {
+                                chosenRules = rules
+                            }
+                            if (chosenExcludes.isEmpty() && excludes.isNotEmpty()) {
+                                chosenExcludes = excludes
+                            }
+                            fileImports = imports
+                        }
+                    ) { row ->
+                        val rawCleanCode = row.code.trimEnd('\'')
+                        if (rawCleanCode.isEmpty() || rawCleanCode.startsWith("ok")) return@forEachRow
+                        sawAnyValidRow = true
+                        val cleanCode = internShortAsciiCode(rawCleanCode)
+                        if (mergedCounts != null && cleanCode.all { it in 'a'..'z' }) {
+                            mergedCounts[cleanCode] = (mergedCounts[cleanCode] ?: 0) + 1
+                        }
+                        if (singleCharReverseOnly && !Utf8Safety.isSingleCharacter(row.text)) {
+                            return@forEachRow
+                        }
+                        val dst = mergedReverse.getOrPut(row.text) { ArrayList(2) }
+                        if (cleanCode !in dst) {
+                            dst.add(cleanCode)
+                        }
+                        val cleanStem = row.stem?.trim()?.lowercase(Locale.ROOT)
+                        if (!cleanStem.isNullOrEmpty() && cleanStem.all { it in 'a'..'z' } && !mergedStems.containsKey(row.text)) {
+                            mergedStems[row.text] = internShortAsciiCode(cleanStem)
+                        }
+                    }
                 }
-            }.getOrNull() ?: continue
+                true
+            }.getOrDefault(false)
+            if (!streamedOk) continue
 
-            if (chosenRules.isEmpty() && parsed.encoderRules.isNotEmpty()) {
-                chosenRules = parsed.encoderRules
-            }
-            if (chosenExcludes.isEmpty() && parsed.excludeCodePrefixes.isNotEmpty()) {
-                chosenExcludes = parsed.excludeCodePrefixes
-            }
-            for ((word, codes) in parsed.reverseLookupMap) {
-                val dst = mergedReverse.getOrPut(word) { ArrayList(codes.size) }
-                for (c in codes) {
-                    if (c !in dst) dst.add(c)
-                }
-            }
-            for ((ch, stem) in parsed.stemByChar) {
-                if (!mergedStems.containsKey(ch)) {
-                    mergedStems[ch] = stem
-                }
-            }
-            for ((code, cnt) in parsed.existingCodeCounts) {
-                mergedCounts[code] = (mergedCounts[code] ?: 0) + cnt
-            }
-            for (imp in parsed.importTables) {
+            for (imp in fileImports) {
                 val cleanImp = imp.trim().removeSuffix(".dict.yaml")
                 if (cleanImp.isNotEmpty() && cleanImp !in visited) {
                     queue.addLast(cleanImp)
@@ -417,14 +587,34 @@ object RimeDictTableParser {
             }
         }
 
-        if (mergedReverse.isEmpty() && mergedCounts.isEmpty()) return null
-        return ParsedRimeDictTable(
-            reverseLookupMap = mergedReverse,
-            stemByChar = mergedStems,
+        if (!sawAnyValidRow && mergedReverse.isEmpty() && mergedCounts.isNullOrEmpty()) return null
+
+        val compactReverse: MutableMap<String, List<String>> = if (singleCharReverseOnly) {
+            HashMap(mergedReverse.size * 4 / 3 + 4)
+        } else {
+            LinkedHashMap(mergedReverse.size)
+        }
+        for ((word, codes) in mergedReverse) {
+            if (codes.isNotEmpty()) {
+                compactReverse[word] = compactCodeList(codes)
+            }
+        }
+        mergedReverse.clear()
+
+        val built = ParsedRimeDictTable(
+            reverseLookupMap = if (compactReverse.isEmpty()) emptyMap() else Collections.unmodifiableMap(compactReverse),
+            stemByChar = if (mergedStems.isEmpty()) emptyMap() else Collections.unmodifiableMap(mergedStems),
             encoderRules = chosenRules.ifEmpty { RimeEncoderRule.DEFAULT_FOUR_CODE_RULES },
             excludeCodePrefixes = chosenExcludes,
             importTables = visited.toList(),
-            existingCodeCounts = mergedCounts
+            existingCodeCounts = if (mergedCounts.isNullOrEmpty()) emptyMap() else Collections.unmodifiableMap(mergedCounts)
         )
+        synchronized(metadataCacheLock) {
+            metadataCache[cacheKey] = CachedDictMetadata(
+                fileStats = recordedStats,
+                table = built
+            )
+        }
+        return built
     }
 }

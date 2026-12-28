@@ -4,6 +4,18 @@ All notable releases of **TypeFree** are documented here. For binary downloads a
 
 ---
 
+## v4.1.1
+
+- **153k Chinese Lexicon, Word-Level `.gram` Models, `librime` Bayesian Smoothing & Smart English / Passive Triggers (Shared Open-Source Core & All Platforms)**
+  - Upgraded bundled Chinese lexicon to `153,001` cleanroom weighted entries and decoupled 9-key T9 onto a dedicated `63,009`-entry `t9_ice` table (sharing `rime_ice` personal dictionary); bundled the `10.1 MiB` word-level `typefree-zh-hans-lt.gram` model with optional `31 MB` `typefree-zh-hans-plus.gram` download (retiring character-only `bgc-compact`); aligned T9 preedit 1:1 with consumed key count, defaulted Shuangpin schemas to raw double-pinyin codes with an optional expand toggle, and added C++ `librime` Bayesian UserDB prior smoothing & aged-entry pruning.
+  - Upgraded English lexicon to `29,200` frequency-ranked words with post-space bigram next-word prediction, 1-letter context narrowing, and 1-edit QWERTY neighbor/transposition/omission typo tolerance; added non-intrusive `@` email domain, `http(s)://`/`www.` URL, and custom prefix passive trigger completion across all schemas (zero Space/Enter/digit hijacking), while isolating shape-code schemas from ordinary n-gram next-word prediction.
+- **Android Foldable Dual-Slot Layouts, Physical QWERTY Toolbar, Zero-Permission Floating & One-Handed Mode**
+  - Added independent `< 600dp` narrow and `>= 600dp` wide layout & bottom-lift slots (with wide T9 `420dp` left/center/right docking and automatic temporary 26-key Pinyin routing when unfolding); added external Bluetooth/magnetic physical QWERTY keyboard detection with a `~44dp` single-row candidate toolbar, zero-permission native `SoftInputWindow` floating keyboard with per-orientation position memory, `LEFT / RIGHT / OFF` one-handed mode, and tap-to-move-caret inside Pinyin preedit.
+- **macOS & Windows Clipboard 2.0, Resident Memory Optimization, Word/WebView2 Focus & BLE Sleep/Sync Hardening (Official Full Edition)**
+  - Added Clipboard 2.0 BigBang word splitting and desktop floating pinned sticky cards across macOS and Windows; reduced macOS companion resident memory growth and cut idle 400ms pasteboard UDS polling traffic by 99.84%; fixed Microsoft Word `_WwG` + embedded WebView2 hybrid focus switching and floating zero-composition stability on Windows; fixed laptop sleep/wake BLE peripheral advertising recovery and added `16..32 KB` chunked backpressure flow control for large BLE full-sync transfers.
+
+---
+
 ## v4.1.0
 
 - **macOS & Windows Native Desktop v4.1.0 Joint Formal Release (Official Full Edition)**

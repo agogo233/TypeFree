@@ -242,7 +242,7 @@ class RimeDataManager(
     fun hasFullRimeIceDictionary(): Boolean {
         val marker = File(sharedDir, FULL_DICT_MARKER_FILENAME)
         val baseDict = File(sharedDir, BASE_DICT_RELATIVE_PATH)
-        return marker.exists() || (baseDict.exists() && baseDict.length() > 2_000_000L)
+        return marker.exists() || (baseDict.exists() && baseDict.length() > 12_000_000L)
     }
 
     fun hasExtRimeIceDictionary(): Boolean {

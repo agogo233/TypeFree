@@ -166,6 +166,9 @@ class TypeFreeKeyCoordinator(
     val isQuoteGuideActive: Boolean
         get() = quoteGuideMode.isActive
 
+    val isInSlashSnippetMode: Boolean
+        get() = isSlashSnippetMode
+
     var leadingUppercaseTempEnglishEnabled: Boolean = true
 
     fun setQuoteGuideEnabled(enabled: Boolean) {
@@ -927,14 +930,57 @@ class TypeFreeKeyCoordinator(
                     feedToAutoLearn = false
                 )
             }
-            val topCand = snapshotUi(nowMillis).candidates.firstOrNull()
+            val frame = if (activeSplit == null && rawBuffer.isNotEmpty()) {
+                val overrideCands = syntheticRimeCandidatesOverride
+                if (overrideCands != null) {
+                    RimeDecodeFrame(rawInput = rawBuffer, preedit = rawBuffer, candidates = overrideCands)
+                } else if (rimeClearedByCoordinator) {
+                    RimeDecodeFrame(rawInput = rawBuffer, preedit = rawBuffer)
+                } else {
+                    rimePort.currentFrame(24)
+                }
+            } else {
+                RimeDecodeFrame(rawInput = rawBuffer, preedit = rawBuffer)
+            }
+            val slots = buildCandidateSlots(frame, nowMillis)
+            val topSlot = slots.firstOrNull()
+            val confirmedPrefix = extractConfirmedPinyinPrefix(frame.preedit)
             val punct = mapPunctuation(ch, asciiPunct)
-            reset()
-            val outAction = if (topCand != null) {
-                CommitAction.Composite(listOf(topCand.action, CommitAction.PlainText(punct)))
+            val outAction = if (topSlot != null &&
+                !profile.lockNaturalOrder &&
+                topSlot.rimeIndex != null &&
+                !topSlot.isDirectCommand &&
+                !topSlot.isContextTrigger &&
+                activeSplit == null &&
+                !rimeClearedByCoordinator &&
+                syntheticRimeCandidatesOverride == null
+            ) {
+                val committed = if (topSlot.rimeIndex == 0) {
+                    rimePort.commitCurrentComposition() ?: (confirmedPrefix + topSlot.candidate.commitText)
+                } else {
+                    val (selCommit, _) = rimePort.selectCandidate(topSlot.rimeIndex)
+                    selCommit ?: rimePort.commitCurrentComposition() ?: (confirmedPrefix + topSlot.candidate.commitText)
+                }
+                CommitAction.Composite(
+                    listOf(
+                        CommitAction.PlainText(committed, fromRimeNative = true),
+                        CommitAction.PlainText(punct)
+                    )
+                )
+            } else if (topSlot != null) {
+                val topAct = if (confirmedPrefix.isNotEmpty() && topSlot.candidate.action is CommitAction.PlainText) {
+                    CommitAction.PlainText(
+                        confirmedPrefix + (topSlot.candidate.action as CommitAction.PlainText).text,
+                        fromRimeNative = false
+                    )
+                } else {
+                    topSlot.candidate.action
+                }
+                CommitAction.Composite(listOf(topAct, CommitAction.PlainText(punct)))
             } else {
                 CommitAction.PlainText(punct)
             }
+            reset()
             recordCommittedAction(
                 action = outAction,
                 fallbackText = punct,
@@ -1738,7 +1784,11 @@ class TypeFreeKeyCoordinator(
         return CoordinatorKeyOutcome.Consumed(snapshotUi())
     }
 
-    fun selectCandidate(index: Int, nowMillis: Long = SystemClockProvider.nowMs()): CoordinatorKeyOutcome {
+    fun selectCandidate(
+        index: Int,
+        nowMillis: Long = SystemClockProvider.nowMs(),
+        minFrameCandidates: Int = 24
+    ): CoordinatorKeyOutcome {
         if (overlayController.isActive) {
             return handleOverlayStep(
                 overlayController.onSelectCandidate(
@@ -1816,7 +1866,7 @@ class TypeFreeKeyCoordinator(
             } else if (rimeClearedByCoordinator) {
                 RimeDecodeFrame(rawInput = rawBuffer, preedit = rawBuffer)
             } else {
-                rimePort.currentFrame(maxOf(index + 16, 24))
+                rimePort.currentFrame(maxOf(index + 16, 24, minFrameCandidates))
             }
         } else {
             RimeDecodeFrame(rawInput = rawBuffer, preedit = rawBuffer)
@@ -1854,14 +1904,28 @@ class TypeFreeKeyCoordinator(
         // Native Rime or virtual/hoisted codetable candidate
         if (profile.lockNaturalOrder || slot.rimeIndex == null) {
             // Bypass `rimeSelectCandidate` learning path when natural order is locked or candidate is virtual!
+            val confirmedPrefix = extractConfirmedPinyinPrefix(frame.preedit)
+            val resolvedAction = if (confirmedPrefix.isNotEmpty() && picked.action is CommitAction.PlainText) {
+                CommitAction.PlainText(
+                    confirmedPrefix + picked.action.text,
+                    fromRimeNative = false
+                )
+            } else {
+                picked.action
+            }
+            val resolvedFallback = if (confirmedPrefix.isNotEmpty() && picked.action is CommitAction.PlainText) {
+                confirmedPrefix + picked.commitText
+            } else {
+                picked.commitText
+            }
             reset()
             recordCommittedAction(
-                action = picked.action,
-                fallbackText = picked.commitText,
+                action = resolvedAction,
+                fallbackText = resolvedFallback,
                 nowMillis = nowMillis
             )
             return CoordinatorKeyOutcome.Commit(
-                action = picked.action,
+                action = resolvedAction,
                 ui = snapshotUi(nowMillis),
                 feedToAutoLearn = profile.allowAutoLearn
             )
@@ -2263,18 +2327,40 @@ class TypeFreeKeyCoordinator(
         }
     }
 
+    fun extractConfirmedPinyinPrefix(preedit: String): String {
+        if (profile.archetype != SchemaArchetype.SENTENCE_PINYIN || preedit.isEmpty()) return ""
+        val sb = StringBuilder()
+        var i = 0
+        while (i < preedit.length) {
+            val cp = preedit.codePointAt(i)
+            val charCount = Character.charCount(cp)
+            if (cp <= 0x7F) {
+                if (!Character.isWhitespace(cp)) break
+            } else {
+                sb.append(preedit, i, i + charCount)
+            }
+            i += charCount
+        }
+        return sb.toString()
+    }
+
     private fun buildCandidateSlots(frame: RimeDecodeFrame, nowMillis: Long): List<CandidateSlot> {
         val split = activeSplit
         if (split != null) {
             return buildSplitCandidateSlots(split)
         }
+        val hasPartialPinyinPrefix = extractConfirmedPinyinPrefix(frame.preedit).isNotEmpty()
         val directSlots = activeDirectCandidates.map { CandidateSlot(it, rimeIndex = null, isDirectCommand = true) }
         val regularSlots = buildRegularCandidateSlots(frame, nowMillis)
-        val semanticSlots = buildSemanticSnippetCandidateSlots(
-            regularSlots = regularSlots,
-            directSlots = directSlots,
-            nowMillis = nowMillis
-        )
+        val semanticSlots = if (hasPartialPinyinPrefix) {
+            emptyList()
+        } else {
+            buildSemanticSnippetCandidateSlots(
+                regularSlots = regularSlots,
+                directSlots = directSlots,
+                nowMillis = nowMillis
+            )
+        }
         val injectedAfterTop1 = if (directSlots.isEmpty() && semanticSlots.isEmpty()) {
             emptyList()
         } else {
@@ -2446,6 +2532,11 @@ class TypeFreeKeyCoordinator(
                     rimeIndex = if (isSyntheticRimeFrame) null else origIdx
                 )
             )
+        }
+
+        val hasPartialPinyinPrefix = extractConfirmedPinyinPrefix(frame.preedit).isNotEmpty()
+        if (hasPartialPinyinPrefix) {
+            return slots
         }
 
         val extraSlots = ArrayList<CandidateSlot>()

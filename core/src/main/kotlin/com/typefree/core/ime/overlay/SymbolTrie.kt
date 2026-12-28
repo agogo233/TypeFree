@@ -5,6 +5,8 @@ import com.typefree.core.ime.coordinator.DirectCommandType
 import com.typefree.core.ime.coordinator.EditorActionSequence
 import com.typefree.core.ime.coordinator.EnhancedCandidate
 import com.typefree.core.ime.coordinator.SafeEditorAction
+import java.io.File
+import java.nio.charset.StandardCharsets
 
 data class OverlaySymbolEntry(
     val key: String,
@@ -22,7 +24,9 @@ class SymbolTrie(
     val doubleTapCommit: String = "；",
     val doubleTapAsciiCommit: String = ";",
     val showAllOnEnter: Boolean = true,
-    entries: List<OverlaySymbolEntry> = defaultXiaoheEntries()
+    entries: List<OverlaySymbolEntry> = defaultXiaoheEntries(),
+    val spaceCommit: String? = null,
+    val spaceAsciiCommit: String? = null
 ) {
     class Node {
         var entry: OverlaySymbolEntry? = null
@@ -49,6 +53,57 @@ class SymbolTrie(
 
     fun entriesList(): List<OverlaySymbolEntry> = orderedEntries
 
+    fun effectiveDoubleTapCommit(asciiPunct: Boolean = false): String =
+        if (asciiPunct) doubleTapAsciiCommit else doubleTapCommit
+
+    fun effectiveSpaceCommit(asciiPunct: Boolean = false): String {
+        val primary = spaceCommit?.takeIf { it.isNotEmpty() }
+        if (!asciiPunct) {
+            return primary ?: doubleTapCommit
+        }
+        val asciiPrimary = spaceAsciiCommit?.takeIf { it.isNotEmpty() }
+        if (asciiPrimary != null) return asciiPrimary
+        return if (primary != null) mapAsciiGuidePunct(primary) else doubleTapAsciiCommit
+    }
+
+    fun withEntries(newEntries: List<OverlaySymbolEntry>): SymbolTrie = SymbolTrie(
+        guideKey = guideKey,
+        doubleTapCommit = doubleTapCommit,
+        doubleTapAsciiCommit = doubleTapAsciiCommit,
+        showAllOnEnter = showAllOnEnter,
+        entries = newEntries,
+        spaceCommit = spaceCommit,
+        spaceAsciiCommit = spaceAsciiCommit
+    )
+
+    fun withGuideCommits(
+        spaceCommit: String?,
+        spaceAsciiCommit: String? = null,
+        doubleTapCommit: String = this.doubleTapCommit,
+        doubleTapAsciiCommit: String = this.doubleTapAsciiCommit
+    ): SymbolTrie = SymbolTrie(
+        guideKey = guideKey,
+        doubleTapCommit = doubleTapCommit,
+        doubleTapAsciiCommit = doubleTapAsciiCommit,
+        showAllOnEnter = showAllOnEnter,
+        entries = orderedEntries,
+        spaceCommit = spaceCommit?.takeIf { it.isNotEmpty() },
+        spaceAsciiCommit = spaceAsciiCommit?.takeIf { it.isNotEmpty() }
+    )
+
+    fun withoutSpaceCommitOverride(): SymbolTrie {
+        if (spaceCommit == null && spaceAsciiCommit == null) return this
+        return SymbolTrie(
+            guideKey = guideKey,
+            doubleTapCommit = "；".takeIf { guideKey == ';' } ?: doubleTapCommit,
+            doubleTapAsciiCommit = ";".takeIf { guideKey == ';' } ?: doubleTapAsciiCommit,
+            showAllOnEnter = showAllOnEnter,
+            entries = orderedEntries,
+            spaceCommit = null,
+            spaceAsciiCommit = null
+        )
+    }
+
     fun mergeExtractedEntries(extraEntries: List<OverlaySymbolEntry>): SymbolTrie {
         if (extraEntries.isEmpty()) return this
         val mergedMap = LinkedHashMap<String, OverlaySymbolEntry>(orderedEntries.size + extraEntries.size)
@@ -62,13 +117,7 @@ class SymbolTrie(
                 mergedMap[extra.key] = extra
             }
         }
-        return SymbolTrie(
-            guideKey = guideKey,
-            doubleTapCommit = doubleTapCommit,
-            doubleTapAsciiCommit = doubleTapAsciiCommit,
-            showAllOnEnter = showAllOnEnter,
-            entries = mergedMap.values.toList()
-        )
+        return withEntries(mergedMap.values.toList())
     }
 
     fun serializeQuickSymbolsYaml(): String {
@@ -91,6 +140,12 @@ class SymbolTrie(
         return buildString {
             appendLine("# TypeFree Overlay Quick Symbols")
             appendLine("guide_key: ${quoteYaml(guideKey.toString())}")
+            if (!spaceCommit.isNullOrEmpty()) {
+                appendLine("space_commit: ${quoteYaml(spaceCommit)}")
+            }
+            if (!spaceAsciiCommit.isNullOrEmpty()) {
+                appendLine("space_ascii_commit: ${quoteYaml(spaceAsciiCommit)}")
+            }
             appendLine("double_tap_commit: ${quoteYaml(doubleTapCommit)}")
             appendLine("double_tap_ascii_commit: ${quoteYaml(doubleTapAsciiCommit)}")
             appendLine("show_all_on_enter: $showAllOnEnter")
@@ -140,17 +195,40 @@ class SymbolTrie(
     ): List<EnhancedCandidate> {
         if (prefix.isEmpty()) {
             if (!showAllOnEnter) return emptyList()
-            val guideOut = if (asciiPunct) doubleTapAsciiCommit else doubleTapCommit
-            val guideCandidate = EnhancedCandidate(
-                displayText = guideOut,
-                commitText = guideOut,
-                codeHint = guideKey.toString(),
-                action = CommitAction.PlainText(guideOut)
-            )
+            val primaryOut = effectiveSpaceCommit(asciiPunct)
+            val secondaryOut = effectiveDoubleTapCommit(asciiPunct)
+            val guideCandidates = ArrayList<EnhancedCandidate>(2)
+            if (primaryOut != secondaryOut) {
+                guideCandidates.add(
+                    EnhancedCandidate(
+                        displayText = primaryOut,
+                        commitText = primaryOut,
+                        codeHint = "",
+                        action = CommitAction.PlainText(primaryOut)
+                    )
+                )
+                guideCandidates.add(
+                    EnhancedCandidate(
+                        displayText = secondaryOut,
+                        commitText = secondaryOut,
+                        codeHint = guideKey.toString(),
+                        action = CommitAction.PlainText(secondaryOut)
+                    )
+                )
+            } else {
+                guideCandidates.add(
+                    EnhancedCandidate(
+                        displayText = secondaryOut,
+                        commitText = secondaryOut,
+                        codeHint = guideKey.toString(),
+                        action = CommitAction.PlainText(secondaryOut)
+                    )
+                )
+            }
             val entries = orderedEntries
                 .filter { it.key.length == 1 }
                 .map { toCandidate(it, showKeyHint = true, lastCommittedPreview = lastCommittedPreview) }
-            return listOf(guideCandidate) + entries
+            return guideCandidates + entries
         }
         val node = findNode(prefix) ?: return emptyList()
         val out = ArrayList<EnhancedCandidate>(12)
@@ -219,6 +297,8 @@ class SymbolTrie(
          */
         fun parseQuickSymbolsYaml(yamlContent: String): SymbolTrie {
             var guideKey = ';'
+            var spaceCommit: String? = null
+            var spaceAsciiCommit: String? = null
             var doubleTap = "；"
             var doubleTapAscii = ";"
             var showAll = true
@@ -233,6 +313,12 @@ class SymbolTrie(
                     trimmed.startsWith("guide_key:") -> {
                         val v = unquoteYaml(trimmed.substringAfter("guide_key:"))
                         if (v.isNotEmpty()) guideKey = v[0]
+                    }
+                    trimmed.startsWith("space_commit:") -> {
+                        spaceCommit = unquoteYaml(trimmed.substringAfter("space_commit:")).takeIf { it.isNotEmpty() }
+                    }
+                    trimmed.startsWith("space_ascii_commit:") -> {
+                        spaceAsciiCommit = unquoteYaml(trimmed.substringAfter("space_ascii_commit:")).takeIf { it.isNotEmpty() }
                     }
                     trimmed.startsWith("double_tap_commit:") -> {
                         doubleTap = unquoteYaml(trimmed.substringAfter("double_tap_commit:"))
@@ -326,7 +412,129 @@ class SymbolTrie(
                 doubleTapCommit = doubleTap,
                 doubleTapAsciiCommit = doubleTapAscii,
                 showAllOnEnter = showAll,
-                entries = if (entries.isNotEmpty()) entries else defaultXiaoheEntries()
+                entries = if (entries.isNotEmpty()) entries else defaultXiaoheEntries(),
+                spaceCommit = spaceCommit,
+                spaceAsciiCommit = spaceAsciiCommit
+            )
+        }
+
+        fun mapAsciiGuidePunct(text: String): String = when (text) {
+            "：" -> ":"
+            "；" -> ";"
+            else -> text
+        }
+
+        /**
+         * Extracts single-guide-key entries (`word\t;\t[optionalWeight]`, e.g. Xiaohe `flypy_top.txt`
+         * `：\t;` & `；\t;`), preserving file order for equal weights and sorting higher explicit weights first.
+         */
+        fun extractSingleGuideCandidatesFromLines(
+            lines: Sequence<String>,
+            guideKey: Char = ';'
+        ): List<String> {
+            data class WeightedCandidate(val word: String, val weight: Double)
+            val guideStr = guideKey.toString()
+            val collected = ArrayList<WeightedCandidate>(4)
+            for (rawLine in lines) {
+                val line = rawLine.trimEnd('\r', '\n')
+                if (line.isBlank() || line.trimStart().startsWith("#")) continue
+                val tab1 = line.indexOf('\t')
+                if (tab1 <= 0) continue
+                val word = line.substring(0, tab1)
+                if (word.isEmpty()) continue
+                val rest = line.substring(tab1 + 1)
+                val tab2 = rest.indexOf('\t')
+                val code = (if (tab2 >= 0) rest.substring(0, tab2) else rest).trim()
+                if (code != guideStr) continue
+                val weight = if (tab2 >= 0) {
+                    rest.substring(tab2 + 1).substringBefore('\t').trim().toDoubleOrNull() ?: 0.0
+                } else {
+                    0.0
+                }
+                collected.add(WeightedCandidate(word = word, weight = weight))
+            }
+            if (collected.isEmpty()) return emptyList()
+            val ordered = collected.sortedByDescending { it.weight }
+            val dedup = ArrayList<String>(ordered.size)
+            val seen = HashSet<String>(ordered.size)
+            for (item in ordered) {
+                if (seen.add(item.word)) dedup.add(item.word)
+            }
+            return dedup
+        }
+
+        fun extractSingleGuideCandidatesFromTxt(txtFile: File, guideKey: Char = ';'): List<String> {
+            if (!txtFile.isFile) return emptyList()
+            return runCatching {
+                txtFile.bufferedReader(StandardCharsets.UTF_8).useLines { seq ->
+                    extractSingleGuideCandidatesFromLines(seq, guideKey)
+                }
+            }.getOrDefault(emptyList())
+        }
+
+        fun applySingleGuideCandidates(
+            baseTrie: SymbolTrie,
+            singleGuideCandidates: List<String>,
+            isXiaoheSchema: Boolean = false
+        ): SymbolTrie {
+            if (baseTrie.spaceCommit != null || baseTrie.guideKey != ';') return baseTrie
+            if (singleGuideCandidates.size >= 2) {
+                val first = singleGuideCandidates[0]
+                val second = singleGuideCandidates[1]
+                return baseTrie.withGuideCommits(
+                    spaceCommit = first,
+                    spaceAsciiCommit = mapAsciiGuidePunct(first),
+                    doubleTapCommit = second,
+                    doubleTapAsciiCommit = mapAsciiGuidePunct(second)
+                )
+            }
+            if (singleGuideCandidates.size == 1) {
+                val first = singleGuideCandidates[0]
+                val second = if (first == "：") "；" else baseTrie.doubleTapCommit
+                return baseTrie.withGuideCommits(
+                    spaceCommit = first,
+                    spaceAsciiCommit = mapAsciiGuidePunct(first),
+                    doubleTapCommit = second,
+                    doubleTapAsciiCommit = mapAsciiGuidePunct(second)
+                )
+            }
+            if (isXiaoheSchema) {
+                return baseTrie.withGuideCommits(
+                    spaceCommit = "：",
+                    spaceAsciiCommit = ":",
+                    doubleTapCommit = "；",
+                    doubleTapAsciiCommit = ";"
+                )
+            }
+            return baseTrie
+        }
+
+        /**
+         * Resolves schema-specific single-guide-key primary/secondary habits (e.g. Xiaohe Flypy
+         * `flypy_top.txt` `：\t;` + `；\t;`, where `; + Space -> ：` and `;; / secondary -> ；`)
+         * without affecting general schemas or overriding explicit `space_commit` in `quick_symbols.yaml`.
+         */
+        fun applySchemaGuideDefaults(
+            baseTrie: SymbolTrie,
+            schemaDir: File,
+            schemaId: String,
+            schemaDisplayName: String = "",
+            fallbackSingleGuideCandidates: List<String> = emptyList()
+        ): SymbolTrie {
+            if (baseTrie.spaceCommit != null || baseTrie.guideKey != ';') return baseTrie
+            val cleanId = schemaId.trim()
+            val topFile = if (cleanId.isNotEmpty()) File(schemaDir, "${cleanId}_top.txt") else null
+            val extracted = if (topFile != null && topFile.isFile) {
+                extractSingleGuideCandidatesFromTxt(topFile, baseTrie.guideKey)
+            } else {
+                emptyList()
+            }
+            val effectiveCandidates = if (extracted.isNotEmpty()) extracted else fallbackSingleGuideCandidates
+            val isXiaohe = cleanId.equals("flypy", ignoreCase = true) || schemaDisplayName.contains("小鹤音形")
+            return applySingleGuideCandidates(
+                baseTrie = baseTrie,
+                singleGuideCandidates = effectiveCandidates,
+                isXiaoheSchema = isXiaohe
             )
         }
 

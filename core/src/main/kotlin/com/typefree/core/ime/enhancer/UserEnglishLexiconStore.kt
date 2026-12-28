@@ -1,5 +1,6 @@
 package com.typefree.core.ime.enhancer
 
+import com.typefree.core.ime.predict.PredictionRecencyDecay
 import com.typefree.core.spi.SystemClockProvider
 import java.io.File
 import java.nio.charset.StandardCharsets
@@ -54,6 +55,21 @@ class UserEnglishLexiconStore @JvmOverloads constructor(
         val invalidLineCount: Int
     )
 
+    data class PersonalEnglishBigramHit(
+        val canonicalWord: String,
+        val lowerWord: String,
+        val count: Int,
+        val decayedScore: Double,
+        val probability: Float
+    )
+
+    private data class PersonalBigramEntry(
+        val nextLower: String,
+        var canonicalWord: String,
+        var count: Int,
+        var updatedAtMs: Long
+    )
+
     private data class StagingEntry(
         val lowerKey: String,
         val variantCounts: LinkedHashMap<String, Int> = LinkedHashMap(),
@@ -85,20 +101,46 @@ class UserEnglishLexiconStore @JvmOverloads constructor(
 
     private val userFile: File? = sharedDir?.let { File(it, USER_ENGLISH_FILENAME) }
     private val stagingFile: File? = sharedDir?.let { File(it, STAGING_ENGLISH_FILENAME) }
+    private val bigramFile: File? = sharedDir?.let { File(it, PERSONAL_BIGRAMS_FILENAME) }
+
+    @Volatile
+    var isIncognitoMode: Boolean = false
 
     private val promotedByLower = LinkedHashMap<String, LearnedEnglishWord>()
     private val stagingByLower = LinkedHashMap<String, StagingEntry>(128, 0.75f, true)
+    private val bigramsByPrevLower = LinkedHashMap<String, LinkedHashMap<String, PersonalBigramEntry>>(128, 0.75f, true)
     private val tombstones = LinkedHashSet<String>()
     private var trieRoot = DynamicPrefixNode()
+    private var lastStagingSig: String? = null
+    private var lastUserSig: String? = null
+    private var lastBigramSig: String? = null
+
+    private fun computeFileSig(f: File?): String {
+        if (f == null || !f.isFile) return "missing"
+        return "${f.lastModified()}:${f.length()}"
+    }
 
     init {
         reloadFromDisk()
     }
 
     @Synchronized
+    fun reloadIfModified(): Boolean {
+        val curStagingSig = computeFileSig(stagingFile)
+        val curUserSig = computeFileSig(userFile)
+        val curBigramSig = computeFileSig(bigramFile)
+        if (curStagingSig == lastStagingSig && curUserSig == lastUserSig && curBigramSig == lastBigramSig) {
+            return false
+        }
+        reloadFromDisk()
+        return true
+    }
+
+    @Synchronized
     fun reloadFromDisk() {
         promotedByLower.clear()
         stagingByLower.clear()
+        bigramsByPrevLower.clear()
         tombstones.clear()
 
         stagingFile?.takeIf { it.isFile }?.let { f ->
@@ -154,7 +196,44 @@ class UserEnglishLexiconStore @JvmOverloads constructor(
             }
         }
 
+        bigramFile?.takeIf { it.isFile }?.let { f ->
+            val lines = runCatching { f.readLines(StandardCharsets.UTF_8) }.getOrNull().orEmpty()
+            for (raw in lines) {
+                val trimmed = raw.trim()
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+                val parts = raw.split('\t')
+                if (parts.size < 3) continue
+                val prevLower = parts[0].trim().lowercase(Locale.ROOT)
+                val nextWord = parts[1].trim()
+                val nextLower = nextWord.lowercase(Locale.ROOT)
+                if (!isValidBigramPrevWord(prevLower) || !isValidBigramNextWord(nextWord)) continue
+                if (prevLower == nextLower || prevLower in tombstones || nextLower in tombstones) continue
+                val count = parts[2].trim().toIntOrNull()?.coerceAtLeast(1) ?: 1
+                val ts = parts.getOrNull(3)?.trim()?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                val bucket = bigramsByPrevLower.getOrPut(prevLower) { LinkedHashMap() }
+                val existing = bucket[nextLower]
+                if (existing == null) {
+                    bucket[nextLower] = PersonalBigramEntry(
+                        nextLower = nextLower,
+                        canonicalWord = resolveBigramCanonicalLocked(nextWord, nextLower),
+                        count = count,
+                        updatedAtMs = ts
+                    )
+                } else {
+                    existing.count = maxOf(existing.count, count)
+                    existing.updatedAtMs = maxOf(existing.updatedAtMs, ts)
+                    val resolved = resolveBigramCanonicalLocked(nextWord, nextLower)
+                    if (prefersNewCasing(existing.canonicalWord, resolved)) {
+                        existing.canonicalWord = resolved
+                    }
+                }
+            }
+        }
+
         rebuildTrieLocked()
+        lastStagingSig = computeFileSig(stagingFile)
+        lastUserSig = computeFileSig(userFile)
+        lastBigramSig = computeFileSig(bigramFile)
     }
 
     @Synchronized
@@ -379,8 +458,10 @@ class UserEnglishLexiconStore @JvmOverloads constructor(
     fun observeCommittedText(
         rawText: String,
         fromChineseRawEnter: Boolean = false,
-        nowMs: Long = SystemClockProvider.nowMs()
+        nowMs: Long = SystemClockProvider.nowMs(),
+        incognito: Boolean = isIncognitoMode
     ): List<String> {
+        if (incognito || isIncognitoMode) return emptyList()
         if (rawText.isBlank()) return emptyList()
         // Reject obvious URLs, emails, file paths, or command flags
         val trimmedAll = rawText.trim()
@@ -391,8 +472,10 @@ class UserEnglishLexiconStore @JvmOverloads constructor(
         val promotedNow = ArrayList<String>(1)
         var stagingDirty = false
         var userDirty = false
+        var bigramDirty = false
+        val tokens = extractCandidateTokens(trimmedAll)
 
-        for (token in extractCandidateTokens(trimmedAll)) {
+        for (token in tokens) {
             if (!isEligibleForLearning(token, fromChineseRawEnter)) continue
             val lower = token.lowercase(Locale.ROOT)
             if (lower in tombstones) continue
@@ -444,6 +527,14 @@ class UserEnglishLexiconStore @JvmOverloads constructor(
             }
         }
 
+        if (!fromChineseRawEnter && tokens.size >= 2) {
+            for (i in 0 until tokens.size - 1) {
+                if (recordEnglishBigramLocked(tokens[i], tokens[i + 1], nowMs)) {
+                    bigramDirty = true
+                }
+            }
+        }
+
         if (userDirty) {
             rebuildTrieLocked()
             persistUserFileLocked()
@@ -451,7 +542,134 @@ class UserEnglishLexiconStore @JvmOverloads constructor(
         if (stagingDirty) {
             persistStagingFileLocked()
         }
+        if (bigramDirty) {
+            persistBigramFileLocked()
+        }
         return promotedNow
+    }
+
+    /**
+     * Records a personal English word transition (`prevWord -> nextWord`) when not in `_incognito` mode.
+     */
+    @Synchronized
+    fun recordEnglishBigram(
+        prevWord: String,
+        nextWord: String,
+        incognito: Boolean = isIncognitoMode,
+        nowMs: Long = SystemClockProvider.nowMs()
+    ): Boolean {
+        if (incognito || isIncognitoMode) return false
+        val changed = recordEnglishBigramLocked(prevWord.trim(), nextWord.trim(), nowMs)
+        if (changed) {
+            persistBigramFileLocked()
+        }
+        return changed
+    }
+
+    @Synchronized
+    fun getPersonalBigramCount(prevWord: String, nextWord: String): Int {
+        val prevLower = prevWord.trim().lowercase(Locale.ROOT)
+        val nextLower = nextWord.trim().lowercase(Locale.ROOT)
+        return bigramsByPrevLower[prevLower]?.get(nextLower)?.count ?: 0
+    }
+
+    @Synchronized
+    fun queryNextWords(
+        prevWord: String,
+        prefixFilter: String = "",
+        limit: Int = 5,
+        nowMs: Long = SystemClockProvider.nowMs()
+    ): List<PersonalEnglishBigramHit> {
+        if (limit <= 0 || bigramsByPrevLower.isEmpty()) return emptyList()
+        val prevLower = prevWord.trim().lowercase(Locale.ROOT)
+        if (prevLower.isEmpty() || prevLower in tombstones) return emptyList()
+        val bucket = bigramsByPrevLower[prevLower] ?: return emptyList()
+        if (bucket.isEmpty()) return emptyList()
+
+        val filterLower = prefixFilter.trim().lowercase(Locale.ROOT)
+        var maxTs = 0L
+        for (entry in bucket.values) {
+            if (entry.updatedAtMs > maxTs) maxTs = entry.updatedAtMs
+        }
+        val refNow = PredictionRecencyDecay.resolveReferenceNowMs(nowMs, maxTs)
+        var totalDecayed = 0.0
+        val scored = ArrayList<Pair<PersonalBigramEntry, Double>>(bucket.size)
+        for (entry in bucket.values) {
+            if (entry.nextLower in tombstones) continue
+            val decayed = PredictionRecencyDecay.computeDecayedScore(entry.count, entry.updatedAtMs, refNow)
+            if (decayed < PredictionRecencyDecay.MIN_EFFECTIVE_DECAYED_SCORE) continue
+            totalDecayed += decayed
+            if (filterLower.isEmpty() || entry.nextLower.startsWith(filterLower)) {
+                scored.add(entry to decayed)
+            }
+        }
+        if (scored.isEmpty()) return emptyList()
+
+        scored.sortWith(
+            Comparator { a, b ->
+                val cmpDecayed = b.second.compareTo(a.second)
+                if (cmpDecayed != 0) return@Comparator cmpDecayed
+                val cmpCnt = b.first.count.compareTo(a.first.count)
+                if (cmpCnt != 0) return@Comparator cmpCnt
+                val cmpTs = b.first.updatedAtMs.compareTo(a.first.updatedAtMs)
+                if (cmpTs != 0) return@Comparator cmpTs
+                a.first.nextLower.compareTo(b.first.nextLower)
+            }
+        )
+
+        val denom = (totalDecayed + 2.2).coerceAtLeast(1.0)
+        val out = ArrayList<PersonalEnglishBigramHit>(minOf(limit, scored.size))
+        for ((entry, decayed) in scored) {
+            val canonical = promotedByLower[entry.nextLower]?.canonicalWord ?: entry.canonicalWord
+            val prob = (decayed / denom).toFloat().coerceIn(0.01f, 0.92f)
+            out.add(
+                PersonalEnglishBigramHit(
+                    canonicalWord = canonical,
+                    lowerWord = entry.nextLower,
+                    count = entry.count,
+                    decayedScore = decayed,
+                    probability = prob
+                )
+            )
+            if (out.size >= limit) break
+        }
+        return out
+    }
+
+    @Synchronized
+    fun queryPromotedMatches(
+        prefix: String,
+        limit: Int = 6,
+        minPrefixLen: Int = 2
+    ): List<LearnedEnglishWord> {
+        if (limit <= 0 || promotedByLower.isEmpty()) return emptyList()
+        val trimmed = prefix.trim()
+        if (trimmed.length < minPrefixLen || !trimmed.all { it in 'a'..'z' || it in 'A'..'Z' }) {
+            return emptyList()
+        }
+        val lowerPrefix = trimmed.lowercase(Locale.ROOT)
+        var node: DynamicPrefixNode? = trieRoot
+        for (ch in lowerPrefix) {
+            node = node?.children?.get(ch - 'a') ?: return emptyList()
+        }
+        val start = node ?: return emptyList()
+        val matches = ArrayList<LearnedEnglishWord>(16)
+        collectSubtree(start, matches)
+        if (matches.isEmpty()) return emptyList()
+
+        matches.sortWith(
+            Comparator { a, b ->
+                val aExact = a.lowerKey == lowerPrefix
+                val bExact = b.lowerKey == lowerPrefix
+                if (aExact != bExact) return@Comparator if (aExact) -1 else 1
+                val cmpCount = b.count.compareTo(a.count)
+                if (cmpCount != 0) return@Comparator cmpCount
+                val cmpLen = a.lowerKey.length.compareTo(b.lowerKey.length)
+                if (cmpLen != 0) return@Comparator cmpLen
+                a.lowerKey.compareTo(b.lowerKey)
+            }
+        )
+        return if (matches.size <= limit) matches else matches.subList(0, limit)
     }
 
     /**
@@ -535,6 +753,24 @@ class UserEnglishLexiconStore @JvmOverloads constructor(
         if (stagingByLower.remove(lower) != null) {
             removedAny = true
         }
+        var bigramRemoved = false
+        if (bigramsByPrevLower.remove(lower) != null) {
+            bigramRemoved = true
+        }
+        val predIter = bigramsByPrevLower.entries.iterator()
+        while (predIter.hasNext()) {
+            val bucket = predIter.next().value
+            if (bucket.remove(lower) != null) {
+                bigramRemoved = true
+                if (bucket.isEmpty()) {
+                    predIter.remove()
+                }
+            }
+        }
+        if (bigramRemoved) {
+            removedAny = true
+            persistBigramFileLocked()
+        }
         if (tombstones.add(lower)) {
             while (tombstones.size > MAX_TOMBSTONES) {
                 val oldest = tombstones.firstOrNull() ?: break
@@ -570,6 +806,75 @@ class UserEnglishLexiconStore @JvmOverloads constructor(
             return false
         }
         return true
+    }
+
+    private fun recordEnglishBigramLocked(
+        prevToken: String,
+        nextToken: String,
+        nowMs: Long
+    ): Boolean {
+        if (!isValidBigramPrevWord(prevToken) || !isValidBigramNextWord(nextToken)) return false
+        if (hasTripleRepeatedChar(prevToken) || hasTripleRepeatedChar(nextToken)) return false
+        val prevLower = prevToken.lowercase(Locale.ROOT)
+        val nextLower = nextToken.lowercase(Locale.ROOT)
+        if (prevLower == nextLower || prevLower in tombstones || nextLower in tombstones) return false
+
+        val canonicalNext = resolveBigramCanonicalLocked(nextToken, nextLower)
+        val bucket = bigramsByPrevLower.getOrPut(prevLower) { LinkedHashMap() }
+        val existing = bucket[nextLower]
+        if (existing != null) {
+            existing.count += 1
+            existing.updatedAtMs = nowMs
+            if (prefersNewCasing(existing.canonicalWord, canonicalNext)) {
+                existing.canonicalWord = canonicalNext
+            }
+        } else {
+            if (bucket.size >= MAX_SUCCESSORS_PER_PREDECESSOR) {
+                val weakestKey = bucket.values
+                    .minWithOrNull(compareBy<PersonalBigramEntry> { it.count }.thenBy { it.updatedAtMs })
+                    ?.nextLower
+                if (weakestKey != null) bucket.remove(weakestKey)
+            }
+            bucket[nextLower] = PersonalBigramEntry(
+                nextLower = nextLower,
+                canonicalWord = canonicalNext,
+                count = 1,
+                updatedAtMs = nowMs
+            )
+            while (bigramsByPrevLower.size > MAX_BIGRAM_PREDECESSORS) {
+                val eldest = bigramsByPrevLower.keys.firstOrNull() ?: break
+                bigramsByPrevLower.remove(eldest)
+            }
+        }
+        return true
+    }
+
+    private fun resolveBigramCanonicalLocked(nextToken: String, nextLower: String): String {
+        promotedByLower[nextLower]?.let { return it.canonicalWord }
+        if (nextLower == "i") return "I"
+        if (nextLower == "a") return "a"
+        // Preserve distinctive internal CamelCase / ALL-CAPS (`TypeFree`, `GitHub`, `iPhone`, `API`)
+        val hasInternalUpper = nextToken.drop(1).any { it in 'A'..'Z' }
+        if (hasInternalUpper) return nextToken
+        builtInTrie.resolveCanonicalWord(nextLower)?.let { return it }
+        return nextLower
+    }
+
+    private fun persistBigramFileLocked() {
+        val f = bigramFile ?: return
+        val content = buildString {
+            appendLine("# TypeFree local personal English bigrams (not synced)")
+            for ((prevLower, bucket) in bigramsByPrevLower) {
+                for (entry in bucket.values) {
+                    append(prevLower).append('\t')
+                        .append(entry.canonicalWord).append('\t')
+                        .append(entry.count.coerceAtLeast(1)).append('\t')
+                        .appendLine(entry.updatedAtMs)
+                }
+            }
+        }
+        atomicWriteText(f, content)
+        lastBigramSig = computeFileSig(f)
     }
 
     private fun evictStagingOverflowLocked() {
@@ -623,6 +928,7 @@ class UserEnglishLexiconStore @JvmOverloads constructor(
             }
         }
         atomicWriteText(f, content)
+        lastUserSig = computeFileSig(f)
     }
 
     private fun persistStagingFileLocked() {
@@ -641,6 +947,7 @@ class UserEnglishLexiconStore @JvmOverloads constructor(
             }
         }
         atomicWriteText(f, content)
+        lastStagingSig = computeFileSig(f)
     }
 
     private fun atomicWriteText(target: File, content: String) {
@@ -667,13 +974,27 @@ class UserEnglishLexiconStore @JvmOverloads constructor(
     companion object {
         const val USER_ENGLISH_FILENAME: String = "en_personal_user.txt"
         const val STAGING_ENGLISH_FILENAME: String = "en_personal.staging.tsv"
+        const val PERSONAL_BIGRAMS_FILENAME: String = "en_personal_bigrams.tsv"
         const val DEFAULT_MAX_STAGING_ENTRIES: Int = 500
         const val DEFAULT_LOWERCASE_PROMOTE_COUNT: Int = 3
         const val DEFAULT_CASED_PROMOTE_COUNT: Int = 2
+        private const val MAX_BIGRAM_PREDECESSORS: Int = 1_024
+        private const val MAX_SUCCESSORS_PER_PREDECESSOR: Int = 8
         private const val MAX_TOMBSTONES: Int = 256
         private const val TOMBSTONE_PREFIX: String = "#!tombstone\t"
         private const val MIN_WORD_LEN: Int = 3
         private const val MAX_WORD_LEN: Int = 24
+
+        private fun isValidBigramPrevWord(s: String): Boolean {
+            if (s.length !in 2..MAX_WORD_LEN) return false
+            return s.all { it in 'a'..'z' || it in 'A'..'Z' }
+        }
+
+        private fun isValidBigramNextWord(s: String): Boolean {
+            if (s == "I" || s == "a" || s == "A") return true
+            if (s.length !in 2..MAX_WORD_LEN) return false
+            return s.all { it in 'a'..'z' || it in 'A'..'Z' }
+        }
 
         private val DEFAULT_BUILTIN_TRIE: EnglishWordTrie by lazy { EnglishWordTrie.defaultBuiltIn() }
 

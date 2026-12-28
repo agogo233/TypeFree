@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v4.1.0-10B981?style=flat-square&logo=github" alt="Release v4.1.0" /></a>
+  <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v4.1.1-10B981?style=flat-square&logo=github" alt="Release v4.1.1" /></a>
   <a href="https://typefree.xuezhao.space/?lang=zh"><img src="https://img.shields.io/badge/Website-typefree.xuezhao.space-0EA5E9?style=flat-square" alt="Website" /></a>
   <img src="https://img.shields.io/badge/Platforms-Android_%7C_Windows_%7C_macOS-6366F1?style=flat-square" alt="Platforms" />
   <img src="https://img.shields.io/badge/Local_AI-sherpa--onnx_+_llama.cpp-F59E0B?style=flat-square" alt="Local AI" />
@@ -84,13 +84,13 @@ TypeFree 把这三件事做成了一个开箱即用的工具：
 - **🎨 跨端皮肤集市、机械轴音效与 2D 自由改键**
   集市提供 **25 套跨端皮肤**（含支持动态立绘与多轨音效的 `.tfpack` 富媒体主题）、5 款 `44.1kHz` 实时合成机械轴体音、手机 2D 自由坐标改键与离线二维码扫码分享；配套主题制作 CLI 与搜狗 `.scel` 词库转换 AI Skill 已在 [`dengxuezhao/typefree-bazaar`](https://github.com/dengxuezhao/typefree-bazaar) 开源。
 
-### 🆕 v4.1.0 最新升级亮点
+### 🆕 v4.1.1 最新升级亮点
 
-- **Windows & macOS 原生桌面正式版首发**：macOS 原生 `InputMethodKit` + SwiftUI 状态栏伴侣（Apple 官方公证装订）与 Windows 64/32 位双架构原生 TSF 输入法正式上线，`15ms` 防卡死保护，完整同步手机端 Rime 方案、个人词库、全局语音胶囊与快捷键体系。
-- **Google Play 正式版全功能开放 & 四端免密邮箱同步**：接入 Play 一次性买断内购；新增无密码 **「邮箱 + 6 位验证码」** 跨端席位通行证——绑定一次邮箱，即可在 Android、macOS、Windows（及后续 iOS）免输激活码直接登录恢复 Pro 席位或自助换绑旧设备。
-- **填 API Key 自动匹配模型 & `.tfpack` 富媒体皮肤直装**：填入并验证云端或本地网关 Key 后，自动探测可用模型并配好语音识别、润色与军师槽位；三端集市支持一键预览安装 `.tfpack` 富媒体主题（同步上架三端首发纪念皮肤《三曜同航》）；键盘与语音个人词库现已双向打通，帮写/改写/军师面板内支持直接打字微调。
+- **全端中英文词库与词级语法模型大升级**：内置升级 `15.3 万` 精选中文主词库、九键 `t9_ice` 独立高频词表、`10.1 MB` 词级语法模型 `typefree-zh-hans-lt.gram`（并上线 `31 MB` 进阶 `plus.gram` 按需下载）与 `librime` C++ 贝叶斯个人词频防老化平滑；同步升级 `29,200` 英文带词频主表、下一词 Bigram 联想、1-edit 邻键容错，以及 `@` 邮箱/网址/自定义词头无打扰智能触发补全。
+- **Android 折叠屏双槽位、外接物理键盘、零权限悬浮与单手模式**：支持 `600dp` 宽窄屏独立配列与紧凑垫高、外接蓝牙/磁吸物理 QWERTY 键盘 `~44dp` 单行候选条、零悬浮窗权限原生 IME 悬浮拖拽键盘、左右单手缩窄模式与点击拼音预编辑区移光标改字。
+- **macOS & Windows 剪贴板 2.0、长稳内存与蓝牙近场流控加固**：双桌面端上线剪贴板大爆炸分词与悬浮置顶贴纸窗、大幅降低主程序长驻内存与剪贴板空闲轮询开销，修复 Windows Word/WebView2 混合焦点稳定性，以及笔记本休眠唤醒蓝牙近场自愈与大体积词库同步流控。
 
-> 完整版本演进记录（`v2.5.0 – v4.1.0`）请见 👉 **[CHANGELOG.md](CHANGELOG.md)**。
+> 完整版本演进记录（`v2.5.0 – v4.1.1`）请见 👉 **[CHANGELOG.md](CHANGELOG.md)**。
 
 ---
 

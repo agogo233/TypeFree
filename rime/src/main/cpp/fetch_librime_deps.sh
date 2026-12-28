@@ -18,6 +18,9 @@
 #      `enable_user_dict` in `ScriptTranslator::Query`, allowing the user to
 #      toggle fixed vs dynamic candidate ordering at runtime via `RimeSetOption`
 #      without modifying or redeploying `*.schema.yaml`.
+#    - Patch 4 (patches/librime/src/rime/{dict/user_dictionary.{h,cc},gear/script_translator.cc}):
+#      Applies tracked TypeFree C++ overlays for dictionary-prior Bayesian userdb
+#      smoothing, aged userdb pruning + active index, and calibrated lattice merge.
 # ==============================================================================
 set -euo pipefail
 
@@ -152,5 +155,28 @@ replace_once(
     "  bool enable_user_dict =\n      user_dict_ && user_dict_->loaded() && !IsUserDictDisabledFor(input) &&\n      !(engine_ && engine_->context() && engine_->context()->get_option(\"fixed_candidate_order\"));"
 )
 PYEOF
+
+# 4. Apply tracked TypeFree librime C++ source overlays (idempotent byte-exact sync)
+OVERLAY_ROOT="$CPP_DIR/patches/librime"
+if [ -d "$OVERLAY_ROOT" ]; then
+    for required_rel in \
+        "src/rime/dict/user_dictionary.h" \
+        "src/rime/dict/user_dictionary.cc" \
+        "src/rime/gear/script_translator.cc"; do
+        if [ ! -f "$OVERLAY_ROOT/$required_rel" ]; then
+            echo "ERROR: missing tracked librime overlay: $OVERLAY_ROOT/$required_rel" >&2
+            exit 1
+        fi
+    done
+    while IFS= read -r src_file; do
+        rel_path="${src_file#"$OVERLAY_ROOT/"}"
+        dst_file="$CPP_DIR/librime/$rel_path"
+        mkdir -p "$(dirname "$dst_file")"
+        if [ ! -f "$dst_file" ] || ! cmp -s "$src_file" "$dst_file"; then
+            cp -f "$src_file" "$dst_file"
+            echo "[overlay] applied $rel_path"
+        fi
+    done < <(find "$OVERLAY_ROOT" -type f ! -name '.DS_Store' | sort)
+fi
 
 echo "All upstream librime + plugins + dependencies fetched and verified!"

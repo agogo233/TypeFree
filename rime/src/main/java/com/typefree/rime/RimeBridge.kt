@@ -111,36 +111,48 @@ class RimeBridge : RimeSessionClient {
         return runCatching { nativeInitialize(sharedDir, userDir) }.getOrDefault(false)
     }
 
-    @Synchronized
     override fun deploy(schemaId: String): Boolean {
-        tempActiveSchemaId = null
-        if (schemaId.isNotBlank()) {
-            primarySchemaId = schemaId
+        val sharedDirSnapshot: String
+        val ok = synchronized(this) {
+            tempActiveSchemaId = null
+            if (schemaId.isNotBlank()) {
+                primarySchemaId = schemaId
+            }
+            if (!nativeLibraryLoaded) return false
+            val deployed = runCatching { nativeDeploy(primarySchemaId) }.getOrDefault(false)
+            if (deployed) {
+                isDeployed = true
+            }
+            sharedDirSnapshot = currentSharedDir
+            deployed
         }
-        if (!nativeLibraryLoaded) return false
-        val ok = runCatching { nativeDeploy(primarySchemaId) }.getOrDefault(false)
-        if (ok) {
-            isDeployed = true
-            wordCount = countDictionaryEntries(File(currentSharedDir))
+        if (ok && sharedDirSnapshot.isNotEmpty()) {
+            wordCount = countDictionaryEntries(File(sharedDirSnapshot))
         }
         return ok
     }
 
-    @Synchronized
     override fun selectSchema(schemaId: String): Boolean {
         if (schemaId.isBlank()) return false
-        tempActiveSchemaId = null
-        if (!nativeLibraryLoaded) {
-            primarySchemaId = schemaId
-            return false
-        }
-        val ok = runCatching { nativeSelectSchema(schemaId) }.getOrDefault(false)
-        if (ok) {
-            primarySchemaId = schemaId
-            isDeployed = true
-            if (wordCount == 0 && currentSharedDir.isNotEmpty()) {
-                wordCount = countDictionaryEntries(File(currentSharedDir))
+        val sharedDirSnapshot: String
+        val shouldCount: Boolean
+        val ok = synchronized(this) {
+            tempActiveSchemaId = null
+            if (!nativeLibraryLoaded) {
+                primarySchemaId = schemaId
+                return false
             }
+            val selected = runCatching { nativeSelectSchema(schemaId) }.getOrDefault(false)
+            if (selected) {
+                primarySchemaId = schemaId
+                isDeployed = true
+            }
+            sharedDirSnapshot = currentSharedDir
+            shouldCount = selected && wordCount == 0 && sharedDirSnapshot.isNotEmpty()
+            selected
+        }
+        if (shouldCount) {
+            wordCount = countDictionaryEntries(File(sharedDirSnapshot))
         }
         return ok
     }
@@ -324,22 +336,24 @@ class RimeBridge : RimeSessionClient {
     }
 
     private data class DictFileStat(val length: Long, val lastModified: Long, val count: Int)
+    private val dictCountLock = Any()
     private val dictCountCache = HashMap<String, DictFileStat>()
 
-    private fun countDictionaryEntries(sharedDir: File): Int {
+    internal fun countDictionaryEntries(sharedDir: File): Int {
         if (!sharedDir.exists()) return 0
-        var count = 0
         val dictFiles = sharedDir.walkTopDown()
             .filter { it.isFile && it.name.endsWith(".dict.yaml") }
             .toList()
-        val activePaths = HashSet<String>(dictFiles.size * 2)
+        val cachedSnapshot = synchronized(dictCountLock) { HashMap(dictCountCache) }
+        val updatedEntries = HashMap<String, DictFileStat>(dictFiles.size * 2)
+        var count = 0
         for (file in dictFiles) {
             val pathKey = file.absolutePath
-            activePaths.add(pathKey)
             val len = file.length()
             val mtime = file.lastModified()
-            val cached = dictCountCache[pathKey]
+            val cached = cachedSnapshot[pathKey]
             if (cached != null && cached.length == len && cached.lastModified == mtime) {
+                updatedEntries[pathKey] = cached
                 count += cached.count
                 continue
             }
@@ -355,10 +369,14 @@ class RimeBridge : RimeSessionClient {
                     }
                 }
             }
-            dictCountCache[pathKey] = DictFileStat(len, mtime, fileCount)
+            val stat = DictFileStat(len, mtime, fileCount)
+            updatedEntries[pathKey] = stat
             count += fileCount
         }
-        dictCountCache.keys.retainAll(activePaths)
+        synchronized(dictCountLock) {
+            dictCountCache.clear()
+            dictCountCache.putAll(updatedEntries)
+        }
         return count
     }
 
