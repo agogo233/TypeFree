@@ -15,6 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v4.1.1-10B981?style=flat-square&logo=github" alt="Release v4.1.1" /></a>
+  <a href="https://play.google.com/store/apps/details?id=com.typefree.ime"><img src="https://img.shields.io/badge/Google_Play-Get_it_on_Play-34A853?style=flat-square&logo=google-play&logoColor=white" alt="Get it on Google Play" /></a>
   <a href="https://typefree.xuezhao.space/?lang=en"><img src="https://img.shields.io/badge/Website-typefree.xuezhao.space-0EA5E9?style=flat-square" alt="Website" /></a>
   <img src="https://img.shields.io/badge/Platforms-Android_%7C_Windows_%7C_macOS-6366F1?style=flat-square" alt="Platforms" />
   <img src="https://img.shields.io/badge/Local_AI-sherpa--onnx_+_llama.cpp-F59E0B?style=flat-square" alt="Local AI" />
@@ -23,6 +24,7 @@
 </p>
 
 <p align="center">
+  <a href="https://play.google.com/store/apps/details?id=com.typefree.ime"><b>▶ Google Play</b></a> ·
   <a href="https://typefree.xuezhao.space/?lang=en"><b>🏠 Website &amp; Desktop Downloads</b></a> ·
   <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><b>📦 GitHub Releases (APK)</b></a> ·
   <a href="docs/features-guide_EN.md"><b>📘 Mobile Guide</b></a> ·
@@ -31,7 +33,7 @@
   <a href="https://discord.gg/4GwE7Rk4uZ"><b>💬 Discord</b></a>
 </p>
 
-> 🚀 **TypeFree v4.1.0 — Android, Google Play, Windows &amp; macOS Official Launch**: Native **macOS** (Apple-notarized `.dmg`) and **Windows** (64/32-bit native TSF `Setup.exe`) desktop editions are now live alongside the **Google Play** production release. Everyday typing, offline AI voice dictation, and BYOK cloud AI stay **free forever across all platforms**; one-time Pro seats start at **`$19 / $35 / $49`** (zero subscriptions) → **[typefree.xuezhao.space/pro.html](https://typefree.xuezhao.space/pro.html?lang=en)**.
+> 🚀 **TypeFree v4.1.1 — Android (Google Play), Windows &amp; macOS Official Release**: Native **macOS** (Apple-notarized `.dmg`) and **Windows** (64/32-bit native TSF `Setup.exe`) desktop editions are live alongside **[Google Play](https://play.google.com/store/apps/details?id=com.typefree.ime)**. Everyday typing, offline AI voice dictation, and BYOK cloud AI stay **free forever across all platforms**; one-time Pro seats start at **`$19 / $35 / $49`** (zero subscriptions) → **[typefree.xuezhao.space/pro.html](https://typefree.xuezhao.space/pro.html?lang=en)**.
 
 ---
 
@@ -100,7 +102,7 @@ TypeFree brings them together without the trade-offs:
 
 | Platform | Where to Download | Requirements & Package Notes |
 | :--- | :--- | :--- |
-| **Android** | [GitHub Releases](https://github.com/dengxuezhao/TypeFree/releases/latest) · [Official Website](https://typefree.xuezhao.space/?lang=en) · Google Play | Android 8.0+; choose **Official Full Edition** (recommended: free core + 14-day Pro & synergy trial) or **Pure FOSS `foss-libre.apk`** (same signing key for lossless in-place switching) |
+| **Android** | [Google Play](https://play.google.com/store/apps/details?id=com.typefree.ime) · [Official Website](https://typefree.xuezhao.space/?lang=en) · [GitHub Releases](https://github.com/dengxuezhao/TypeFree/releases/latest) | Android 8.0+; install via **Google Play** (recommended) or download **Official Full APK** / **Pure FOSS `foss-libre.apk`** (same signing key for lossless in-place switching) |
 | **macOS** | [Download `.dmg` from Website](https://typefree.xuezhao.space/?lang=en) | Apple Silicon (M1–M4), macOS 14.0+; signed & Apple-Notarized with built-in 1-click installer/upgrader |
 | **Windows** | [Download `Setup.exe` from Website](https://typefree.xuezhao.space/?lang=en) | Windows 10 / 11 (64-bit `x64`); registers both 64-bit and 32-bit native TSF IMEs automatically (portable `.zip` also available) |
 

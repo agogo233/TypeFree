@@ -15,6 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v4.1.1-10B981?style=flat-square&logo=github" alt="Release v4.1.1" /></a>
+  <a href="https://play.google.com/store/apps/details?id=com.typefree.ime"><img src="https://img.shields.io/badge/Google_Play-TypeFree-34A853?style=flat-square&logo=google-play&logoColor=white" alt="Get it on Google Play" /></a>
   <a href="https://typefree.xuezhao.space/?lang=zh"><img src="https://img.shields.io/badge/Website-typefree.xuezhao.space-0EA5E9?style=flat-square" alt="Website" /></a>
   <img src="https://img.shields.io/badge/Platforms-Android_%7C_Windows_%7C_macOS-6366F1?style=flat-square" alt="Platforms" />
   <img src="https://img.shields.io/badge/Local_AI-sherpa--onnx_+_llama.cpp-F59E0B?style=flat-square" alt="Local AI" />
@@ -24,6 +25,7 @@
 
 <p align="center">
   <a href="https://typefree.xuezhao.space/?lang=zh"><b>🏠 官网与三端下载</b></a> ·
+  <a href="https://play.google.com/store/apps/details?id=com.typefree.ime"><b>▶ Google Play</b></a> ·
   <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><b>📦 GitHub Releases (APK)</b></a> ·
   <a href="docs/features-guide.md"><b>📘 手机使用手册</b></a> ·
   <a href="https://typefree.xuezhao.space/docs/desktop/"><b>🖥️ 电脑版指南</b></a> ·
@@ -31,7 +33,7 @@
   <b>QQ 群：<code>801143863</code></b>
 </p>
 
-> 🚀 **v4.1.0 三端正式版联合发布**：**Windows**（64/32 位双架构原生 TSF）与 **macOS**（Apple 官方公证版）桌面输入法现已在官网开放下载，**Android Google Play** 正式版同步上线。三端基础打字、离线语音净写与自带 API 永久免费；跨端 Pro 买断首发早鸟价 **`¥29 / ¥68 / ¥108`** 持续至 **2027 年 1 月 1 日 24:00**（1 月 2 日起恢复 `¥48 / ¥98 / ¥148`），详见 [typefree.xuezhao.space/pro.html](https://typefree.xuezhao.space/pro.html?lang=zh)。
+> 🚀 **v4.1.1 三端正式版已发布**：**Windows**（64/32 位双架构原生 TSF）与 **macOS**（Apple 官方公证版）桌面输入法现已在官网开放下载，**[Android Google Play](https://play.google.com/store/apps/details?id=com.typefree.ime)** 正式版已上架。三端基础打字、离线语音净写与自带 API 永久免费；跨端 Pro 买断首发早鸟价 **`¥29 / ¥68 / ¥108`** 持续至 **2027 年 1 月 1 日 24:00**（1 月 2 日起恢复 `¥48 / ¥98 / ¥148`），详见 [typefree.xuezhao.space/pro.html](https://typefree.xuezhao.space/pro.html?lang=zh)。
 
 ---
 
@@ -100,7 +102,7 @@ TypeFree 把这三件事做成了一个开箱即用的工具：
 
 | 平台 | 下载渠道 | 适用版本与说明 |
 | :--- | :--- | :--- |
-| **Android 手机 / 平板** | [GitHub Releases](https://github.com/dengxuezhao/TypeFree/releases/latest) · [官方网站直连](https://typefree.xuezhao.space/?lang=zh) · Google Play | Android 8.0+；提供 **官方完整版 APK**（推荐，含免费核心 + 14 天跨端 Pro 体验）与 **纯开源版 `foss-libre.apk`**（同签名可随时无损互刷） |
+| **Android 手机 / 平板** | [官方网站直连](https://typefree.xuezhao.space/?lang=zh) · [Google Play](https://play.google.com/store/apps/details?id=com.typefree.ime) · [GitHub Releases](https://github.com/dengxuezhao/TypeFree/releases/latest) | Android 8.0+；提供 **官方完整版 APK / Google Play 版**（推荐，含免费核心 + 14 天跨端 Pro 体验）与 **纯开源版 `foss-libre.apk`**（同签名可随时无损互刷） |
 | **macOS 电脑** | [官方网站下载 `.dmg`](https://typefree.xuezhao.space/?lang=zh) | Apple Silicon（M1–M4）、macOS 14.0+；已通过 Apple Developer ID 签名与官方公证，双击内置向导一键安装/升级 |
 | **Windows 电脑** | [官方网站下载 `Setup.exe`](https://typefree.xuezhao.space/?lang=zh) | Windows 10 / 11（64 位 `x64`）；一键自动注册 64/32 位系统 TSF 输入法（亦提供免安装便携 `.zip`） |
 
