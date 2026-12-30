@@ -158,9 +158,11 @@ class SchemaPackageImporter(
 
             // Sanitize schema YAML (comment out lua_translator@..., strip `;` for Xiaohe plain compile or non-coupled overlay, add ok_mode if missing, heal missing external reverse_lookup / symbols.yaml)
             val quickSymbolsFile = File(realRoot, "quick_symbols.yaml")
+            val perSchemaQuickSymbolsFile = File(realRoot, "$schemaId.quick_symbols.yaml")
             val extractedQuickEntries = ArrayList<OverlaySymbolEntry>()
+            val extractedSingleGuideCandidates = ArrayList<String>()
             if (mainDictFile != null && initialMeta.spellerAlphabet.contains(';')) {
-                stripSemicolonEntriesFromDict(mainDictFile, extractedQuickEntries)
+                stripSemicolonEntriesFromDict(mainDictFile, extractedQuickEntries, extractedSingleGuideCandidates)
             }
 
             val revDictName = initialMeta.reverseLookupDict
@@ -207,23 +209,52 @@ class SchemaPackageImporter(
                     }
                 }
                 // Official precompiled Xiaohe packages define `;q`/`;w` quick symbols inside `flypy_sys.txt`
-                if (isXiaohe && txtFile.isFile) {
-                    collectSemicolonEntriesFromCustomPhraseTxt(txtFile, extractedQuickEntries)
+                // and single-`;` primary/secondary punctuation (`：\t;`, `；\t;`) inside `flypy_top.txt`.
+                if (txtFile.isFile) {
+                    if (extractedSingleGuideCandidates.isEmpty()) {
+                        extractedSingleGuideCandidates.addAll(
+                            SymbolTrie.extractSingleGuideCandidatesFromTxt(txtFile, ';')
+                        )
+                    }
+                    if (isXiaohe) {
+                        collectSemicolonEntriesFromCustomPhraseTxt(txtFile, extractedQuickEntries)
+                    }
                 }
             }
 
             // Build or load quick_symbols.yaml (persisting any `;` entries extracted from `.dict.yaml`)
-            val baseTrie = if (quickSymbolsFile.exists()) {
-                SymbolTrie.parseQuickSymbolsYaml(quickSymbolsFile.readText(StandardCharsets.UTF_8))
+            val sourceQuickFile = when {
+                perSchemaQuickSymbolsFile.exists() -> perSchemaQuickSymbolsFile
+                quickSymbolsFile.exists() -> quickSymbolsFile
+                else -> null
+            }
+            val baseTrie = if (sourceQuickFile != null) {
+                SymbolTrie.parseQuickSymbolsYaml(sourceQuickFile.readText(StandardCharsets.UTF_8))
             } else {
                 SymbolTrie.defaultXiaohe()
             }
-            val quickTrie = if (extractedQuickEntries.isNotEmpty()) {
-                baseTrie.mergeExtractedEntries(extractedQuickEntries).also { merged ->
-                    quickSymbolsFile.writeText(merged.serializeQuickSymbolsYaml(), StandardCharsets.UTF_8)
-                }
+            val mergedTrie = if (extractedQuickEntries.isNotEmpty()) {
+                baseTrie.mergeExtractedEntries(extractedQuickEntries)
             } else {
                 baseTrie
+            }
+            val quickTrie = SymbolTrie.applySchemaGuideDefaults(
+                baseTrie = mergedTrie,
+                schemaDir = realRoot,
+                schemaId = schemaId,
+                schemaDisplayName = updatedMeta.displayName,
+                fallbackSingleGuideCandidates = extractedSingleGuideCandidates
+            )
+            if (quickTrie.spaceCommit != null) {
+                perSchemaQuickSymbolsFile.writeText(quickTrie.serializeQuickSymbolsYaml(), StandardCharsets.UTF_8)
+                if (extractedQuickEntries.isNotEmpty()) {
+                    quickSymbolsFile.writeText(
+                        mergedTrie.withoutSpaceCommitOverride().serializeQuickSymbolsYaml(),
+                        StandardCharsets.UTF_8
+                    )
+                }
+            } else if (extractedQuickEntries.isNotEmpty()) {
+                quickSymbolsFile.writeText(quickTrie.serializeQuickSymbolsYaml(), StandardCharsets.UTF_8)
             }
 
             val tomlFile = File(realRoot, "typefree.toml")
@@ -842,10 +873,12 @@ class SchemaPackageImporter(
 
     private fun stripSemicolonEntriesFromDict(
         dictFile: File,
-        extractedOut: MutableList<OverlaySymbolEntry>
+        extractedOut: MutableList<OverlaySymbolEntry>,
+        singleGuideCandidatesOut: MutableList<String> = ArrayList()
     ) {
         val lines = dictFile.readLines(StandardCharsets.UTF_8)
         val kept = ArrayList<String>(lines.size)
+        val rawSingleGuideLines = ArrayList<String>()
         var inBody = false
         for (line in lines) {
             if (!inBody) {
@@ -857,6 +890,10 @@ class SchemaPackageImporter(
             if (tab1 > 0) {
                 val word = line.substring(0, tab1)
                 val code = line.substring(tab1 + 1).substringBefore('\t').trim()
+                if (code == ";") {
+                    rawSingleGuideLines.add(line)
+                    continue
+                }
                 if (code.startsWith(";") && code.length in 2..3) {
                     val key = code.removePrefix(";")
                     extractedOut.add(
@@ -870,6 +907,11 @@ class SchemaPackageImporter(
                 }
             }
             kept.add(line)
+        }
+        if (rawSingleGuideLines.isNotEmpty()) {
+            singleGuideCandidatesOut.addAll(
+                SymbolTrie.extractSingleGuideCandidatesFromLines(rawSingleGuideLines.asSequence(), ';')
+            )
         }
         if (kept.size != lines.size) {
             dictFile.writeText(kept.joinToString("\n") + "\n", StandardCharsets.UTF_8)

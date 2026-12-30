@@ -62,7 +62,7 @@ class OverlaySymbolController(
         // Double tap guide key (e.g. `;;` or `;；`) when overlay buffer is empty -> output `；` / `;` and exit
         val isGuideDoubleTap = ch == trie.guideKey || (trie.guideKey == ';' && ch == '；')
         if (isGuideDoubleTap && buffer.isEmpty()) {
-            val out = if (asciiPunct) trie.doubleTapAsciiCommit else trie.doubleTapCommit
+            val out = trie.effectiveDoubleTapCommit(asciiPunct)
             reset()
             return OverlayStepResult.CommitAndExit(CommitAction.PlainText(out))
         }
@@ -115,11 +115,16 @@ class OverlaySymbolController(
     fun onSpace(lastCommittedPreview: String = "", asciiPunct: Boolean = false): OverlayStepResult {
         if (!isActive) return OverlayStepResult.CancelledAndExit
         val top = currentCandidates(lastCommittedPreview, asciiPunct = asciiPunct).firstOrNull()
-        reset()
-        return if (top != null) {
-            OverlayStepResult.CommitAndExit(top.action)
+        val fallbackSpaceAction = if (top == null && buffer.isEmpty() && trie.spaceCommit != null) {
+            CommitAction.PlainText(trie.effectiveSpaceCommit(asciiPunct))
         } else {
-            OverlayStepResult.CancelledAndExit
+            null
+        }
+        reset()
+        return when {
+            top != null -> OverlayStepResult.CommitAndExit(top.action)
+            fallbackSpaceAction != null -> OverlayStepResult.CommitAndExit(fallbackSpaceAction)
+            else -> OverlayStepResult.CancelledAndExit
         }
     }
 

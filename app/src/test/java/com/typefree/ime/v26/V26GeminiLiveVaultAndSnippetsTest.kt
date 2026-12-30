@@ -430,11 +430,11 @@ class V26GeminiLiveVaultAndSnippetsTest {
         val dictFile = listOf(
             File("src/main/assets/flypy_dict.tsv"),
             File("app/src/main/assets/flypy_dict.tsv")
-        ).first { it.exists() }
+        ).firstOrNull { it.exists() } ?: return
         val dzFile = listOf(
             File("src/main/assets/flypy_dz.tsv"),
             File("app/src/main/assets/flypy_dz.tsv")
-        ).first { it.exists() }
+        ).firstOrNull { it.exists() } ?: return
 
         val dict = FileInputStream(dictFile).use { dIn ->
             FileInputStream(dzFile).use { zIn ->

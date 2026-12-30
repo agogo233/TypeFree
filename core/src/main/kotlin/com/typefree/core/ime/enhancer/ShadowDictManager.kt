@@ -35,12 +35,46 @@ class ShadowDictManager @JvmOverloads constructor(
     private val shadowFile: File
         get() = File(schemaDir, "$schemaId.shadow.yaml")
 
+    private var cachedExists: Boolean? = null
+    private var cachedLastModified: Long = -1L
+    private var cachedLength: Long = -1L
+    private var cachedState: ShadowRuleState = ShadowRuleState()
+
+    @Synchronized
+    fun hasExternalModification(): Boolean {
+        val file = shadowFile
+        val exists = file.exists() && file.isFile
+        val mtime = if (exists) file.lastModified() else -1L
+        val len = if (exists) file.length() else -1L
+        return cachedExists == null ||
+            cachedExists != exists ||
+            cachedLastModified != mtime ||
+            cachedLength != len
+    }
+
     @Synchronized
     fun loadRules(): ShadowRuleState {
         val file = shadowFile
-        if (!file.exists() || !file.isFile) return ShadowRuleState()
+        val exists = file.exists() && file.isFile
+        if (!exists) {
+            cachedExists = false
+            cachedLastModified = -1L
+            cachedLength = -1L
+            cachedState = ShadowRuleState()
+            return cachedState
+        }
+        val mtime = file.lastModified()
+        val len = file.length()
+        if (cachedExists == true && cachedLastModified == mtime && cachedLength == len) {
+            return cachedState
+        }
         val lines = runCatching { file.readLines(StandardCharsets.UTF_8) }.getOrNull() ?: return ShadowRuleState()
-        return parseYaml(lines)
+        val parsed = parseYaml(lines)
+        cachedExists = true
+        cachedLastModified = mtime
+        cachedLength = len
+        cachedState = parsed
+        return parsed
     }
 
     @Synchronized
@@ -318,6 +352,12 @@ class ShadowDictManager @JvmOverloads constructor(
     private fun persistRules(state: ShadowRuleState) {
         val yaml = serializeYaml(state)
         writeAtomically(yaml)
+        val file = shadowFile
+        val exists = file.exists() && file.isFile
+        cachedExists = exists
+        cachedLastModified = if (exists) file.lastModified() else -1L
+        cachedLength = if (exists) file.length() else -1L
+        cachedState = state
     }
 
     private fun writeAtomically(content: String) {

@@ -10,6 +10,8 @@ schema:
   description: |
     雾凇拼音 (rime-ice)
     https://github.com/iDvel/rime-ice
+  dependencies:
+    - melt_eng
 
 switches:
   - name: ascii_mode
@@ -24,7 +26,6 @@ switches:
 
 engine:
   processors:
-    - predictor
     - ascii_composer
     - recognizer
     - key_binder
@@ -40,7 +41,6 @@ engine:
     - punct_segmentor
     - fallback_segmentor
   translators:
-    - predict_translator
     - punct_translator
     - script_translator
     - table_translator@melt_eng
@@ -54,10 +54,14 @@ traditionalize:
   opencc_config: s2t.json
   tips: none
 
-predictor:
-  db: predict.db
-  max_candidates: 8
-  max_iterations: 1
+grammar:
+  language: typefree-zh-hans-lt
+  collocation_max_length: 4
+  collocation_min_length: 3
+  collocation_penalty: -12
+  non_collocation_penalty: -12
+  weak_collocation_penalty: -24
+  rear_penalty: -18
 
 translator:
   dictionary: rime_ice
@@ -65,7 +69,11 @@ translator:
   enable_word_completion: true
   enable_completion: true
   enable_sentence: true
-  max_sentences: 1
+  max_sentences: 3
+  sentence_cutoff_threshold: 0.048
+  contextual_suggestions: true
+  max_homophones: 7
+  max_homographs: 7
   initial_quality: 1.2
   preedit_format:
     - xform/([jqxy])v/$1u/
@@ -86,7 +94,7 @@ cn_en:
   db_class: stabledb
   enable_completion: true
   enable_sentence: false
-  initial_quality: 0.6
+  initial_quality: 0.65
   comment_format:
     - xform/^.+$//
 

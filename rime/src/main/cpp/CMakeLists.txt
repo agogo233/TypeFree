@@ -56,6 +56,40 @@ if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/librime/CMakeLists.txt")
   endif()
 endif()
 
+# Always sync tracked TypeFree librime C++ overlays (patches/librime/** -> librime/**)
+# even when librime/ already exists on a reused build machine or CI cache.
+# Using CONFIGURE_DEPENDS + SHA-256 comparison triggers incremental recompilation
+# whenever any tracked patch changes while preserving mtimes when unchanged.
+set(_TF_LIBRIME_PATCH_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/patches/librime")
+if(EXISTS "${_TF_LIBRIME_PATCH_ROOT}")
+  file(GLOB_RECURSE _TF_LIBRIME_PATCH_FILES
+    CONFIGURE_DEPENDS
+    RELATIVE "${_TF_LIBRIME_PATCH_ROOT}"
+    "${_TF_LIBRIME_PATCH_ROOT}/*"
+  )
+  foreach(_tf_patch_rel IN LISTS _TF_LIBRIME_PATCH_FILES)
+    set(_tf_patch_src "${_TF_LIBRIME_PATCH_ROOT}/${_tf_patch_rel}")
+    set(_tf_patch_dst "${CMAKE_CURRENT_SOURCE_DIR}/librime/${_tf_patch_rel}")
+    if(IS_DIRECTORY "${_tf_patch_src}")
+      continue()
+    endif()
+    set(_tf_need_copy TRUE)
+    if(EXISTS "${_tf_patch_dst}")
+      file(SHA256 "${_tf_patch_src}" _tf_src_sha)
+      file(SHA256 "${_tf_patch_dst}" _tf_dst_sha)
+      if(_tf_src_sha STREQUAL _tf_dst_sha)
+        set(_tf_need_copy FALSE)
+      endif()
+    endif()
+    if(_tf_need_copy)
+      get_filename_component(_tf_dst_dir "${_tf_patch_dst}" DIRECTORY)
+      file(MAKE_DIRECTORY "${_tf_dst_dir}")
+      configure_file("${_tf_patch_src}" "${_tf_patch_dst}" COPYONLY)
+      message(STATUS "[typefree-overlay] synced patches/librime/${_tf_patch_rel} -> librime/${_tf_patch_rel}")
+    endif()
+  endforeach()
+endif()
+
 set(CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake" ${CMAKE_MODULE_PATH})
 
 # Static build for all third-party dependencies (glog, yaml-cpp, snappy, leveldb, marisa, opencc)

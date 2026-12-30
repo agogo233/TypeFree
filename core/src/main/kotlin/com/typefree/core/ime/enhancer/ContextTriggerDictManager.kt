@@ -819,13 +819,7 @@ class ContextTriggerDictManager(
                     entryMap[ov.key] = ov
                     overlayUpdated++
                 }
-                updatedTrie = SymbolTrie(
-                    guideKey = currentSymbolTrie.guideKey,
-                    doubleTapCommit = currentSymbolTrie.doubleTapCommit,
-                    doubleTapAsciiCommit = currentSymbolTrie.doubleTapAsciiCommit,
-                    showAllOnEnter = currentSymbolTrie.showAllOnEnter,
-                    entries = entryMap.values.toList()
-                )
+                updatedTrie = currentSymbolTrie.withEntries(entryMap.values.toList())
             }
 
             val parts = ArrayList<String>(5)

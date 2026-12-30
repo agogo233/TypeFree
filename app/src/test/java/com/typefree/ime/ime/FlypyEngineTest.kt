@@ -29,8 +29,10 @@ class FlypyEngineTest {
                 File("app/src/main/assets/flypy_dz.tsv")
             ).firstOrNull { it.exists() }
 
-            assertNotNull("Expected flypy_dict.tsv in assets", dictFile)
-            assertNotNull("Expected flypy_dz.tsv in assets", dzFile)
+            org.junit.Assume.assumeTrue(
+                "Skipping proprietary flypy_dict.tsv test in pure-OSS worktree",
+                dictFile != null && dzFile != null
+            )
 
             FileInputStream(dictFile!!).use { dictIn ->
                 FileInputStream(dzFile!!).use { dzIn ->

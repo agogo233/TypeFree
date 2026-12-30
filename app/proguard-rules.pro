@@ -19,6 +19,11 @@
     <fields>;
     *;
 }
+-keep class com.typefree.core.ime.trigger.** {
+    <init>(...);
+    <fields>;
+    *;
+}
 -keep class com.typefree.ime.localai.SlmDownloadSource {
     <init>(...);
     <fields>;

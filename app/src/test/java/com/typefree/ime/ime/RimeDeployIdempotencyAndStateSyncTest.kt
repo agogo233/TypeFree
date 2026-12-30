@@ -232,6 +232,7 @@ class RimeDeployIdempotencyAndStateSyncTest {
             val userDir = File(tempRoot, "user").apply { mkdirs() }
             File(sharedDir, "default.yaml").writeText("schema_list:\n  - schema: rime_ice\n")
             val cnDicts = File(sharedDir, "cn_dicts").apply { mkdirs() }
+            File(sharedDir, RimeDataManager.FULL_DICT_MARKER_FILENAME).writeText("test-full-rime-ice-sha256")
             File(cnDicts, "base.dict.yaml").writeBytes(ByteArray(2_100_000) { 'a'.code.toByte() })
             File(cnDicts, "ext.dict.yaml").writeBytes(ByteArray(600_000) { 'b'.code.toByte() })
             File(cnDicts, "tencent.dict.yaml").writeBytes(ByteArray(1_100_000) { 'c'.code.toByte() })

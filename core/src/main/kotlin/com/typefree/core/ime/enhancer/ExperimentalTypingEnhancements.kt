@@ -74,7 +74,8 @@ class DoubleTapPunctFlipTracker(
 data class Layered8105Result(
     val candidates: List<EnhancedCandidate>,
     val hiddenRareCount: Int,
-    val rareCharsRelaxed: Boolean
+    val rareCharsRelaxed: Boolean,
+    val originIndices: List<Int> = emptyList()
 )
 
 /**
@@ -101,19 +102,24 @@ object Common8105RareCharFilter {
             return Layered8105Result(
                 candidates = candidates,
                 hiddenRareCount = 0,
-                rareCharsRelaxed = relaxRareCharsForCurrentSession
+                rareCharsRelaxed = relaxRareCharsForCurrentSession,
+                originIndices = candidates.indices.toList()
             )
         }
 
         val commonLayer = ArrayList<EnhancedCandidate>(candidates.size)
+        val commonIndices = ArrayList<Int>(candidates.size)
         val rareSingleChars = ArrayList<EnhancedCandidate>()
+        val rareIndices = ArrayList<Int>()
 
-        for (cand in candidates) {
+        candidates.forEachIndexed { idx, cand ->
             val word = cand.commitText.ifEmpty { cand.displayText }
             if (isRareSingleCjkChar(word, common8105Chars)) {
                 rareSingleChars.add(cand)
+                rareIndices.add(idx)
             } else {
                 commonLayer.add(cand)
+                commonIndices.add(idx)
             }
         }
 
@@ -121,7 +127,8 @@ object Common8105RareCharFilter {
             return Layered8105Result(
                 candidates = commonLayer,
                 hiddenRareCount = 0,
-                rareCharsRelaxed = relaxRareCharsForCurrentSession
+                rareCharsRelaxed = relaxRareCharsForCurrentSession,
+                originIndices = commonIndices
             )
         }
 
@@ -131,14 +138,16 @@ object Common8105RareCharFilter {
             return Layered8105Result(
                 candidates = commonLayer + taggedRare,
                 hiddenRareCount = 0,
-                rareCharsRelaxed = true
+                rareCharsRelaxed = true,
+                originIndices = commonIndices + rareIndices
             )
         }
 
         return Layered8105Result(
             candidates = commonLayer,
             hiddenRareCount = rareSingleChars.size,
-            rareCharsRelaxed = false
+            rareCharsRelaxed = false,
+            originIndices = commonIndices
         )
     }
 
@@ -164,7 +173,8 @@ object Common8105RareCharFilter {
 data class TrailingAuxBoostResult(
     val baseCode: String,
     val auxCode: String,
-    val candidates: List<EnhancedCandidate>
+    val candidates: List<EnhancedCandidate>,
+    val originIndices: List<Int?> = emptyList()
 )
 
 /**
@@ -233,17 +243,21 @@ object ShuangpinTrailingAuxBooster {
         if (matched.isEmpty()) return null
 
         val merged = ArrayList<EnhancedCandidate>(matched.size + currentCandidates.size)
+        val mergedOriginIndices = ArrayList<Int?>(matched.size + currentCandidates.size)
         merged.addAll(matched)
-        for (orig in currentCandidates) {
+        repeat(matched.size) { mergedOriginIndices.add(null) }
+        currentCandidates.forEachIndexed { origIdx, orig ->
             val word = orig.commitText.ifEmpty { orig.displayText }
             if (seen.add(word)) {
                 merged.add(orig)
+                mergedOriginIndices.add(origIdx)
             }
         }
         return TrailingAuxBoostResult(
             baseCode = baseCode,
             auxCode = auxCode,
-            candidates = merged
+            candidates = merged,
+            originIndices = mergedOriginIndices
         )
     }
 

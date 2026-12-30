@@ -153,4 +153,29 @@ object ClipboardBigBangTokenizer {
         }
         return sb.toString()
     }
+
+    /**
+     * Applies contiguous range paint/erase selection from [anchorIndex] to [currentIndex]
+     * over [baseline], preserving tokens outside `[min(anchor, current)..max(anchor, current)]`.
+     */
+    fun applyDragRangeSelection(
+        baseline: Set<Int>,
+        anchorIndex: Int,
+        currentIndex: Int,
+        selectMode: Boolean,
+        visibleTokenIndices: Set<Int>? = null
+    ): Set<Int> {
+        val start = minOf(anchorIndex, currentIndex)
+        val end = maxOf(anchorIndex, currentIndex)
+        val updated = baseline.toMutableSet()
+        for (idx in start..end) {
+            if (visibleTokenIndices != null && idx !in visibleTokenIndices) continue
+            if (selectMode) {
+                updated.add(idx)
+            } else {
+                updated.remove(idx)
+            }
+        }
+        return updated
+    }
 }

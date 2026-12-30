@@ -307,12 +307,44 @@ class SubDictToggleManager(
         }
     }
 
+    private fun resolveEnabledExtFilesAndSignature(schemaId: String): Pair<String, List<File>> {
+        ensureLoadedFromDisk(schemaId)
+        val customSig = computeCustomSignature(resolveCustomFileForRead(schemaId))
+        val state = stateMap(schemaId)
+        val enabledFiles = ArrayList<File>()
+        val sigBuilder = StringBuilder(64)
+        sigBuilder.append(customSig)
+        val extDir = File(schemaRootDir, "ext")
+        if (extDir.isDirectory && state.isNotEmpty()) {
+            for ((dictKey, enabled) in state) {
+                if (!enabled || dictKey == "flypy_full" || !dictKey.startsWith("ext/")) continue
+                val stem = dictKey.removePrefix("ext/").removeSuffix(".dict.yaml").trim()
+                if (stem.isEmpty() || stem.contains('/') || stem.contains('\\') || stem.contains("..")) continue
+                val dictFile = File(extDir, "$stem.dict.yaml")
+                sigBuilder.append('|').append(stem).append(':')
+                if (dictFile.isFile) {
+                    sigBuilder.append(dictFile.lastModified()).append(':').append(dictFile.length())
+                    enabledFiles.add(dictFile)
+                } else {
+                    sigBuilder.append("missing")
+                }
+            }
+        }
+        return sigBuilder.toString() to enabledFiles
+    }
+
     fun loadEnabledExtReverseLookup(schemaId: String = "flypy"): Map<String, List<String>> {
+        val (signature, enabledFiles) = resolveEnabledExtFilesAndSignature(schemaId)
+        if (enabledFiles.isEmpty()) return emptyMap()
+        val cacheKey = "${schemaRootDir.absolutePath}|${userDir?.absolutePath.orEmpty()}|$schemaId"
+        synchronized(extDictCacheLock) {
+            val cached = extReverseCache[cacheKey]
+            if (cached != null && cached.first == signature) {
+                return cached.second
+            }
+        }
         val merged = LinkedHashMap<String, MutableList<String>>()
-        for (descriptor in listAvailableSubDicts(schemaId)) {
-            if (descriptor.isBuiltIn || !descriptor.enabled) continue
-            val dictFile = File(schemaRootDir, descriptor.relativePath)
-            if (!dictFile.isFile) continue
+        for (dictFile in enabledFiles) {
             val parsed = runCatching {
                 dictFile.bufferedReader(StandardCharsets.UTF_8).useLines { lines ->
                     DirectCommandEngine.loadReverseLookupFromDictLines(lines)
@@ -327,7 +359,15 @@ class SubDictToggleManager(
                 }
             }
         }
-        return merged
+        val immutable = LinkedHashMap<String, List<String>>(merged.size)
+        for ((k, v) in merged) {
+            immutable[k] = java.util.Collections.unmodifiableList(v)
+        }
+        val wrapped = java.util.Collections.unmodifiableMap(immutable)
+        synchronized(extDictCacheLock) {
+            extReverseCache[cacheKey] = signature to wrapped
+        }
+        return wrapped
     }
 
     /**
@@ -336,11 +376,17 @@ class SubDictToggleManager(
      * so `CodetableEnhancedInputEngine` blocks empty-code reverse-split and merges candidates cleanly.
      */
     fun loadEnabledExtCodeToWords(schemaId: String = "flypy"): Map<String, List<String>> {
+        val (signature, enabledFiles) = resolveEnabledExtFilesAndSignature(schemaId)
+        if (enabledFiles.isEmpty()) return emptyMap()
+        val cacheKey = "${schemaRootDir.absolutePath}|${userDir?.absolutePath.orEmpty()}|$schemaId"
+        synchronized(extDictCacheLock) {
+            val cached = extCodeToWordsCache[cacheKey]
+            if (cached != null && cached.first == signature) {
+                return cached.second
+            }
+        }
         val merged = LinkedHashMap<String, MutableList<String>>()
-        for (descriptor in listAvailableSubDicts(schemaId)) {
-            if (descriptor.isBuiltIn || !descriptor.enabled) continue
-            val dictFile = File(schemaRootDir, descriptor.relativePath)
-            if (!dictFile.isFile) continue
+        for (dictFile in enabledFiles) {
             runCatching {
                 dictFile.bufferedReader(StandardCharsets.UTF_8).useLines { lines ->
                     for ((word, code, _) in parseRimeDictBodyRows(lines)) {
@@ -354,7 +400,15 @@ class SubDictToggleManager(
                 }
             }
         }
-        return merged
+        val immutable = LinkedHashMap<String, List<String>>(merged.size)
+        for ((k, v) in merged) {
+            immutable[k] = java.util.Collections.unmodifiableList(v)
+        }
+        val wrapped = java.util.Collections.unmodifiableMap(immutable)
+        synchronized(extDictCacheLock) {
+            extCodeToWordsCache[cacheKey] = signature to wrapped
+        }
+        return wrapped
     }
 
     /**
@@ -1499,6 +1553,27 @@ class SubDictToggleManager(
             if (!tmp.renameTo(file)) {
                 file.writeText(content, StandardCharsets.UTF_8)
                 tmp.delete()
+            }
+        }
+
+        private const val MAX_EXT_DICT_CACHE_ENTRIES = 4
+        private val extDictCacheLock = Any()
+        private val extReverseCache = object : LinkedHashMap<String, Pair<String, Map<String, List<String>>>>(4, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<String, Pair<String, Map<String, List<String>>>>?
+            ): Boolean = size > MAX_EXT_DICT_CACHE_ENTRIES
+        }
+        private val extCodeToWordsCache = object : LinkedHashMap<String, Pair<String, Map<String, List<String>>>>(4, 0.75f, true) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<String, Pair<String, Map<String, List<String>>>>?
+            ): Boolean = size > MAX_EXT_DICT_CACHE_ENTRIES
+        }
+
+        @JvmStatic
+        fun clearExtDictCaches() {
+            synchronized(extDictCacheLock) {
+                extReverseCache.clear()
+                extCodeToWordsCache.clear()
             }
         }
     }

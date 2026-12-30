@@ -14,7 +14,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v4.1.0-10B981?style=flat-square&logo=github" alt="Release v4.1.0" /></a>
+  <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><img src="https://img.shields.io/badge/Release-v4.1.1-10B981?style=flat-square&logo=github" alt="Release v4.1.1" /></a>
+  <a href="https://play.google.com/store/apps/details?id=com.typefree.ime"><img src="https://img.shields.io/badge/Google_Play-Get_it_on_Play-34A853?style=flat-square&logo=google-play&logoColor=white" alt="Get it on Google Play" /></a>
   <a href="https://typefree.xuezhao.space/?lang=en"><img src="https://img.shields.io/badge/Website-typefree.xuezhao.space-0EA5E9?style=flat-square" alt="Website" /></a>
   <img src="https://img.shields.io/badge/Platforms-Android_%7C_Windows_%7C_macOS-6366F1?style=flat-square" alt="Platforms" />
   <img src="https://img.shields.io/badge/Local_AI-sherpa--onnx_+_llama.cpp-F59E0B?style=flat-square" alt="Local AI" />
@@ -23,6 +24,7 @@
 </p>
 
 <p align="center">
+  <a href="https://play.google.com/store/apps/details?id=com.typefree.ime"><b>▶ Google Play</b></a> ·
   <a href="https://typefree.xuezhao.space/?lang=en"><b>🏠 Website &amp; Desktop Downloads</b></a> ·
   <a href="https://github.com/dengxuezhao/TypeFree/releases/latest"><b>📦 GitHub Releases (APK)</b></a> ·
   <a href="docs/features-guide_EN.md"><b>📘 Mobile Guide</b></a> ·
@@ -31,7 +33,7 @@
   <a href="https://discord.gg/4GwE7Rk4uZ"><b>💬 Discord</b></a>
 </p>
 
-> 🚀 **TypeFree v4.1.0 — Android, Google Play, Windows &amp; macOS Official Launch**: Native **macOS** (Apple-notarized `.dmg`) and **Windows** (64/32-bit native TSF `Setup.exe`) desktop editions are now live alongside the **Google Play** production release. Everyday typing, offline AI voice dictation, and BYOK cloud AI stay **free forever across all platforms**; one-time Pro seats start at **`$19 / $35 / $49`** (zero subscriptions) → **[typefree.xuezhao.space/pro.html](https://typefree.xuezhao.space/pro.html?lang=en)**.
+> 🚀 **TypeFree v4.1.1 — Android (Google Play), Windows &amp; macOS Official Release**: Native **macOS** (Apple-notarized `.dmg`) and **Windows** (64/32-bit native TSF `Setup.exe`) desktop editions are live alongside **[Google Play](https://play.google.com/store/apps/details?id=com.typefree.ime)**. Everyday typing, offline AI voice dictation, and BYOK cloud AI stay **free forever across all platforms**; one-time Pro seats start at **`$19 / $35 / $49`** (zero subscriptions) → **[typefree.xuezhao.space/pro.html](https://typefree.xuezhao.space/pro.html?lang=en)**.
 
 ---
 
@@ -84,13 +86,13 @@ TypeFree brings them together without the trade-offs:
 - **🎨 Unified Themes, Synthesized Mechanical Switches & 2D Layouts**
   **25 official cross-platform Bazaar themes** (including animated `.tfpack` rich-media packs), 5 synthesized `44.1kHz` mechanical switches (`hifi_thocky`, `cherry_blue`, `topre_silent`, `retro_typewriter`, `water_drop`), arbitrary 2D mobile key layouts, and lossless offline QR sharing ([`typefree-bazaar`](https://github.com/dengxuezhao/typefree-bazaar)).
 
-### 🆕 What's New in v4.1.0
+### 🆕 What's New in v4.1.1
 
-- **Official macOS & Windows Native Desktop Launch**: Apple-notarized macOS `InputMethodKit` + SwiftUI menu-bar companion and 64/32-bit Windows C++17 TSF IME + Fluent 2 non-activating candidate bar (`15ms` fail-open keystroke safety), sharing Rime schemas, personal lexicons, global voice capsule, and customizable hotkeys.
-- **Google Play Production Release & Passwordless Email Seat Link**: Added native Play Billing one-time purchases plus optional **"Email + 6-Digit Verification Code"** seat linking — link your license once and restore or transfer Pro seats across Android, macOS, Windows (and upcoming iOS) without re-typing activation codes.
-- **Auto Model Detection & `.tfpack` Rich-Media Bazaar**: Saving and verifying an API key now automatically detects and assigns compatible STT, Polishing, and Reply Assist models. Added 1-click Bazaar installation for `.tfpack` rich-media themes (featuring the *Trilight* tri-platform launch theme), federated keyboard + voice personal lexicons, and direct typing inside AI panels.
+- **Major Chinese/English Lexicon, Word-Level Language Model & Passive Triggers**: Upgraded bundled Chinese lexicon (`153k` weighted entries + dedicated `63k` T9 `t9_ice` table), bundled `10.1 MiB` word-level `typefree-zh-hans-lt.gram` (with optional `31 MB` `plus.gram` download) and C++ `librime` Bayesian UserDB prior smoothing; added `29,200`-word frequency-ranked English dictionary, post-space bigram prediction, 1-edit QWERTY typo recovery, and non-intrusive `@` email / URL / custom prefix triggers.
+- **Android Foldables, Physical Keyboards, Zero-Permission Floating & One-Handed Mode**: Added `600dp` narrow/wide dual-slot layouts and independent bottom lift, a `~44dp` single-row candidate bar for Bluetooth/magnetic QWERTY keyboards, zero-permission native IME floating keyboard, `LEFT / RIGHT` one-handed mode, and tap-to-move-caret inside Pinyin preedit.
+- **Desktop Clipboard 2.0, Resident Memory & BLE Sleep/Sync Hardening**: Added BigBang word splitting and pinned floating desktop sticky cards on macOS & Windows, 99.8% idle pasteboard polling reduction, Windows Word `_WwG`/WebView2 hybrid focus fixes, and laptop sleep-wake BLE peripheral self-healing with backpressure flow control for large full-lexicon syncs.
 
-> Full release history (`v2.5.0 – v4.1.0`) → **[CHANGELOG.md](CHANGELOG.md)**.
+> Full release history (`v2.5.0 – v4.1.1`) → **[CHANGELOG.md](CHANGELOG.md)**.
 
 ---
 
@@ -100,7 +102,7 @@ TypeFree brings them together without the trade-offs:
 
 | Platform | Where to Download | Requirements & Package Notes |
 | :--- | :--- | :--- |
-| **Android** | [GitHub Releases](https://github.com/dengxuezhao/TypeFree/releases/latest) · [Official Website](https://typefree.xuezhao.space/?lang=en) · Google Play | Android 8.0+; choose **Official Full Edition** (recommended: free core + 14-day Pro & synergy trial) or **Pure FOSS `foss-libre.apk`** (same signing key for lossless in-place switching) |
+| **Android** | [Google Play](https://play.google.com/store/apps/details?id=com.typefree.ime) · [Official Website](https://typefree.xuezhao.space/?lang=en) · [GitHub Releases](https://github.com/dengxuezhao/TypeFree/releases/latest) | Android 8.0+; install via **Google Play** (recommended) or download **Official Full APK** / **Pure FOSS `foss-libre.apk`** (same signing key for lossless in-place switching) |
 | **macOS** | [Download `.dmg` from Website](https://typefree.xuezhao.space/?lang=en) | Apple Silicon (M1–M4), macOS 14.0+; signed & Apple-Notarized with built-in 1-click installer/upgrader |
 | **Windows** | [Download `Setup.exe` from Website](https://typefree.xuezhao.space/?lang=en) | Windows 10 / 11 (64-bit `x64`); registers both 64-bit and 32-bit native TSF IMEs automatically (portable `.zip` also available) |
 
