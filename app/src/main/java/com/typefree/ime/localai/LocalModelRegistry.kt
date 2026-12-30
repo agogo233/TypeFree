@@ -392,7 +392,7 @@ class LocalModelRegistry(
                 modelId = modelId,
                 status = LocalModelInstallStatus.VERIFYING,
                 downloadedBytes = 0L,
-                totalBytes = archiveEstimate,
+                totalBytes = descriptor.sizeBytes,
                 installedVersion = descriptor.minEngineVersion
             ),
             persist = false
@@ -933,7 +933,7 @@ class LocalModelRegistry(
                 modelId = modelId,
                 status = LocalModelInstallStatus.VERIFYING,
                 downloadedBytes = 0L,
-                totalBytes = descriptor.sizeBytes,
+                totalBytes = archiveEstimate,
                 installedVersion = descriptor.minEngineVersion
             ),
             persist = false
@@ -1296,7 +1296,7 @@ class LocalModelRegistry(
      */
     private fun requireGgufMagic(file: File, label: String) {
         if (!file.isFile || file.length() < 4L) {
-            throw ModelIntegrityException("导入的$label文件不是有效的 GGUF 模型（文件过小或为空）")
+            throw ModelIntegrityException("导入的${label}文件不是有效的 GGUF 模型（文件过小或为空）")
         }
         FileInputStream(file).use { fis ->
             val magic = ByteArray(4)
@@ -1307,7 +1307,7 @@ class LocalModelRegistry(
                 magic[2] != 'U'.code.toByte() ||
                 magic[3] != 'F'.code.toByte()
             ) {
-                throw ModelIntegrityException("导入的$label文件不是有效的 GGUF 模型（缺少 GGUF 文件头）")
+                throw ModelIntegrityException("导入的${label}文件不是有效的 GGUF 模型（缺少 GGUF 文件头）")
             }
         }
     }
