@@ -95,6 +95,7 @@ import com.typefree.ime.ui.search.settingSearchAnchor
 import com.typefree.ime.ui.theme.TypeFreeAmber
 import com.typefree.ime.ui.theme.TypeFreeEmerald
 import com.typefree.ime.ui.theme.TypeFreeRose
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.util.Locale
@@ -149,7 +150,8 @@ fun OfflineModelsScreen(
 
     var selectedAsrTierGroup by rememberSaveable { mutableStateOf(AsrTierGroup.COMPACT_FAST) }
     var activeOperatingModelId by remember { mutableStateOf<String?>(null) }
-    var pendingAsrImportModelId by remember { mutableStateOf<String?>(null) }
+    var activeImportJob by remember { mutableStateOf<Job?>(null) }
+    var pendingAsrImportModelId by rememberSaveable { mutableStateOf<String?>(null) }
     var firstReadyPrompt by remember { mutableStateOf<FirstModelReadyPrompt?>(null) }
     var importedSlmReadyPrompt by remember { mutableStateOf<ImportedSlmReadyPrompt?>(null) }
     var slmImportDialog by remember { mutableStateOf<LocalSlmImportDialogState?>(null) }
@@ -281,7 +283,7 @@ fun OfflineModelsScreen(
         val hadLora = dialogState.loraUri != null
         slmImportDialog = null
 
-        coroutineScope.launch {
+        val importJob = coroutineScope.launch {
             activeOperatingModelId = model.id
             val outcome = targetRegistry.importLocalSlmFiles(
                 modelId = model.id,
@@ -310,7 +312,9 @@ fun OfflineModelsScreen(
                             )
                     }
                 },
-                loraFileName = dialogState.loraName.takeIf { it.isNotBlank() }
+                loraFileName = dialogState.loraName.takeIf { it.isNotBlank() },
+                estimatedGgufBytes = resolveDocumentSize(context, ggufUri),
+                estimatedLoraBytes = dialogState.loraUri?.let { resolveDocumentSize(context, it) } ?: 0L
             )
             activeOperatingModelId = null
 
@@ -387,6 +391,11 @@ fun OfflineModelsScreen(
                 is ModelInstallOutcome.NeedsDeleteOldConfirmation -> Unit
             }
         }
+        activeImportJob = importJob
+        importJob.invokeOnCompletion { _ ->
+            activeOperatingModelId = null
+            activeImportJob = null
+        }
     }
 
     fun startImportLocalAsr(modelId: String, uri: Uri, archiveName: String) {
@@ -400,7 +409,7 @@ fun OfflineModelsScreen(
         }
         val model = OfflineModelCatalog.findById(modelId) ?: return
         val modeBeforeImport = repository.settings.value.offlineConfig.mode
-        coroutineScope.launch {
+        val importJob = coroutineScope.launch {
             activeOperatingModelId = model.id
             val outcome = targetRegistry.importLocalAsrArchive(
                 modelId = modelId,
@@ -415,7 +424,8 @@ fun OfflineModelsScreen(
                             )
                         )
                 },
-                archiveFileName = archiveName
+                archiveFileName = archiveName,
+                estimatedArchiveBytes = resolveDocumentSize(context, uri)
             )
             activeOperatingModelId = null
 
@@ -490,6 +500,11 @@ fun OfflineModelsScreen(
                 is ModelInstallOutcome.NeedsDeleteOldConfirmation -> Unit
             }
         }
+        activeImportJob = importJob
+        importJob.invokeOnCompletion { _ ->
+            activeOperatingModelId = null
+            activeImportJob = null
+        }
     }
 
     fun startImportSileroVad(uri: Uri, vadName: String) {
@@ -501,7 +516,7 @@ fun OfflineModelsScreen(
             ).show()
             return
         }
-        coroutineScope.launch {
+        val importJob = coroutineScope.launch {
             val outcome = targetRegistry.importSileroVad(
                 vadStreamProvider = {
                     context.contentResolver.openInputStream(uri)
@@ -557,6 +572,11 @@ fun OfflineModelsScreen(
                     ).show()
                 }
             }
+        }
+        activeImportJob = importJob
+        importJob.invokeOnCompletion { _ ->
+            activeOperatingModelId = null
+            activeImportJob = null
         }
     }
 
@@ -1492,7 +1512,7 @@ fun OfflineModelsScreen(
                                 pendingAsrImportModelId = model.id
                                 asrArchivePickerLauncher.launch(arrayOf("*/*"))
                             },
-                            onCancelDownload = null,
+                            onCancelDownload = activeImportJob?.let { job -> { job.cancel() } },
                             onImportLocalGguf = {
                                 pendingAsrImportModelId = model.id
                                 asrArchivePickerLauncher.launch(arrayOf("*/*"))
@@ -1685,7 +1705,7 @@ fun OfflineModelsScreen(
                                 onDownload = {
                                     slmImportDialog = LocalSlmImportDialogState(targetModel = model)
                                 },
-                                onCancelDownload = null,
+                                onCancelDownload = activeImportJob?.let { job -> { job.cancel() } },
                                 onImportLocalGguf = {
                                     slmImportDialog = LocalSlmImportDialogState(targetModel = model)
                                 },
@@ -2021,6 +2041,8 @@ private fun OfflineModelCompactRow(
             val progress = (record.downloadedBytes.toFloat() / total.toFloat()).coerceIn(0f, 1f)
             val dlNow = formatByteSize(record.downloadedBytes)
             val dlTotal = formatByteSize(record.totalBytes)
+            val isVerifying = status == LocalModelInstallStatus.VERIFYING
+            val isImporting = isVerifying && progress < 1f
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2033,11 +2055,17 @@ private fun OfflineModelCompactRow(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (status == LocalModelInstallStatus.VERIFYING) {
+                        text = if (isVerifying && !isImporting) {
                             tr(
                                 "正在校验文件并测试运行…",
                                 "Verifying files & testing on device…",
                                 "正在校驗檔案並測試執行…"
+                            )
+                        } else if (isVerifying) {
+                            tr(
+                                "正在导入文件… $dlNow / $dlTotal",
+                                "Importing file… $dlNow / $dlTotal",
+                                "正在匯入檔案… $dlNow / $dlTotal"
                             )
                         } else {
                             tr(
@@ -2055,7 +2083,7 @@ private fun OfflineModelCompactRow(
                             .padding(end = 8.dp)
                     )
                     Text(
-                        text = if (status == LocalModelInstallStatus.VERIFYING) {
+                        text = if (isVerifying && !isImporting) {
                             tr("校验中", "Verifying", "校驗中")
                         } else {
                             "${(progress * 100).toInt()}%"
@@ -2068,7 +2096,7 @@ private fun OfflineModelCompactRow(
                     )
                 }
                 LinearProgressIndicator(
-                    progress = { if (status == LocalModelInstallStatus.VERIFYING) 1f else progress },
+                    progress = { if (isVerifying && !isImporting) 1f else progress },
                     color = TypeFreeEmerald,
                     trackColor = TypeFreeEmerald.copy(alpha = 0.16f),
                     modifier = Modifier
@@ -2430,23 +2458,47 @@ private fun ModelCompactActionPill(
         }
 
         status == LocalModelInstallStatus.VERIFYING -> {
-            Surface(
-                shape = pillShape,
-                color = TypeFreeEmerald.copy(alpha = 0.12f),
-                modifier = Modifier.height(32.dp)
-            ) {
-                Box(
-                    modifier = Modifier.padding(horizontal = 11.dp),
-                    contentAlignment = Alignment.Center
+            if (onCancelDownload != null) {
+                Surface(
+                    onClick = onCancelDownload,
+                    shape = pillShape,
+                    color = TypeFreeRose.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, TypeFreeRose.copy(alpha = 0.35f)),
+                    modifier = Modifier.height(32.dp)
                 ) {
-                    Text(
-                        text = tr("校验中", "Verify", "校驗中"),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = TypeFreeEmerald,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    Box(
+                        modifier = Modifier.padding(horizontal = 11.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = tr("取消", "Cancel", "取消"),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = TypeFreeRose,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            } else {
+                Surface(
+                    shape = pillShape,
+                    color = TypeFreeEmerald.copy(alpha = 0.12f),
+                    modifier = Modifier.height(32.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 11.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = tr("校验中", "Verify", "校驗中"),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = TypeFreeEmerald,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
@@ -2741,6 +2793,29 @@ private fun resolveDocumentDisplayName(
         }
     }
     return uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: fallback
+}
+
+/**
+ * 查询 SAF 文档的字节大小；无法查询时返回 0L（调用方据此跳过磁盘预检查）。
+ */
+private fun resolveDocumentSize(context: Context, uri: Uri): Long {
+    return runCatching {
+        context.contentResolver.query(
+            uri,
+            arrayOf(OpenableColumns.SIZE),
+            null,
+            null,
+            null
+        )?.use { cursor ->
+            val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (idx >= 0 && cursor.moveToFirst()) {
+                val size = cursor.getLong(idx)
+                if (size > 0L) size else 0L
+            } else {
+                0L
+            }
+        } ?: 0L
+    }.getOrDefault(0L)
 }
 
 private fun formatByteSize(bytes: Long): String {

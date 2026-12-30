@@ -22,6 +22,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -298,6 +300,20 @@ class LocalModelRegistry(
     }
 
     /**
+     * 本地文件导入前的磁盘可用性检查（与 [checkDiskSpace] 相同的 reserve 语义，但按实际导入字节估算）。
+     * 返回 null 表示空间充足；否则返回 [ModelInstallOutcome.InsufficientDiskSpace]。
+     */
+    private fun ensureImportDiskSpace(modelId: String, requiredBytes: Long): ModelInstallOutcome? {
+        val availableBytes = availableBytesProvider().coerceAtLeast(0L)
+        if (availableBytes >= requiredBytes) return null
+        return ModelInstallOutcome.InsufficientDiskSpace(
+            modelId = modelId,
+            availableBytes = availableBytes,
+            requiredBytes = requiredBytes
+        )
+    }
+
+    /**
      * Safe model installation / same-slot swap state machine (Design Doc Section 2.3):
      * 1. Disk precheck (>= size + 500MB; or requires explicit confirmation if old A must be deleted first).
      * 2. Download into `.part` file with live progress emitted via [snapshot].
@@ -374,9 +390,9 @@ class LocalModelRegistry(
         updateRecord(
             LocalModelRecord(
                 modelId = modelId,
-                status = LocalModelInstallStatus.DOWNLOADING,
-                downloadedBytes = existingPartBytes,
-                totalBytes = maxOf(descriptor.sizeBytes, existingPartBytes),
+                status = LocalModelInstallStatus.VERIFYING,
+                downloadedBytes = 0L,
+                totalBytes = archiveEstimate,
                 installedVersion = descriptor.minEngineVersion
             ),
             persist = false
@@ -651,7 +667,9 @@ class LocalModelRegistry(
         ggufStreamProvider: () -> InputStream,
         ggufFileName: String,
         loraStreamProvider: (() -> InputStream)? = null,
-        loraFileName: String? = null
+        loraFileName: String? = null,
+        estimatedGgufBytes: Long = 0L,
+        estimatedLoraBytes: Long = 0L
     ): ModelInstallOutcome = opMutex.withLock {
         val descriptor = OfflineModelCatalog.findById(modelId)
         if (descriptor == null || descriptor.slot != LocalModelSlot.SLM) {
@@ -684,6 +702,11 @@ class LocalModelRegistry(
             )
         }
 
+        val estimatedBase = estimatedGgufBytes.takeIf { it > 0L } ?: descriptor.sizeBytes
+        val estimatedTotal = estimatedBase + estimatedLoraBytes
+        val requiredImportBytes = estimatedTotal + diskReserveBytes
+        ensureImportDiskSpace(modelId, requiredImportBytes)?.let { return@withLock it }
+
         val existingOldInSlot = findInstalledModelsInSlot(LocalModelSlot.SLM)
             .filter { it.modelId != modelId }
         val primaryOldModelId = existingOldInSlot.firstOrNull()?.modelId
@@ -708,6 +731,7 @@ class LocalModelRegistry(
         var ggufSha256 = ""
         var totalCopiedBytes = 0L
         val copyResult = withContext(Dispatchers.IO) {
+            val importCtx = currentCoroutineContext()
             runCatching {
                 if (stagingDir.exists()) stagingDir.deleteRecursively()
                 if (!stagingDir.mkdirs() && !stagingDir.isDirectory) {
@@ -715,21 +739,35 @@ class LocalModelRegistry(
                 }
 
                 val modelOut = File(stagingDir, SLM_MODEL_GGUF_NAME)
-                val (modelBytes, modelSha) = copyStreamAndSha256(ggufStreamProvider(), modelOut)
+                val (modelBytes, modelSha) = copyStreamAndSha256(
+                    ggufStreamProvider(),
+                    modelOut,
+                    onProgress = { copied -> updateImportProgress(modelId, copied, estimatedTotal) },
+                    isCancelled = { !importCtx.isActive }
+                )
                 if (modelBytes <= 0L) {
                     throw ModelIntegrityException("导入的主模型 .gguf 文件为空")
                 }
+                requireGgufMagic(modelOut, "主模型")
                 ggufSha256 = modelSha
                 totalCopiedBytes = modelBytes
 
                 if (loraStreamProvider != null) {
                     val loraOut = File(stagingDir, SLM_LORA_GGUF_NAME)
-                    val (loraBytes, _) = copyStreamAndSha256(loraStreamProvider(), loraOut)
+                    val (loraBytes, _) = copyStreamAndSha256(
+                        loraStreamProvider(),
+                        loraOut,
+                        onProgress = { copied -> updateImportProgress(modelId, modelBytes + copied, estimatedTotal) },
+                        isCancelled = { !importCtx.isActive }
+                    )
                     if (loraBytes <= 0L) {
                         throw ModelIntegrityException("导入的 LoRA .gguf 文件为空")
                     }
+                    requireGgufMagic(loraOut, "LoRA")
                     totalCopiedBytes += loraBytes
                 }
+                // 拷贝完成：校正 total 为实际字节，使 UI 进入“校验并测试运行”阶段
+                updateImportProgress(modelId, totalCopiedBytes, totalCopiedBytes)
 
                 if (backupDir.exists()) backupDir.deleteRecursively()
                 if (targetDir.exists()) {
@@ -741,25 +779,17 @@ class LocalModelRegistry(
                     if (backupDir.exists()) backupDir.renameTo(targetDir)
                     throw IOException("无法原子提交导入的模型目录到 ${targetDir.absolutePath}")
                 }
-            }
+            }.rethrowIfCancelled(onCancel = {
+                runCatching { stagingDir.deleteRecursively() }
+                restoreImportFailure(modelId, previousSameRecord, targetDir, "导入已取消")
+            })
         }
 
         if (copyResult.isFailure) {
             val err = copyResult.exceptionOrNull()
             runCatching { stagingDir.deleteRecursively() }
             val reason = err?.message ?: "本地 GGUF 导入失败"
-            if (previousSameRecord != null && previousSameRecord.status == LocalModelInstallStatus.INSTALLED && targetDir.isDirectory) {
-                updateRecord(previousSameRecord, persist = true)
-            } else {
-                updateRecord(
-                    LocalModelRecord(
-                        modelId = modelId,
-                        status = LocalModelInstallStatus.CORRUPTED,
-                        errorReason = reason
-                    ),
-                    persist = true
-                )
-            }
+            restoreImportFailure(modelId, previousSameRecord, targetDir, reason)
             return@withLock if (err is ModelIntegrityException || err is SecurityException) {
                 ModelInstallOutcome.VerificationFailed(modelId = modelId, reason = reason)
             } else {
@@ -770,7 +800,14 @@ class LocalModelRegistry(
         // Unload active SLM before probing imported model to avoid 2x RAM spike
         runtimeBridge.unloadSlot(LocalModelSlot.SLM)
 
-        val probeRes = runtimeBridge.probeModel(LocalModelSlot.SLM, modelId, targetDir.absolutePath)
+        val probeRes = runCatching {
+            runtimeBridge.probeModel(LocalModelSlot.SLM, modelId, targetDir.absolutePath)
+        }.rethrowIfCancelled(onCancel = {
+            // 探活阶段取消：新模型已提交、旧模型在 backup，回滚到提交前状态
+            runCatching { targetDir.deleteRecursively() }
+            runCatching { if (backupDir.exists()) backupDir.renameTo(targetDir) }
+            restoreImportFailure(modelId, previousSameRecord, targetDir, "导入已取消")
+        }).getOrThrow()
         if (probeRes.isFailure) {
             val restoredBackup = withContext(Dispatchers.IO) {
                 runCatching { targetDir.deleteRecursively() }
@@ -851,13 +888,14 @@ class LocalModelRegistry(
 
     /**
      * 通过 SAF 导入用户选择的 `.tar.bz2` 语音模型归档（如 sherpa-onnx SenseVoiceSmall）。
-     * 流程：复制归档并校验 SHA-256 → 安全解压到暂存目录 → 原子提交到目标目录 →
-     * 在 `:local_ai` 真实引擎探活 → 失败回滚到导入前状态。
+     * 流程：复制归档（若目录描述符配置了 `expectedSha256` 则校验 SHA-256）→ 安全解压到暂存目录 →
+     * 原子提交到目标目录 → 在 `:local_ai` 真实引擎探活 → 失败回滚到导入前状态。
      */
     suspend fun importLocalAsrArchive(
         modelId: String,
         archiveStreamProvider: () -> InputStream,
-        archiveFileName: String
+        archiveFileName: String,
+        estimatedArchiveBytes: Long = 0L
     ): ModelInstallOutcome = opMutex.withLock {
         val descriptor = OfflineModelCatalog.findById(modelId)
         if (descriptor == null || descriptor.slot != LocalModelSlot.ASR) {
@@ -874,6 +912,10 @@ class LocalModelRegistry(
                 reason = "仅支持导入 .tar.bz2 格式的语音模型压缩包（当前选择：$cleanName）"
             )
         }
+
+        val archiveEstimate = estimatedArchiveBytes.takeIf { it > 0L } ?: descriptor.sizeBytes
+        val requiredImportBytes = archiveEstimate + descriptor.sizeBytes + diskReserveBytes
+        ensureImportDiskSpace(modelId, requiredImportBytes)?.let { return@withLock it }
 
         val existingOldInSlot = findInstalledModelsInSlot(LocalModelSlot.ASR)
             .filter { it.modelId != modelId }
@@ -900,17 +942,25 @@ class LocalModelRegistry(
         var archiveSha256 = ""
         var archiveBytes = 0L
         val stageResult = withContext(Dispatchers.IO) {
+            val importCtx = currentCoroutineContext()
             runCatching {
                 if (stagingDir.exists()) stagingDir.deleteRecursively()
                 if (!stagingDir.mkdirs() && !stagingDir.isDirectory) {
                     throw IOException("无法创建模型导入暂存目录: ${stagingDir.absolutePath}")
                 }
-                val (bytes, sha) = copyStreamAndSha256(archiveStreamProvider(), tmpArchive)
+                val (bytes, sha) = copyStreamAndSha256(
+                    archiveStreamProvider(),
+                    tmpArchive,
+                    onProgress = { copied -> updateImportProgress(modelId, copied, archiveEstimate) },
+                    isCancelled = { !importCtx.isActive }
+                )
                 if (bytes <= 0L) {
                     throw ModelIntegrityException("导入的语音模型压缩包为空")
                 }
                 archiveBytes = bytes
                 archiveSha256 = sha
+                // 拷贝完成：校正 total 为实际归档字节，使 UI 进入“校验并测试运行”阶段
+                updateImportProgress(modelId, archiveBytes, archiveBytes)
 
                 val expectedSha = descriptor.expectedSha256.trim()
                 if (expectedSha.isNotEmpty() && !sha.equals(expectedSha, ignoreCase = true)) {
@@ -921,12 +971,17 @@ class LocalModelRegistry(
 
                 LocalArchiveExtractor.extractTarBz2Safely(
                     archiveFile = tmpArchive,
-                    targetDir = stagingDir
+                    targetDir = stagingDir,
+                    isCancelled = { !importCtx.isActive }
                 )
                 if (stagingDir.listFiles().orEmpty().isEmpty()) {
                     throw IOException("压缩包解压后未包含任何模型文件: $modelId")
                 }
-            }
+            }.rethrowIfCancelled(onCancel = {
+                runCatching { tmpArchive.deleteRecursively() }
+                runCatching { stagingDir.deleteRecursively() }
+                restoreImportFailure(modelId, previousSameRecord, targetDir, "导入已取消")
+            })
         }
 
         runCatching { tmpArchive.deleteRecursively() }
@@ -935,18 +990,7 @@ class LocalModelRegistry(
             val err = stageResult.exceptionOrNull()
             runCatching { stagingDir.deleteRecursively() }
             val reason = err?.message ?: "本地语音模型导入失败"
-            if (previousSameRecord != null && previousSameRecord.status == LocalModelInstallStatus.INSTALLED && targetDir.isDirectory) {
-                updateRecord(previousSameRecord, persist = true)
-            } else {
-                updateRecord(
-                    LocalModelRecord(
-                        modelId = modelId,
-                        status = LocalModelInstallStatus.CORRUPTED,
-                        errorReason = reason
-                    ),
-                    persist = true
-                )
-            }
+            restoreImportFailure(modelId, previousSameRecord, targetDir, reason)
             return@withLock if (err is ModelIntegrityException || err is SecurityException) {
                 ModelInstallOutcome.VerificationFailed(modelId = modelId, reason = reason)
             } else {
@@ -990,19 +1034,45 @@ class LocalModelRegistry(
         val stagingFile = File(vadDir, ".$SILERO_VAD_IMPORT_NAME.staging")
 
         val copyResult = withContext(Dispatchers.IO) {
+            val importCtx = currentCoroutineContext()
             runCatching {
-                val (bytes, sha) = copyStreamAndSha256(vadStreamProvider(), stagingFile)
+                val (bytes, sha) = copyStreamAndSha256(
+                    vadStreamProvider(),
+                    stagingFile,
+                    isCancelled = { !importCtx.isActive }
+                )
                 if (bytes <= 0L) {
                     throw ModelIntegrityException("导入的 VAD 模型文件为空")
                 }
-                if (targetFile.exists() && !targetFile.delete()) {
-                    throw IOException("无法替换已有的 VAD 模型文件: ${targetFile.absolutePath}")
+                // 优先直接 rename 覆盖目标（POSIX 语义原子替换）；个别文件系统不支持时先备份旧文件再提交，失败回滚
+                val committed = if (targetFile.exists()) {
+                    if (stagingFile.renameTo(targetFile)) {
+                        true
+                    } else {
+                        val bakFile = File(vadDir, ".$SILERO_VAD_IMPORT_NAME.bak")
+                        runCatching { bakFile.delete() }
+                        if (targetFile.renameTo(bakFile)) {
+                            if (stagingFile.renameTo(targetFile)) {
+                                runCatching { bakFile.delete() }
+                                true
+                            } else {
+                                runCatching { bakFile.renameTo(targetFile) }
+                                false
+                            }
+                        } else {
+                            false
+                        }
+                    }
+                } else {
+                    stagingFile.renameTo(targetFile)
                 }
-                if (!stagingFile.renameTo(targetFile)) {
+                if (!committed) {
                     throw IOException("无法提交导入的 VAD 模型文件到 ${targetFile.absolutePath}")
                 }
                 sha
-            }
+            }.rethrowIfCancelled(onCancel = {
+                runCatching { stagingFile.delete() }
+            })
         }
 
         if (copyResult.isFailure) {
@@ -1080,7 +1150,14 @@ class LocalModelRegistry(
 
         runtimeBridge.unloadSlot(descriptor.slot)
 
-        val probeRes = runtimeBridge.probeModel(descriptor.slot, modelId, targetDir.absolutePath)
+        val probeRes = runCatching {
+            runtimeBridge.probeModel(descriptor.slot, modelId, targetDir.absolutePath)
+        }.rethrowIfCancelled(onCancel = {
+            // 探活阶段取消：新模型已提交、旧模型在 backup，回滚到提交前状态
+            runCatching { targetDir.deleteRecursively() }
+            runCatching { if (backupDir.exists()) backupDir.renameTo(targetDir) }
+            restoreImportFailure(modelId, previousSameRecord, targetDir, "导入已取消")
+        }).getOrThrow()
         if (probeRes.isFailure) {
             val restoredBackup = withContext(Dispatchers.IO) {
                 runCatching { targetDir.deleteRecursively() }
@@ -1158,22 +1235,113 @@ class LocalModelRegistry(
         )
     }
 
-    private fun copyStreamAndSha256(input: InputStream, destFile: File): Pair<Long, String> {
+    /**
+     * 导入过程中更新 record 的进度（仅内存态供 UI 订阅，不落盘）。
+     * [totalBytes] 传入估算值（拷贝中）或实际字节（拷贝完成校正），确保进度单调不倒退。
+     */
+    private fun updateImportProgress(modelId: String, downloadedBytes: Long, totalBytes: Long) {
+        _snapshot.value.records[modelId]?.let { rec ->
+            updateRecord(
+                rec.copy(
+                    status = LocalModelInstallStatus.VERIFYING,
+                    downloadedBytes = downloadedBytes,
+                    totalBytes = maxOf(totalBytes, downloadedBytes)
+                ),
+                persist = false
+            )
+        }
+    }
+
+    /**
+     * 若 [Result] 因协程取消而失败，先执行 [onCancel]（清理暂存/恢复记录）再重新抛出取消异常，
+     * 使取消正确传播——runCatching 会吞掉 [CancellationException]，需在此恢复其语义。
+     */
+    private inline fun <T> Result<T>.rethrowIfCancelled(onCancel: () -> Unit): Result<T> {
+        val e = exceptionOrNull()
+        if (e is CancellationException) {
+            onCancel()
+            throw e
+        }
+        return this
+    }
+
+    /**
+     * 导入失败/取消后的记录恢复：曾 INSTALLED 且目录仍在则还原旧记录，否则标记 CORRUPTED。
+     */
+    private fun restoreImportFailure(
+        modelId: String,
+        previousSameRecord: LocalModelRecord?,
+        targetDir: File,
+        reason: String
+    ) {
+        if (previousSameRecord != null &&
+            previousSameRecord.status == LocalModelInstallStatus.INSTALLED &&
+            targetDir.isDirectory
+        ) {
+            updateRecord(previousSameRecord, persist = true)
+        } else {
+            updateRecord(
+                LocalModelRecord(
+                    modelId = modelId,
+                    status = LocalModelInstallStatus.CORRUPTED,
+                    errorReason = reason
+                ),
+                persist = true
+            )
+        }
+    }
+
+    /**
+     * 校验 GGUF 文件头魔数（前 4 字节 "GGUF"），尽早拒绝非 GGUF 文件。
+     */
+    private fun requireGgufMagic(file: File, label: String) {
+        if (!file.isFile || file.length() < 4L) {
+            throw ModelIntegrityException("导入的$label文件不是有效的 GGUF 模型（文件过小或为空）")
+        }
+        FileInputStream(file).use { fis ->
+            val magic = ByteArray(4)
+            val read = fis.read(magic)
+            if (read < 4 ||
+                magic[0] != 'G'.code.toByte() ||
+                magic[1] != 'G'.code.toByte() ||
+                magic[2] != 'U'.code.toByte() ||
+                magic[3] != 'F'.code.toByte()
+            ) {
+                throw ModelIntegrityException("导入的$label文件不是有效的 GGUF 模型（缺少 GGUF 文件头）")
+            }
+        }
+    }
+
+    private fun copyStreamAndSha256(
+        input: InputStream,
+        destFile: File,
+        onProgress: (totalBytes: Long) -> Unit = {},
+        isCancelled: () -> Boolean = { false }
+    ): Pair<Long, String> {
         val digest = MessageDigest.getInstance("SHA-256")
         val buf = ByteArray(32 * 1024)
         var totalBytes = 0L
+        var lastReported = 0L
         input.use { src ->
             FileOutputStream(destFile).use { fos ->
                 while (true) {
+                    if (isCancelled()) {
+                        throw CancellationException("导入已取消")
+                    }
                     val read = src.read(buf)
                     if (read <= 0) break
                     fos.write(buf, 0, read)
                     digest.update(buf, 0, read)
                     totalBytes += read
+                    if (totalBytes - lastReported >= PROGRESS_REPORT_INTERVAL_BYTES) {
+                        lastReported = totalBytes
+                        onProgress(totalBytes)
+                    }
                 }
                 fos.flush()
             }
         }
+        onProgress(totalBytes)
         val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
         return totalBytes to sha256
     }
@@ -1321,6 +1489,18 @@ class LocalModelRegistry(
         rootDir.listFiles().orEmpty().forEach { entry ->
             when {
                 entry.name == REGISTRY_FILE_NAME -> Unit
+                // VAD 是跨模型共享的软资源目录（非槽位、无 registry 记录），必须保留，否则冷启动会被当孤儿删除
+                entry.name == VAD_DIR_NAME && entry.isDirectory -> {
+                    entry.listFiles().orEmpty().forEach { child ->
+                        if (child.name.endsWith(PART_SUFFIX) ||
+                            child.name.endsWith(".tmp") ||
+                            child.name.endsWith(".staging") ||
+                            child.name.endsWith(".bak")
+                        ) {
+                            if (child.deleteRecursively()) cleanedCount++
+                        }
+                    }
+                }
                 entry.name == SHARED_DIR_NAME && entry.isDirectory -> {
                     entry.listFiles().orEmpty().forEach { child ->
                         if (child.name.endsWith(PART_SUFFIX) ||
@@ -1533,6 +1713,7 @@ class LocalModelRegistry(
         const val SILERO_VAD_IMPORT_NAME: String = "silero_vad.onnx"
         const val SILERO_VAD_MODEL_ID: String = "silero_vad"
         const val PART_SUFFIX: String = ".part"
+        const val PROGRESS_REPORT_INTERVAL_BYTES: Long = 4L * 1024L * 1024L
         const val IDLE_UNLOAD_TIMEOUT_SEC: Int = 180
         const val KEEP_SINGLE_MODEL_PER_SLOT: Boolean = false
         const val DISK_RESERVE_BYTES: Long = 500L * 1024L * 1024L

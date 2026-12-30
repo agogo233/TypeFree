@@ -7,6 +7,9 @@ import com.typefree.core.offline.RamTier
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -17,6 +20,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.IOException
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
@@ -592,5 +597,125 @@ class LocalModelRegistryAndProcessTest {
         assertEquals(0.0f, com.typefree.pro.localai.LlamaCppLocalSlmEngine.resolveLoraScaleForTask("ask_ai"), 1e-5f)
         assertEquals(1.0f, com.typefree.pro.localai.LlamaCppLocalSlmEngine.resolveLoraScaleForTask("DICTATE"), 1e-5f)
         assertEquals(1.0f, com.typefree.pro.localai.LlamaCppLocalSlmEngine.resolveLoraScaleForTask("HELP_ME_WRITE"), 1e-5f)
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. Local file import pipeline (P0/P1/P2/P3 fixes)
+    // -------------------------------------------------------------------------
+
+    private fun buildTarBz2(entries: Map<String, ByteArray>): File {
+        val tarFile = tempFolder.newFile("model.tar")
+        TarArchiveOutputStream(FileOutputStream(tarFile)).use { tar ->
+            entries.forEach { (name, content) ->
+                val entry = TarArchiveEntry(name)
+                entry.size = content.size.toLong()
+                tar.putArchiveEntry(entry)
+                tar.write(content)
+                tar.closeArchiveEntry()
+            }
+        }
+        val bz2File = tempFolder.newFile("model.tar.bz2")
+        BZip2CompressorOutputStream(FileOutputStream(bz2File)).use { bz2 ->
+            FileInputStream(tarFile).use { fis -> fis.copyTo(bz2) }
+        }
+        return bz2File
+    }
+
+    @Test
+    fun `cleanupOrphansAndPartFiles preserves shared vad directory while clearing its staging files`() {
+        val root = tempFolder.newFolder("local_models_vad_keep")
+        val vadDir = File(root, "vad").apply { mkdirs() }
+        val vadFile = File(vadDir, "silero_vad.onnx").apply { writeBytes(ByteArray(64)) }
+        val registry = LocalModelRegistry(
+            rootDir = root,
+            runtimeBridge = FakeRuntimeBridge(),
+            downloader = SimulatedLocalModelDownloader(steps = 1, stepDelayMs = 0L, payloadSizeBytes = 64),
+            availableBytesProvider = { 10L * 1024 * 1024 * 1024 }
+        )
+        // 构造阶段 init() 已执行一次 cleanup；再模拟崩溃残留的 staging 后手动清理
+        val strayStaging = File(vadDir, ".silero_vad.onnx.staging").apply { writeBytes(ByteArray(8)) }
+        registry.cleanupOrphansAndPartFiles()
+        assertTrue("vad dir must survive orphan cleanup", vadDir.exists())
+        assertTrue("vad file must survive orphan cleanup", vadFile.exists())
+        assertFalse("staging residue inside vad dir must be cleaned", strayStaging.exists())
+    }
+
+    @Test
+    fun `LocalArchiveExtractor rejects non-bzip2 archive by magic header`() {
+        val archive = tempFolder.newFile("bad.tar.bz2")
+        archive.writeBytes("this is not a bzip2 archive".toByteArray())
+        val target = tempFolder.newFolder("extract_bad")
+        val res = runCatching { LocalArchiveExtractor.extractTarBz2Safely(archiveFile = archive, targetDir = target) }
+        assertTrue("expected rejection", res.isFailure)
+        assertTrue("expected ModelIntegrityException, got ${res.exceptionOrNull()}", res.exceptionOrNull() is ModelIntegrityException)
+    }
+
+    @Test
+    fun `LocalArchiveExtractor extracts and flattens valid tar bz2`() {
+        val archive = buildTarBz2(
+            mapOf(
+                "sensevoice/model.onnx" to ByteArray(128),
+                "sensevoice/tokens.txt" to "tokens".toByteArray()
+            )
+        )
+        val target = tempFolder.newFolder("extract_ok")
+        LocalArchiveExtractor.extractTarBz2Safely(archiveFile = archive, targetDir = target)
+        assertTrue(File(target, "model.onnx").exists())
+        assertTrue(File(target, "tokens.txt").exists())
+        assertFalse("wrapper dir should be flattened", File(target, "sensevoice").exists())
+    }
+
+    @Test
+    fun `importLocalSlmFiles rejects non-GGUF header before commit`() = runBlocking {
+        val registry = LocalModelRegistry(
+            rootDir = tempFolder.newFolder("slm_magic"),
+            runtimeBridge = FakeRuntimeBridge(),
+            downloader = SimulatedLocalModelDownloader(steps = 1, stepDelayMs = 0L, payloadSizeBytes = 64),
+            availableBytesProvider = { 10L * 1024 * 1024 * 1024 },
+            slmEngineAvailableProvider = { true }
+        )
+        val outcome = registry.importLocalSlmFiles(
+            modelId = "slm_core_0_8b",
+            ggufStreamProvider = { ByteArrayInputStream("NOT a gguf file".toByteArray()) },
+            ggufFileName = "model.gguf"
+        )
+        assertTrue("expected VerificationFailed, got $outcome", outcome is ModelInstallOutcome.VerificationFailed)
+    }
+
+    @Test
+    fun `importLocalSlmFiles returns InsufficientDiskSpace when estimated bytes exceed free space`() = runBlocking {
+        val registry = LocalModelRegistry(
+            rootDir = tempFolder.newFolder("slm_disk"),
+            runtimeBridge = FakeRuntimeBridge(),
+            downloader = SimulatedLocalModelDownloader(steps = 1, stepDelayMs = 0L, payloadSizeBytes = 64),
+            availableBytesProvider = { 1L * 1024 * 1024 },
+            slmEngineAvailableProvider = { true }
+        )
+        val outcome = registry.importLocalSlmFiles(
+            modelId = "slm_core_0_8b",
+            ggufStreamProvider = { ByteArrayInputStream(ByteArray(16)) },
+            ggufFileName = "model.gguf",
+            estimatedGgufBytes = 2L * 1024 * 1024 * 1024
+        )
+        assertTrue("expected InsufficientDiskSpace, got $outcome", outcome is ModelInstallOutcome.InsufficientDiskSpace)
+    }
+
+    @Test
+    fun `importSileroVad overwrites existing file without leaving staging residue`() = runBlocking {
+        val root = tempFolder.newFolder("vad_overwrite")
+        val registry = LocalModelRegistry(
+            rootDir = root,
+            runtimeBridge = FakeRuntimeBridge(),
+            downloader = SimulatedLocalModelDownloader(steps = 1, stepDelayMs = 0L, payloadSizeBytes = 64),
+            availableBytesProvider = { 10L * 1024 * 1024 * 1024 }
+        )
+        val first = registry.importSileroVad({ ByteArrayInputStream(ByteArray(32)) }, "silero_vad.onnx")
+        assertTrue("first import should succeed, got $first", first is ModelInstallOutcome.Success)
+        val vadFile = File(root, "vad/silero_vad.onnx")
+        assertTrue("vad file should exist", vadFile.exists())
+        assertFalse("staging should not remain", File(vadFile.parentFile, ".silero_vad.onnx.staging").exists())
+        val second = registry.importSileroVad({ ByteArrayInputStream(ByteArray(48)) }, "silero_vad.onnx")
+        assertTrue("overwrite import should succeed, got $second", second is ModelInstallOutcome.Success)
+        assertEquals(48L, vadFile.length())
     }
 }

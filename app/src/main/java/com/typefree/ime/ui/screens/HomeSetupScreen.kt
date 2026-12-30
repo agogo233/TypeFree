@@ -2211,9 +2211,9 @@ private fun KeyboardSetupWizardCard(
                 ) {
                     Text(
                         text = tr(
-                            "检测到导入配置启用了离线模型，点击前往下载恢复",
-                            "Imported config uses on-device offline models — tap to download",
-                            "偵測到匯入設定啟用了離線模型，點擊前往下載復原"
+                            "检测到导入配置启用了离线模型，点击前往导入恢复",
+                            "Imported config uses on-device offline models — tap to import",
+                            "偵測到匯入設定啟用了離線模型，點擊前往匯入復原"
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -2401,9 +2401,9 @@ private fun KeyboardSetupWizardCard(
                     ) {
                         Text(
                             text = tr(
-                                "检测到导入配置启用了离线模型，点击前往下载恢复",
-                                "Imported config uses offline models — tap to download",
-                                "偵測到匯入設定啟用了離線模型，點擊前往下載復原"
+                                "检测到导入配置启用了离线模型，点击前往导入恢复",
+                                "Imported config uses offline models — tap to import",
+                                "偵測到匯入設定啟用了離線模型，點擊前往匯入復原"
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurface,
