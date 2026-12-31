@@ -40,11 +40,6 @@ jobs:
           curl -fL --retry 3 --retry-delay 3 -o dist/zh-hans-t-essay-bgw-compact.gram \
             "https://github.com/lotem/rime-octagram-data/releases/download/20260712/zh-hans-t-essay-bgw-compact.gram"
 
-      - name: Generate finance dictionary
-        run: |
-          set -euo pipefail
-          python3 scripts/generate_finance_dict.py dist/finance-accounts.dict.yaml
-
       - name: Verify offline resource SHA-256
         run: |
           set -euo pipefail
@@ -63,7 +58,6 @@ jobs:
           check dist/typefree_slm_0_8b_v5-lora.gguf 1288ee210894bd23b6259ef80c8f49023166e6daac7d6c223455ec3c163baed7
           check dist/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2 393f8a14e2f5fb96746aaab342997a40641001fbd5bf9592a080a8329178ee96
           check dist/zh-hans-t-essay-bgw-compact.gram d3cb2438c1fdcd6a855dd6ca8f5c1060a29273c6b64c2c2c69af67cd71b6aa7e
-          check dist/finance-accounts.dict.yaml b0fe472027c55678241e6d6193b7e02c860cbb8eb4bf4f9ee0df1867cd4f5dcb
 
       - name: Package Rime dictionaries into single zip
         run: |
@@ -81,8 +75,7 @@ jobs:
             silero_vad.int8.onnx \
             rime-ice-full-dicts.zip \
             typefree_slm_0_8b_v5-lora.gguf \
-            zh-hans-t-essay-bgw-compact.gram \
-            finance-accounts.dict.yaml > checksums.txt
+            zh-hans-t-essay-bgw-compact.gram > checksums.txt
           cat > README.txt <<'EOF'
           TypeFree 离线资源包（免联网导入）
 
@@ -104,10 +97,6 @@ jobs:
           - zh-hans-t-essay-bgw-compact.gram
               整句上下文语法模型（八股文标准，librime-octagram），
               提升长句打字准确率，App 内「词库 → 整句上下文语法模型 → 导入 .gram」。
-          - finance-accounts.dict.yaml
-              财务四大主表科目词库（141 条，会计科目表 + 资产负债表/利润表/
-              现金流量表/所有者权益变动表报表项目），App 内「词库 →
-              导入自定义拼音词库 (.dict.yaml)」，全拼/双拼/九键通用。
 
           说明：
           - 0.8B 主模型（.gguf）不在此托管，请从以下镜像获取（推荐 Q5_K_M，590MB）：
