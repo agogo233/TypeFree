@@ -28,6 +28,8 @@ jobs:
           RIME_RAW="https://raw.githubusercontent.com/iDvel/rime-ice/6810e8916d160498620a16fef2135956fecbd485/cn_dicts"
           curl -fL --retry 3 --retry-delay 3 -o dist/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2 \
             "$SHERPA/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2"
+          curl -fL --retry 3 --retry-delay 3 -o dist/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2 \
+            "$SHERPA/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2"
           curl -fL --retry 3 --retry-delay 3 -o dist/silero_vad.int8.onnx \
             "$SHERPA/silero_vad.int8.onnx"
           curl -fL --retry 3 --retry-delay 3 -o dist/base.dict.yaml "$RIME_RAW/base.dict.yaml"
@@ -35,6 +37,8 @@ jobs:
           curl -fL --retry 3 --retry-delay 3 -o dist/others.dict.yaml "$RIME_RAW/others.dict.yaml"
           curl -fL --retry 3 --retry-delay 3 -o dist/typefree_slm_0_8b_v5-lora.gguf \
             "https://typefree.xuezhao.space/downloads/models/typefree_slm_0_8b_v5-lora.gguf"
+          curl -fL --retry 3 --retry-delay 3 -o dist/zh-hans-t-essay-bgw-compact.gram \
+            "https://github.com/lotem/rime-octagram-data/releases/download/20260712/zh-hans-t-essay-bgw-compact.gram"
 
       - name: Verify offline resource SHA-256
         run: |
@@ -52,6 +56,8 @@ jobs:
           check dist/ext.dict.yaml    436a551937c496c5d6a46e95f8858d239d226a2204c2d64c8beefbff744f6bdd
           check dist/others.dict.yaml 6a6b1a77d94c7cdf9203cf426e67f350215d2d73259fe3769c97d2a18f521c28
           check dist/typefree_slm_0_8b_v5-lora.gguf 1288ee210894bd23b6259ef80c8f49023166e6daac7d6c223455ec3c163baed7
+          check dist/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2 393f8a14e2f5fb96746aaab342997a40641001fbd5bf9592a080a8329178ee96
+          check dist/zh-hans-t-essay-bgw-compact.gram d3cb2438c1fdcd6a855dd6ca8f5c1060a29273c6b64c2c2c69af67cd71b6aa7e
 
       - name: Package Rime dictionaries into single zip
         run: |
@@ -65,9 +71,11 @@ jobs:
           cd dist
           sha256sum \
             sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2 \
+            sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2 \
             silero_vad.int8.onnx \
             rime-ice-full-dicts.zip \
-            typefree_slm_0_8b_v5-lora.gguf > checksums.txt
+            typefree_slm_0_8b_v5-lora.gguf \
+            zh-hans-t-essay-bgw-compact.gram > checksums.txt
           cat > README.txt <<'EOF'
           TypeFree 离线资源包（免联网导入）
 
@@ -77,12 +85,18 @@ jobs:
           包含文件：
           - sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2
               语音识别模型（SenseVoiceSmall），App 内选择「导入语音模型」(.tar.bz2)。
+          - sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25.tar.bz2
+              语音识别模型（Qwen3-ASR-0.6B），复杂长句与中英混读语义理解强，
+              仅推荐 12GB+ 旗舰机尝鲜，App 内选择「导入语音模型」(.tar.bz2)。
           - silero_vad.int8.onnx
               语音活动检测（VAD）模型，App 内选择「导入 VAD 模型」(.onnx)。
           - rime-ice-full-dicts.zip
               雾凇拼音完整词库（base/ext/others 三个 .dict.yaml），App 内选择「导入雾凇词库包」(.zip)。
           - typefree_slm_0_8b_v5-lora.gguf
               0.8B 写作模型增强件（LoRA v5），导入主模型时可选搭配。
+          - zh-hans-t-essay-bgw-compact.gram
+              整句上下文语法模型（八股文标准，librime-octagram），
+              提升长句打字准确率，App 内「词库 → 整句上下文语法模型 → 导入 .gram」。
 
           说明：
           - 0.8B 主模型（.gguf）不在此托管，请从以下镜像获取（推荐 Q5_K_M，590MB）：

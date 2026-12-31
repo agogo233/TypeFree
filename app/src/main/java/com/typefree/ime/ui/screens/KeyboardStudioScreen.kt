@@ -3499,6 +3499,73 @@ private fun KeyboardDictionaryPane(
         }
     }
 
+    var pendingGrammarImportPreset by remember { mutableStateOf<GrammarModelPreset?>(null) }
+    val grammarImportPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        val preset = pendingGrammarImportPreset
+        pendingGrammarImportPreset = null
+        if (uri != null && preset != null) {
+            scope.launch {
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            rimeDataManager.installGrammarModelFromStreamSync(
+                                modelId = preset.id,
+                                inputStream = stream,
+                                expectedBytes = -1L,
+                                label = preset.displayName,
+                                minExpectedBytes = preset.minExpectedBytes,
+                                requireGrammarHeader = true
+                            )
+                        } ?: throw IllegalArgumentException(
+                            AppStrings.pick(
+                                appLang,
+                                "无法读取所选语法模型文件",
+                                "Unable to read selected grammar model file",
+                                "無法讀取所選語法模型檔案"
+                            )
+                        )
+                    }
+                    if (result is RimeDeploymentState.Error) {
+                        Toast.makeText(
+                            context,
+                            AppStrings.pick(
+                                appLang,
+                                "导入语法模型失败: ${result.message}",
+                                "Failed to import grammar model: ${result.message}",
+                                "匯入語法模型失敗: ${result.message}"
+                            ),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        Toast.makeText(
+                            context,
+                            AppStrings.pick(
+                                appLang,
+                                "✓ 语法模型已导入并启用",
+                                "✓ Grammar model imported & enabled",
+                                "✓ 語法模型已匯入並啟用"
+                            ),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(
+                        context,
+                        AppStrings.pick(
+                            appLang,
+                            "导入语法模型失败: ${e.message ?: ""}",
+                            "Failed to import grammar model: ${e.message ?: ""}",
+                            "匯入語法模型失敗: ${e.message ?: ""}"
+                        ),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
     val fullDictZipPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
@@ -4591,20 +4658,25 @@ private fun KeyboardDictionaryPane(
                             } else {
                                 FilledTonalButton(
                                     onClick = {
-                                        scope.launch {
-                                            try {
-                                                rimeDataManager.downloadGrammarModel(preset)
-                                                Toast.makeText(
-                                                    context,
-                                                    AppStrings.pick(appLang, "✓ 已启用「$localizedName」", "✓ Enabled \"$localizedName\"", "✓ 已啟用「$localizedName」"),
-                                                    Toast.LENGTH_LONG
-                                                ).show()
-                                            } catch (e: Exception) {
-                                                Toast.makeText(
-                                                    context,
-                                                    AppStrings.pick(appLang, "语法模型下载失败: ${e.message ?: "请检查网络"}", "Download failed: ${e.message ?: "Check network"}", "語法模型下載失敗: ${e.message ?: "請檢查網路"}"),
-                                                    Toast.LENGTH_LONG
-                                                ).show()
+                                        if (RimeDataManager.OFFLINE_NETWORK_DISABLED) {
+                                            pendingGrammarImportPreset = preset
+                                            grammarImportPickerLauncher.launch(arrayOf("application/octet-stream", "*/*"))
+                                        } else {
+                                            scope.launch {
+                                                try {
+                                                    rimeDataManager.downloadGrammarModel(preset)
+                                                    Toast.makeText(
+                                                        context,
+                                                        AppStrings.pick(appLang, "✓ 已启用「$localizedName」", "✓ Enabled \"$localizedName\"", "✓ 已啟用「$localizedName」"),
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                } catch (e: Exception) {
+                                                    Toast.makeText(
+                                                        context,
+                                                        AppStrings.pick(appLang, "语法模型下载失败: ${e.message ?: "请检查网络"}", "Download failed: ${e.message ?: "Check network"}", "語法模型下載失敗: ${e.message ?: "請檢查網路"}"),
+                                                        Toast.LENGTH_LONG
+                                                    ).show()
+                                                }
                                             }
                                         }
                                     },
@@ -4626,6 +4698,8 @@ private fun KeyboardDictionaryPane(
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    } else if (RimeDataManager.OFFLINE_NETWORK_DISABLED) {
+                                        Text(tr("导入 .gram", "Import .gram", "匯入 .gram"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     } else {
                                         Text(tr("安装", "Install", "安裝"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                     }
